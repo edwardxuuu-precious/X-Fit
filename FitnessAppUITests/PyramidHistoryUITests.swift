@@ -13,10 +13,24 @@ final class PyramidHistoryUITests: XCTestCase {
 
         XCTAssertFalse(app.buttons["训练-训练总结"].exists)
         app.buttons["主导航-进展"].tap()
+        let more = app.buttons["进展-更多"]
+        XCTAssertTrue(more.isHittable)
+        XCTAssertGreaterThanOrEqual(more.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(more.frame.height, 44)
+        more.tap()
+        let history = app.buttons["训练历史"]
+        XCTAssertTrue(history.waitForExistence(timeout: 5))
+        XCTAssertTrue(history.isHittable)
+        history.tap()
+        XCTAssertTrue(app.navigationBars["训练历史"].waitForExistence(timeout: 5))
         let summary = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
-            "进展-最近训练-", "下肢综合 · 隔离测试")).firstMatch
+            "训练历史-记录-", "下肢综合 · 隔离测试")).firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
-        reveal(summary, app); summary.tap()
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+            "训练历史-记录-", "下肢综合 · 隔离测试")).count, 1)
+        XCTAssertNotNil(UUID(uuidString: String(summary.identifier.dropFirst("训练历史-记录-".count))))
+        XCTAssertTrue(summary.isHittable)
+        summary.tap()
         XCTAssertTrue(app.navigationBars["训练总结"].waitForExistence(timeout: 6))
         let nextPlan = app.buttons["复盘-下一次计划"]
         XCTAssertTrue(nextPlan.waitForExistence(timeout: 5)); nextPlan.tap()

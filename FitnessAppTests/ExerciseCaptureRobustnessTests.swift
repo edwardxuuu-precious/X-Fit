@@ -952,7 +952,7 @@ final class ExerciseCaptureRobustnessTests: XCTestCase {
         var root = try XCTUnwrap(
             JSONSerialization.jsonObject(with: currentData) as? [String: Any]
         )
-        root["schemaVersion"] = 4
+        root = BackupTestWire.legacy(root,version: 4)
         root["exercises"] = try XCTUnwrap(root["exercises"] as? [[String: Any]]).map { record in
             var mutable = record
             mutable.removeValue(forKey: "referenceURL")

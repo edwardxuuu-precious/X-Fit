@@ -31,7 +31,7 @@ struct PlanView: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 22) {
                 SprintPageHeader(title: "计划与动作", icon: "dumbbell")
                 NavigationLink(destination: ScheduleView()) {
                     upcomingPlanCard
@@ -98,7 +98,7 @@ struct PlanView: View {
             HStack(spacing: 0) {
                 progressMetric("\(summary.completedSessions)", label: "完成训练")
                 progressMetric("\(summary.workingSets)", label: "工作组")
-                progressMetric("\(Int(summary.volume).formatted())", label: "容量 kg")
+                progressMetric("\(Int(summary.volume).formatted())", label: summary.volumeNeedsReview ? "容量 kg · 口径待核" : "容量 kg")
             }
 
             if !weekSchedules.isEmpty {
@@ -311,6 +311,7 @@ struct PlanView: View {
 }
 
 private struct TrainingSetupView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.modelContext) private var modelContext
     @Query private var templates: [WorkoutTemplate]
     @Query private var templateExercises: [TemplateExercise]
@@ -423,24 +424,13 @@ private struct TrainingSetupView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            SprintPageHeader(title: setupTitle, icon: selectedMode == 2 ? "dumbbell" : "calendar")
-                .padding(.horizontal, 20)
-            modePicker
-                .padding(.horizontal, 20)
-
-            if selectedMode == 1 {
-                Text("模板由你手动安排，不会自动生成日程")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(AppTheme.secondaryText)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-            }
-
             if selectedMode == 0 {
+                setupHeader.padding(.horizontal, 20)
                 DailyWorkoutBuilderView(isEmbedded: true)
             } else {
                 ScrollView(showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 18) {
+                        setupHeader
                         if selectedMode == 1 {
                             SectionHeader(title: "我的专项模板", actionTitle: "\(sortedTemplates.count) 个")
                             ForEach(sortedTemplates) { template in
@@ -451,10 +441,12 @@ private struct TrainingSetupView: View {
                                         } label: {
                                             Label("编辑", systemImage: "pencil")
                                         }
-                                        Button(role: .destructive) {
-                                            pendingDelete = template
-                                        } label: {
-                                            Label("删除计划", systemImage: "trash")
+                                        if canDelete(template) {
+                                            Button(role: .destructive) {
+                                                pendingDelete = template
+                                            } label: {
+                                                Label("删除计划", systemImage: "trash")
+                                            }
                                         }
                                     }
                             }
@@ -636,6 +628,19 @@ private struct TrainingSetupView: View {
         .buttonStyle(.plain)
     }
 
+    private var setupHeader: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SprintPageHeader(title: setupTitle, icon: selectedMode == 2 ? "dumbbell" : "calendar")
+            modePicker
+            if selectedMode == 1 {
+                Text("模板由你手动安排，不会自动生成日程")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
     private var exerciseLibrary: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 10) {
@@ -738,10 +743,8 @@ private struct TrainingSetupView: View {
 
     private func exerciseRow(_ exercise: Exercise) -> some View {
         let latest = latestPerformance(for: exercise.id)
-
-        return HStack(spacing: 13) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(exercise.name)
+        let label = VStack(alignment: .leading, spacing: 4) {
+                Text(exercise.displayName)
                     .font(.subheadline.bold())
                     .foregroundStyle(AppTheme.ink)
                     .accessibilityIdentifier("exercise-name-\(exercise.name)")
@@ -754,16 +757,8 @@ private struct TrainingSetupView: View {
                         .foregroundStyle(AppTheme.secondaryText)
                 }
             }
-            Spacer()
-            if let latest {
-                Text("\(Int(latest.volume).formatted()) \(latest.unit)")
-                    .font(.caption.bold().monospacedDigit())
-                    .foregroundStyle(AppTheme.secondaryText)
-                Text(latest.feelingEmoji)
-                    .font(.title3)
-                    .accessibilityLabel(latest.feelingTitle)
-            }
-            Menu {
+
+        let actions = Menu {
                 if exercise.isArchived {
                     if let primary = ExerciseCatalogService.mergedPrimary(for: exercise, among: exercises) {
                         Button {
@@ -796,6 +791,39 @@ private struct TrainingSetupView: View {
                     .foregroundStyle(AppTheme.secondaryText)
                     .accessibilityIdentifier("exercise-menu-\(exercise.name)")
             }
+        return Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .top, spacing: 12) {
+                        label.frame(maxWidth: .infinity, alignment: .leading)
+                        actions.frame(minWidth: 44, minHeight: 44)
+                    }
+                    if let latest {
+                        HStack(spacing: 12) {
+                            Text("\(Int(latest.volume).formatted()) \(latest.unit)")
+                                .font(.caption.bold().monospacedDigit())
+                                .foregroundStyle(AppTheme.secondaryText)
+                            Text(latest.feelingEmoji)
+                                .font(.title3)
+                                .accessibilityLabel(latest.feelingTitle)
+                        }
+                    }
+                }
+            } else {
+                HStack(spacing: 13) {
+                    label
+                    Spacer()
+                    if let latest {
+                        Text("\(Int(latest.volume).formatted()) \(latest.unit)")
+                            .font(.caption.bold().monospacedDigit())
+                            .foregroundStyle(AppTheme.secondaryText)
+                        Text(latest.feelingEmoji)
+                            .font(.title3)
+                            .accessibilityLabel(latest.feelingTitle)
+                    }
+                    actions
+                }
+            }
         }
         .cardSurface(padding: 12, cornerRadius: 16)
         .contentShape(Rectangle())
@@ -823,13 +851,11 @@ private struct TrainingSetupView: View {
             let logs = setLogs.filter {
                 $0.sessionExerciseID == snapshot.id && $0.isCompleted && !$0.isWarmup
             }
-            let volume = logs.reduce(0.0) {
-                $0 + snapshot.volumeUnit.volume(weight: $1.actualWeight, reps: $1.actualReps)
-            }
+            let volume = TrainingMetrics.volumeReading(for: logs, sessionExercises: [snapshot], unit: snapshot.volumeUnit)
             return (
                 dateText: "上次 \((session.completedAt ?? session.startedAt).formatted(.dateTime.month().day()))",
-                volume: volume,
-                unit: snapshot.volumeUnit.symbol,
+                volume: volume.amount,
+                unit: snapshot.volumeUnit.symbol + (volume.needsReview ? " · 口径待核" : ""),
                 feelingEmoji: snapshot.feeling?.emoji ?? "➖",
                 feelingTitle: snapshot.feeling?.title ?? "未记录感受"
             )
@@ -844,7 +870,7 @@ private struct TrainingSetupView: View {
     }
 
     private func exerciseName(_ id: UUID) -> String {
-        exercises.first(where: { $0.id == id })?.name ?? "未知动作"
+        exercises.first(where: { $0.id == id })?.displayName ?? "未知动作"
     }
 
     private func edit(_ template: WorkoutTemplate) {
@@ -861,7 +887,13 @@ private struct TrainingSetupView: View {
         }
     }
 
+    private func canDelete(_ template: WorkoutTemplate) -> Bool {
+        let protected = ConfirmedDailyTrainingPlanService.protectedReplacementScheduleIDs(in: schedules)
+        return !schedules.contains { $0.templateID == template.id && protected.contains($0.id) }
+    }
+
     private func delete(_ template: WorkoutTemplate) {
+        guard canDelete(template) else { pendingDelete = nil; return }
         templateExercises
             .filter { $0.templateID == template.id }
             .forEach(modelContext.delete)
@@ -1230,6 +1262,7 @@ private struct LegacyExerciseEditorView: View {
                 }
                 Section {
                     TextField("动作名称", text: $name)
+                    if let exercise { ExerciseNameSourceDetails(exerciseID: exercise.id, rawName: name) }
                     TextField("目标肌群", text: $muscleGroup)
                     TextField("器械", text: $equipment)
                     Picker("默认休息", selection: $restSeconds) {
@@ -1335,7 +1368,7 @@ private struct DraftExerciseEditor: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(exercise?.name ?? "未知动作")
+                    Text(exercise?.displayName ?? "未知动作")
                         .font(.headline)
                     Text(
                         "\(exercise?.muscleGroup ?? "") · \(exercise?.equipment ?? "") · \(exercise?.volumeUnit.symbol ?? "kg")"

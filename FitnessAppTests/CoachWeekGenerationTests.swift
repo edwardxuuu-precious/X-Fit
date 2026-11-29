@@ -879,4 +879,403 @@ final class CoachWeekGenerationTests: XCTestCase {
         XCTAssertEqual(draft.input.exception, exception)
     }
 
+    func testFullBodyPolicyLegacyJSONAndInvalidCombination() throws {
+        let old = TrainingPreferenceSnapshot.confirmed
+        let data = try JSONEncoder().encode(old)
+        XCTAssertNil(try JSONDecoder().decode(TrainingPreferenceSnapshot.self, from: data).strengthSessionPolicy)
+        XCTAssertEqual(old.defaultSetCount(for: "未分类"), 3)
+        var revised = old
+        revised.strengthSessionPolicy = .normalSevenWithFullBody
+        XCTAssertTrue(revised.isValid)
+        XCTAssertEqual(revised.defaultSetCount(for: "未分类"), 4)
+        revised.strengthSessionPolicy = StrengthSessionPolicy(exerciseCount: 7, plannedSetsPerExercise: 4,
+            minimumFullBodyCompoundCount: 8)
+        XCTAssertFalse(revised.isValid)
+    }
+
+    func testFullBodyQualificationUsesFrozenExactIdentityAndUnit() {
+        let id = UUID(uuidString: "CE2F1127-F67E-4149-BC2A-2FB5E3DEB600")!
+        XCTAssertTrue(CoachWeekService.isConfirmedFullBodyCompound(id: UUID(), name: "高翻", equipment: "杠铃", unit: .kilogram))
+        XCTAssertTrue(CoachWeekService.isConfirmedFullBodyCompound(id: id, name: "摇壶铃", equipment: "壶铃", unit: .kilogram))
+        XCTAssertFalse(CoachWeekService.isConfirmedFullBodyCompound(id: UUID(), name: "摇壶铃", equipment: "壶铃", unit: .kilogram))
+        XCTAssertFalse(CoachWeekService.isConfirmedFullBodyCompound(id: id, name: "摇壶铃", equipment: "哑铃", unit: .kilogram))
+        XCTAssertFalse(CoachWeekService.isConfirmedFullBodyCompound(id: UUID(), name: "高翻", equipment: "杠铃", unit: .second))
+        XCTAssertFalse(CoachWeekService.isConfirmedFullBodyCompound(id: UUID(), name: "哑铃深蹲硬拉", equipment: "哑铃", unit: .kilogram))
+        XCTAssertFalse(CoachWeekService.isConfirmedFullBodyCompound(id: UUID(), name: "高翻", equipment: "杠铃",
+            unit: .kilogram, canonicalID: "machine_shoulder_press"))
+        XCTAssertFalse(CoachWeekService.roleEvidence(name: "高翻", equipment: "杠铃", canonicalID: nil,
+            ruleMethod: CoachWeekService.alternatingMethodVersion).roles.contains("全身复合"))
+        let week = TrainingLocalDate.date("2026-11-16", timeZone: zone)!
+        let oldGoals = CoachWeekService.defaultGoals(start: week, zone: zone, ruleMethod: CoachWeekService.alternatingMethodVersion)
+        let newGoals = CoachWeekService.defaultGoals(start: week, zone: zone, ruleMethod: CoachWeekService.fullBodyMethodVersion)
+        XCTAssertEqual(oldGoals.map(\.kind), newGoals.map(\.kind))
+        XCTAssertEqual(oldGoals.filter { $0.kind == .cardio }.count, 2)
+    }
+
+    func testMethod14LowerDayNeedsSevenFourAndFullBodyPrescription() throws {
+        let method = CoachWeekService.fullBodyMethodVersion
+        let catalog = [item("深蹲", "腿部", "杠铃", method: method),
+                       item("罗马尼亚硬拉", "腿部", "杠铃", method: method),
+                       item("腿举", "腿部", "器械", method: method),
+                       item("腿屈伸", "腿部", "器械", method: method),
+                       item("坐姿腿弯举", "腿部", "器械", method: method),
+                       item("杠铃臀推", "臀部", "杠铃", method: method),
+                       item("高翻", "全身", "杠铃", method: method)]
+        var preference = TrainingPreferenceSnapshot.confirmed
+        preference.revisionCode = "TP-20261113-08"
+        preference.splitStyle = .upperLowerAlternating
+        preference.strengthDaysPerWeek = 3
+        preference.maxFocusAreasPerSession = 3
+        preference.totalCardioSessionsPerWeek = 2
+        preference.strengthSessionPolicy = .normalSevenWithFullBody
+        let source = input(catalog, method: method, snapshot: preference, startDay: "2026-11-16")
+        let goal = CoachWeekGoal(localDay: "2026-11-20", kind: .strength, focus: "腿部综合", reason: "隔离方法14")
+        let draft = try CoachWeekService.generate(input: source, goals: [goal])
+        let generated = try XCTUnwrap(draft.days.first { $0.localDay == goal.localDay })
+        XCTAssertEqual(generated.movements.count, 7)
+        XCTAssertEqual(generated.movements.flatMap { $0.exercise.plannedSets }.count, 28)
+        let clean = try XCTUnwrap(generated.movements.first { $0.exercise.catalogName == "高翻" })
+        XCTAssertEqual(generated.movements.first?.id, clean.id)
+        XCTAssertEqual(clean.exercise.plannedSets.map(\.reps), [3, 3, 3, 3])
+        XCTAssertEqual(clean.exercise.planPattern, .fixed)
+        XCTAssertNil(clean.plannedDrop)
+        XCTAssertTrue(clean.exercise.plannedSets.allSatisfy { ($0.prescription?.effortCue ?? "").contains("稳接") })
+        XCTAssertLessThanOrEqual(try XCTUnwrap(generated.estimatedSeconds), 5400)
+        print("METHOD14-OBSERVED day=\(generated.localDay) names=\(generated.movements.map { $0.exercise.catalogName }.joined(separator: ",")) sets=\(generated.movements.flatMap { $0.exercise.plannedSets }.count) qualified=\(clean.exercise.catalogName) estimatedSeconds=\(generated.estimatedSeconds ?? -1)")
+        print("METHOD14-BLOCKERS day=\(generated.localDay) blockers=\(generated.blockers) weeklyShortfalls=\(draft.weeklyShortfall ?? [])")
+        XCTAssertTrue(generated.blockers.contains { $0.contains("逐组单独设定") })
+        var reviewed = generated
+        for index in reviewed.movements.indices where ["深蹲", "罗马尼亚硬拉", "高翻"].contains(reviewed.movements[index].exercise.catalogName) {
+            reviewed.movements[index].specialPrescriptionReviewed = true
+        }
+        let checkedReview = CoachWeekService.revalidateWeek([reviewed], input: source)[0]
+        XCTAssertEqual(checkedReview.blockers, [])
+        XCTAssertTrue(draft.weeklyShortfall?.contains { $0.contains("力量目标3次，当前可核对1次") } == true)
+        var removed = generated
+        removed.movements.removeAll { $0.id == clean.id }
+        let checked = CoachWeekService.revalidateWeek([removed], input: source)[0]
+        XCTAssertTrue(checked.blockers.contains { $0.contains("缺少经名称") })
+        XCTAssertTrue(checked.blockers.contains { $0.contains("恰好七个") })
+    }
+
+    func testMethod14SingleChestFocusKeepsFourChestAndAddsFullBodyWithinSeven() throws {
+        let method = CoachWeekService.fullBodyMethodVersion
+        var preference = TrainingPreferenceSnapshot.confirmed
+        preference.revisionCode = "TP-20261113-08"
+        preference.splitStyle = .upperLowerAlternating
+        preference.strengthDaysPerWeek = 3
+        preference.maxFocusAreasPerSession = 3
+        preference.totalCardioSessionsPerWeek = 2
+        preference.strengthSessionPolicy = .normalSevenWithFullBody
+        let catalog = Array(chestR2.prefix(4)) + [item("绳索卷腹", "核心", "龙门架", method: method),
+            item("仰卧反向卷腹", "核心", "自重", unit: .bodyweight, method: method),
+            item("双手壶铃摆动", "全身", "壶铃", method: method)]
+        let source = input(catalog, method: method, snapshot: preference, startDay: "2026-11-16")
+        let goal = CoachWeekGoal(localDay: "2026-11-16", kind: .strength, focus: "胸", reason: "隔离专项")
+        let generated = try XCTUnwrap(CoachWeekService.generate(input: source, goals: [goal]).days.first { $0.localDay == goal.localDay })
+        XCTAssertEqual(generated.movements.count, 7)
+        XCTAssertEqual(generated.movements.filter { $0.exercise.catalogName == "双手壶铃摆动" }.count, 1)
+        XCTAssertEqual(generated.movements.first?.exercise.catalogName, "双手壶铃摆动")
+        XCTAssertEqual(generated.movements.flatMap { $0.exercise.plannedSets }.count, 28)
+        XCTAssertEqual(generated.movements.first { $0.exercise.catalogName == "双手壶铃摆动" }?.exercise.plannedSets.map(\.reps), [10, 10, 10, 10])
+        XCTAssertFalse(generated.blockers.contains { $0.contains("胸部动作不足") || $0.contains("上肢课原配额") })
+    }
+
+    func testMethod14UpperWeekUsesNewSlotsAndCanClearRealWeeklyTargets() throws {
+        let method = CoachWeekService.fullBodyMethodVersion
+        let chest = chestR2.prefix(4).map { item($0.name, $0.muscle, $0.equipment, id: $0.id, method: method) }
+        let back = backR5.prefix(4).map { item($0.name, $0.muscle, $0.equipment, id: $0.id, method: method) }
+        let shoulder = [item("器械肩推", "肩部", "器械", method: method),
+            item("哑铃侧平举", "肩部", "哑铃", method: method),
+            item("器械反向飞鸟", "肩部", "器械", method: method)]
+        let core = [item("垫高绳索站姿侧屈", "核心", "龙门架", method: method),
+            item("站姿水平伐木", "核心", "龙门架", method: method),
+            item("绳索跪姿卷腹", "核心", "龙门架", method: method),
+            item("负重仰卧起坐", "核心", "负重片", method: method)]
+        let swing = item("双手壶铃摆动", "全身", "壶铃", method: method)
+        let extraFly = item("蝴蝶机夹胸", "胸部", "器械", method: method)
+        let cardio = item("室内单车", "心肺", "单车", unit: .second, method: method)
+        var preference = TrainingPreferenceSnapshot.confirmed
+        preference.revisionCode = "TP-20261113-08"
+        preference.splitStyle = .upperLowerAlternating
+        preference.strengthDaysPerWeek = 3
+        preference.maxFocusAreasPerSession = 3
+        preference.totalCardioSessionsPerWeek = 2
+        preference.strengthSessionPolicy = .normalSevenWithFullBody
+        let source = input(chest + back + shoulder + core + [swing, extraFly, cardio],
+            method: method, snapshot: preference, startDay: "2026-11-16")
+        let goals = CoachWeekService.defaultGoals(start: TrainingLocalDate.date(source.startDay, timeZone: zone)!,
+            zone: zone, ruleMethod: method)
+        let draft = try CoachWeekService.generate(input: source, goals: goals)
+        XCTAssertEqual(goals.filter { $0.kind == .strength }.map(\.focus), ["胸肩", "背腹", "胸背肩综合"])
+        var reviewed = draft.days
+        for dayIndex in reviewed.indices where reviewed[dayIndex].kind == .strength {
+            for movementIndex in reviewed[dayIndex].movements.indices where
+                reviewed[dayIndex].movements[movementIndex].roles.contains("技术") {
+                reviewed[dayIndex].movements[movementIndex].specialPrescriptionReviewed = true
+            }
+        }
+        reviewed = CoachWeekService.revalidateWeek(reviewed, input: source)
+        let strength = reviewed.filter { $0.kind == .strength }
+        XCTAssertEqual(strength.count, 3)
+        for day in strength {
+            XCTAssertEqual(day.movements.count, 7, day.focus)
+            XCTAssertEqual(day.movements.flatMap { $0.exercise.plannedSets }.count, 28, day.focus)
+            XCTAssertEqual(day.movements.filter { $0.id == swing.id }.count, 1, day.focus)
+            XCTAssertEqual(day.movements.first?.id, swing.id, day.focus)
+            XCTAssertEqual(day.blockers, [], day.focus)
+            XCTAssertLessThanOrEqual(try XCTUnwrap(day.estimatedSeconds), 5400)
+        }
+        func count(_ day: CoachWeekDay, in ids: Set<UUID>) -> Int { day.movements.filter { ids.contains($0.id) }.count }
+        let chestIDs = Set(chest.map(\.id)), backIDs = Set(back.map(\.id))
+        let shoulderIDs = Set(shoulder.map(\.id)), coreIDs = Set(core.map(\.id))
+        XCTAssertEqual([count(strength[0], in: chestIDs), count(strength[0], in: shoulderIDs), count(strength[0], in: coreIDs)], [4, 1, 1])
+        XCTAssertEqual([count(strength[1], in: backIDs), count(strength[1], in: coreIDs)], [4, 2])
+        XCTAssertEqual([count(strength[2], in: chestIDs), count(strength[2], in: backIDs),
+            count(strength[2], in: shoulderIDs), count(strength[2], in: coreIDs)], [1, 1, 3, 1])
+        XCTAssertEqual(Set(strength.flatMap(\.movements).filter { coreIDs.contains($0.id) }.map(\.id)).count, 4)
+        XCTAssertEqual(CoachWeekService.weeklyShortfalls(reviewed, input: source), [])
+
+        var missingMain = strength[2]
+        missingMain.movements.removeAll { chestIDs.contains($0.id) }
+        XCTAssertTrue(CoachWeekService.revalidateStrength(missingMain, input: source).blockers.contains { $0.contains("胸部缺少4工作组") })
+        var missingShoulder = strength[2]
+        missingShoulder.movements.removeAll { $0.exercise.catalogName == "器械反向飞鸟" }
+        XCTAssertTrue(CoachWeekService.revalidateStrength(missingShoulder, input: source).blockers.contains { $0.contains("肩部缺少后束") })
+        var repeatedFly = strength[0]
+        let chestIndex = try XCTUnwrap(repeatedFly.movements.firstIndex { chestIDs.contains($0.id) && $0.exercise.catalogName.contains("卧推") })
+        var fly = try XCTUnwrap(repeatedFly.movements.first { $0.roles.contains("胸内收") })
+        fly.exercise.catalogExerciseID = extraFly.id
+        fly.exercise.catalogName = extraFly.name
+        fly.exercise.displayName = extraFly.name
+        fly.exercise.equipment = extraFly.equipment
+        fly.roles = extraFly.roles
+        repeatedFly.movements[chestIndex] = fly
+        XCTAssertTrue(CoachWeekService.revalidateStrength(repeatedFly, input: source).blockers.contains { $0.contains("夹胸类") })
+    }
+    private func targetPreference() -> TrainingPreferenceSnapshot {
+        var preference = TrainingPreferenceSnapshot.confirmed
+        preference.revisionCode = "TP-20261116-09"
+        preference.splitStyle = .upperLowerAlternating
+        preference.strengthDaysPerWeek = 3
+        preference.maxFocusAreasPerSession = 3
+        preference.totalCardioSessionsPerWeek = 2
+        preference.strengthSessionPolicy = .normalSevenWithTargetCompound
+        return preference
+    }
+
+    private var targetCatalog: [CoachWeekCatalogItem] {
+        let method = CoachWeekService.targetCompoundMethodVersion
+        return (chestR2 + backR5).map { item($0.name, $0.muscle, $0.equipment, id: $0.id, method: method) }
+            + [item("器械肩推", "肩部", "器械", method: method), item("哑铃侧平举", "肩部", "哑铃", method: method),
+               item("器械反向飞鸟", "肩部", "器械", method: method),
+               item("垫高绳索站姿侧屈", "核心", "龙门架", method: method), item("站姿水平伐木", "核心", "龙门架", method: method),
+               item("绳索跪姿卷腹", "核心", "龙门架", method: method), item("负重仰卧起坐", "核心", "负重片", method: method),
+               item("高翻", "全身", "杠铃", method: method), item("双手壶铃摆动", "全身", "壶铃", method: method),
+               item("室内单车", "心肺", "单车", unit: .second, method: method)]
+    }
+
+    func testTargetPolicyLegacyJSONAndMutualExclusion() throws {
+        let oldJSON = Data(#"{"exerciseCount":7,"plannedSetsPerExercise":4,"minimumFullBodyCompoundCount":1}"#.utf8)
+        let legacy = try JSONDecoder().decode(StrengthSessionPolicy.self, from: oldJSON)
+        XCTAssertEqual(legacy, .normalSevenWithFullBody)
+        XCTAssertNil(legacy.compoundTask)
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(legacy), as: UTF8.self).contains("compoundTask"))
+        XCTAssertTrue(StrengthSessionPolicy.normalSevenWithTargetCompound.isValid)
+        XCTAssertFalse(StrengthSessionPolicy(exerciseCount: 7, plannedSetsPerExercise: 4, minimumFullBodyCompoundCount: 1, compoundTask: .targetRelevantV1).isValid)
+        XCTAssertFalse(StrengthSessionPolicy(exerciseCount: 7, plannedSetsPerExercise: 4, minimumFullBodyCompoundCount: 0).isValid)
+        XCTAssertFalse(StrengthSessionPolicy(exerciseCount: 8, plannedSetsPerExercise: 4, minimumFullBodyCompoundCount: 0, compoundTask: .targetRelevantV1).isValid)
+    }
+
+    func testTargetPreferenceAppendIsIdempotentAndPreservesHistoricalSnapshot() throws {
+        let context = ModelContext(try captureContainer())
+        var prior = targetPreference()
+        prior.revisionCode = "TP-20261113-08"; prior.strengthSessionPolicy = .normalSevenWithFullBody
+        let old = try TrainingPreferenceService.append(snapshot: prior, effectiveAt: FatLossCalendar.date(2026, 11, 13), reason: "fixture", in: context)
+        let frozen = old.snapshotJSON
+        let first = try XCTUnwrap(TrainingPreferenceService.ensureTargetCompoundPreference(in: context))
+        XCTAssertEqual(first.id, try TrainingPreferenceService.ensureTargetCompoundPreference(in: context)?.id)
+        XCTAssertEqual(first.snapshot?.strengthSessionPolicy, .normalSevenWithTargetCompound)
+        XCTAssertEqual(old.snapshotJSON, frozen)
+        XCTAssertEqual(try TrainingPreferenceService.current(in: context, on: FatLossCalendar.date(2026, 11, 15))?.id, old.id)
+        XCTAssertEqual(try TrainingPreferenceService.current(in: context, on: FatLossCalendar.date(2026, 11, 16))?.id, first.id)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<TrainingPreferenceRevision>()), 2)
+    }
+
+    func testTargetUpperWeekUsesMainCompoundAndMaintainsAllWeekConstraints() throws {
+        let method = CoachWeekService.targetCompoundMethodVersion
+        let source = input(targetCatalog, method: method, snapshot: targetPreference(), startDay: "2026-11-16")
+        let goals = CoachWeekService.defaultGoals(start: TrainingLocalDate.date(source.startDay, timeZone: zone)!, zone: zone, ruleMethod: method)
+        let draft = try CoachWeekService.generate(input: source, goals: goals)
+        XCTAssertEqual(draft.weeklyShortfall, [])
+        for day in draft.days.filter({ $0.kind == .strength }) {
+            XCTAssertEqual(day.movements.count, 7)
+            XCTAssertEqual(day.movements.flatMap { $0.exercise.plannedSets }.count, 28)
+            XCTAssertTrue(day.blockers.isEmpty, "\(day.focus): \(day.blockers)")
+            XCTAssertFalse(day.movements.contains { $0.roles.contains("技术") || $0.roles.contains("全身复合") })
+            XCTAssertTrue(day.movements.contains { movement in
+                source.catalog.contains { $0.id == movement.id && CoachWeekService.targetCompoundEligible($0, focus: day.focus) }
+            })
+            XCTAssertLessThanOrEqual(try XCTUnwrap(day.estimatedSeconds), 5400)
+            XCTAssertTrue(day.movements.allSatisfy { $0.exercise.plannedSets.allSatisfy { $0.prescription?.rirLower != nil } })
+        }
+        var noArms = source.catalog.filter { !$0.roles.contains("肘屈") && !$0.roles.contains("肘伸") }
+        noArms.append(item("杠铃卧推", "胸部", "杠铃", method: method))
+        let alternative = try day(input(noArms, method: method, snapshot: targetPreference(), startDay: "2026-11-16"), focus: "胸肩", date: "2026-11-16")
+        XCTAssertEqual(alternative.movements.count, 7)
+        XCTAssertEqual(alternative.blockers, [])
+    }
+
+    func testTargetQualificationRejectsIsolationHipOnlyWrongUnitsAndForgedRoles() throws {
+        let method = CoachWeekService.targetCompoundMethodVersion
+        XCTAssertTrue(CoachWeekService.targetCompoundEligible(item("史密斯卧推", "胸部", "史密斯机", method: method), focus: "胸肩"))
+        XCTAssertTrue(CoachWeekService.targetCompoundEligible(item("引体向上", "背部", "自重", unit: .bodyweight, method: method), focus: "背腹"))
+        for row in [item("蝴蝶机夹胸", "胸部", "器械", method: method), item("高翻", "全身", "杠铃", method: method),
+                    item("罗马尼亚硬拉", "腿部", "杠铃", method: method), item("双手壶铃摆动", "全身", "壶铃", method: method),
+                    item("史密斯卧推", "胸部", "哑铃", method: method), item("史密斯卧推", "胸部", "史密斯机", unit: .second, method: method)] {
+            XCTAssertFalse(CoachWeekService.targetCompoundEligible(row, focus: "胸肩"), row.name)
+        }
+        let fake = CoachWeekCatalogItem(id: UUID(), name: "蝴蝶机夹胸", muscle: "胸部", equipment: "器械", unit: .kilogram,
+            approvedCanonicalID: nil, approvedName: nil, archived: false, roles: ["水平推"], roleSource: "自报")
+        XCTAssertFalse(CoachWeekService.targetCompoundEligible(fake, focus: "胸肩"))
+        let source = input(targetCatalog, method: method, snapshot: targetPreference(), startDay: "2026-11-16")
+        let valid = try day(source, focus: "胸肩", date: "2026-11-16")
+        for field in 0..<4 {
+            var changed = valid
+            switch field {
+            case 0: changed.movements[0].exercise.catalogExerciseID = UUID()
+            case 1: changed.movements[0].exercise.equipment = "伪造器械"
+            case 2: changed.movements[0].exercise.volumeUnit = .second
+            default: changed.movements[0].roles = ["全身复合"]
+            }
+            changed.blockers = []
+            XCTAssertTrue(CoachWeekService.revalidateStrength(changed, input: source).blockers.contains { $0.contains("身份") })
+        }
+    }
+
+    func testTargetLowerWeekHasNoIndependentTechnicalSlot() throws {
+        let method = CoachWeekService.targetCompoundMethodVersion
+        let lower = [item("深蹲", "腿部", "杠铃", method: method), item("哈克深蹲", "腿部", "哈克深蹲机", method: method),
+            item("腿举", "腿部", "器械", method: method), item("腿屈伸", "腿部", "器械", method: method),
+            item("保加利亚分腿蹲", "腿部", "哑铃", method: method), item("站姿提踵", "小腿", "器械", method: method),
+            item("罗马尼亚硬拉", "腿部", "杠铃", method: method), item("传统硬拉", "腿部", "杠铃", method: method),
+            item("杠铃臀推", "臀部", "杠铃", method: method), item("坐姿腿弯举", "腿部", "器械", method: method),
+            item("罗马椅髋伸与后侧控制", "臀部", "罗马椅", method: method), item("器械臀推", "臀部", "臀推机", method: method)]
+        let source = input(lower + targetCatalog, method: method, snapshot: targetPreference(), startDay: "2026-11-23")
+        let goals = CoachWeekService.defaultGoals(start: TrainingLocalDate.date(source.startDay, timeZone: zone)!, zone: zone, ruleMethod: method)
+        let draft = try CoachWeekService.generate(input: source, goals: goals)
+        var reviewed = draft.days
+        for d in reviewed.indices where reviewed[d].kind == .strength {
+            for m in reviewed[d].movements.indices { reviewed[d].movements[m].specialPrescriptionReviewed = true }
+        }
+        reviewed = CoachWeekService.revalidateWeek(reviewed, input: source)
+        for day in reviewed.filter({ $0.kind == .strength }) {
+            XCTAssertEqual(day.movements.count, 7, "\(day.focus): \(day.blockers)")
+            XCTAssertFalse(day.movements.contains { $0.roles.contains("技术") })
+            XCTAssertFalse(day.blockers.contains { $0.contains("目标复合") || $0.contains("恰好七个") || $0.contains("主肌任务") })
+        }
+        XCTAssertFalse(CoachWeekService.weeklyShortfalls(reviewed, input: source).contains { $0.contains("腹部") })
+    }
+
+    func testTargetWeekPrepareAndFinalRecomputeEditedDayEvenAfterClearingBlockers() throws {
+        let context = ModelContext(try captureContainer())
+        let now = FatLossCalendar.date(2026, 11, 16)
+        _ = try TrainingPreferenceService.append(snapshot: targetPreference(), effectiveAt: now, reason: "隔离目标周", in: context)
+        for row in targetCatalog {
+            let exercise = Exercise(id: row.id, name: row.name, muscleGroup: row.muscle, equipment: row.equipment, volumeUnit: row.unit)
+            context.insert(exercise)
+        }
+        try context.save()
+        let input = try CoachWeekService.capture(start: now, exception: nil, now: now, ruleMethod: CoachWeekService.targetCompoundMethodVersion, in: context)
+        let goals = CoachWeekService.defaultGoals(start: now, zone: .current, ruleMethod: input.methodVersion)
+        let draft = try CoachWeekService.generate(input: input, goals: goals, now: now)
+        try CoachWeekService.save(draft, in: context)
+        let confirmation = try CoachWeekService.prepareConfirmation(draft, now: now, in: context)
+        var edited = draft.days
+        let index = try XCTUnwrap(edited.firstIndex { $0.kind == .strength })
+        edited[index].movements[0].exercise.volumeUnit = .second
+        edited[index].blockers = []
+        let edit = CoachWeekEdit(id: UUID(), day: edited[index].localDay, field: "动作单位", before: "kilogram", after: "second", reason: "隔离篡改测试")
+        let changed = try CoachWeekService.revise(draft, days: edited, edits: [edit], candidates: [], in: context)
+        XCTAssertThrowsError(try CoachWeekService.prepareConfirmation(changed, now: now, in: context))
+        var forged = confirmation
+        forged.draft = changed
+        XCTAssertThrowsError(try CoachWeekService.validateConfirmation(forged, rowID: forged.id, rootID: changed.rootID))
+        let regenerated = try CoachWeekService.regenerateDay(draft, goal: goals[index])
+        XCTAssertEqual(regenerated[index].movements.count, 7)
+        XCTAssertFalse(regenerated[index].movements.contains { $0.roles.contains("全身复合") })
+        XCTAssertEqual(regenerated[index].blockers, [])
+    }
+
+    func testTargetLowerAllowsReviewedExactTechnicalSupplementWithoutGivingItCompoundCredit() throws {
+        let method = CoachWeekService.targetCompoundMethodVersion
+        let lower = [item("深蹲", "腿部", "杠铃", method: method), item("腿举", "腿部", "器械", method: method),
+            item("腿屈伸", "腿部", "器械", method: method), item("罗马尼亚硬拉", "腿部", "杠铃", method: method),
+            item("坐姿腿弯举", "腿部", "器械", method: method), item("杠铃臀推", "臀部", "杠铃", method: method)]
+        let source = input(lower + targetCatalog, method: method, snapshot: targetPreference(), startDay: "2026-11-23")
+        var day = try self.day(source, focus: "腿部综合", date: "2026-11-27")
+        var old = targetPreference(); old.strengthSessionPolicy = .normalSevenWithFullBody
+        let oldInput = input(source.catalog, method: CoachWeekService.fullBodyMethodVersion, snapshot: old, startDay: source.startDay)
+        let oldDay = try self.day(oldInput, focus: "腿部综合", date: day.localDay)
+        var technical = try XCTUnwrap(oldDay.movements.first { $0.roles.contains("技术") })
+        technical.specialPrescriptionReviewed = true
+        let replacement = try XCTUnwrap(day.movements.firstIndex { $0.roles.contains("腹部") })
+        day.movements[replacement] = technical
+        for index in day.movements.indices { day.movements[index].specialPrescriptionReviewed = true }
+        let checked = CoachWeekService.revalidateStrength(day, input: source)
+        XCTAssertFalse(checked.blockers.contains { $0.contains("未强化") || $0.contains("目标复合") || $0.contains("专用质量") }, checked.blockers.joined(separator: "；"))
+        let technicalItem = try XCTUnwrap(source.catalog.first { $0.id == technical.id })
+        XCTAssertFalse(CoachWeekService.targetCompoundEligible(technicalItem, focus: "腿部综合"))
+        day.movements[replacement].exercise.plannedSets[0].prescription?.rirLower = 2
+        XCTAssertTrue(CoachWeekService.revalidateStrength(day, input: source).blockers.contains { $0.contains("专用质量") })
+    }
+
+    func testTargetWeekCountsCompletedCoreActualInsteadOfItsOriginalScheduledCore() throws {
+        let method = CoachWeekService.targetCompoundMethodVersion
+        let source = input(targetCatalog, method: method, snapshot: targetPreference(), startDay: "2026-11-16")
+        let start = TrainingLocalDate.date(source.startDay, timeZone: zone)!
+        let generated = try CoachWeekService.generate(input: source, goals: CoachWeekService.defaultGoals(start: start, zone: zone, ruleMethod: method))
+        let monday = generated.days[0]
+        let original = CoachWeekExisting(id: UUID(), localDay: monday.localDay, title: monday.title, status: "planned", source: "日程",
+            frozenExercises: monday.movements.map { movement in
+                let row = source.catalog.first { $0.id == movement.id }!
+                return CoachWeekFrozenExercise(exerciseID: row.id, name: row.name, muscle: row.muscle,
+                    equipment: row.equipment, roles: row.roles, plannedSets: movement.exercise.plannedSets)
+            })
+        let rear = try XCTUnwrap(source.catalog.first { $0.name == "器械反向飞鸟" })
+        let actual = CoachWeekActual(id: UUID(), sessionID: UUID(), localDay: monday.localDay, exerciseID: rear.id,
+            name: rear.name, equipment: rear.equipment, unit: rear.unit, plannedSets: [],
+            actual: [CoachActualSet(id: UUID(), weight: 20, reps: 12, rir: nil, weightSide: .single, repsSide: .bilateral, completed: true, warmup: false)],
+            feedback: "实际已改后束，未做原腹部", classificationKnown: true, scheduledWorkoutID: original.id)
+        let current = input(source.catalog, history: [actual], existing: [original], method: method,
+            snapshot: targetPreference(), startDay: source.startDay)
+        var days = generated.days
+        days[0].kind = .preserved; days[0].movements = []; days[0].existing = [original]
+        XCTAssertTrue(CoachWeekService.weeklyShortfalls(days, input: current).contains { $0.contains("腹部每周") && $0.contains("3个") })
+    }
+
+    func testTargetConfirmedFocusDoesNotOverrideIncompatibleOrUnknownCompletedTasks() throws {
+        let method = CoachWeekService.targetCompoundMethodVersion
+        let bench = item("史密斯卧推", "胸部", "史密斯机", method: method)
+        let leg = item("深蹲", "腿部", "杠铃", method: method)
+        let sessionID = UUID()
+        func captured(_ exercise: CoachWeekCatalogItem, unit: ExerciseVolumeUnit, identity: UUID? = nil) -> CoachWeekInput {
+            let actual = CoachWeekActual(id: UUID(), sessionID: sessionID, localDay: "2026-11-16",
+                exerciseID: identity ?? exercise.id, name: exercise.name, equipment: exercise.equipment, unit: unit, plannedSets: [],
+                actual: (0..<5).map { _ in CoachActualSet(id: UUID(), weight: 20, reps: 12, rir: nil,
+                    weightSide: .unknown, repsSide: .unknown, completed: true, warmup: false) },
+                feedback: "真实实际形状不受未来四组配额约束", classificationKnown: true)
+            let row = CoachWeekExisting(id: sessionID, localDay: actual.localDay, title: "已完成", status: "completed", source: "实际训练",
+                frozenExercises: [frozen(exercise)])
+            var result = input([bench, leg], history: [actual], existing: [row], method: method,
+                snapshot: targetPreference(), startDay: actual.localDay)
+            result.confirmedGoals = [CoachWeekGoal(localDay: actual.localDay, kind: .strength, focus: "胸肩", reason: "准确关联的原确认目标")]
+            return result
+        }
+        XCTAssertNil(CoachWeekService.preservedFocus(on: "2026-11-16", input: captured(leg, unit: .kilogram)))
+        XCTAssertNil(CoachWeekService.preservedFocus(on: "2026-11-16", input: captured(bench, unit: .second)))
+        XCTAssertNil(CoachWeekService.preservedFocus(on: "2026-11-16", input: captured(bench, unit: .kilogram, identity: UUID())))
+        XCTAssertEqual(CoachWeekService.preservedFocus(on: "2026-11-16", input: captured(bench, unit: .kilogram)), "胸肩")
+    }
+
 }

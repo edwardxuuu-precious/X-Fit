@@ -175,39 +175,85 @@ struct FatLossTimelineView: View {
     @State private var days: [FatLossDaySummary] = []
     @State private var errorMessage: String?
     @State private var selectedDate: Date?
+
+    private var selectedDay: FatLossDaySummary? {
+        guard let selectedDate else { return nil }
+        return days.first { FatLossCalendar.sameDay($0.date, selectedDate) }
+    }
+
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 16) {
                 SprintPageHeader(title: "周期记录", icon: "calendar")
+                if selectedDate != nil {
+                    if let selectedDay { dayLink(selectedDay) }
+                    Button("显示全部日期") { selectedDate = nil }
+                        .frame(minHeight: AppTheme.minimumTouchTarget)
+                }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 3)], spacing: 8) {
                     ForEach(days) { day in
+                        let isSelected = selectedDate.map { FatLossCalendar.sameDay(day.date, $0) } ?? false
                         Button { selectedDate = day.date } label: {
                             VStack(spacing: 5) {
                                 Text(day.date, format: .dateTime.month().day()).font(.caption2.monospacedDigit())
-                                Circle().fill(day.hasRecords ? AppTheme.accent : AppTheme.secondaryText.opacity(0.2)).frame(width: 6, height: 6)
-                            }.frame(maxWidth: .infinity, minHeight: 44).padding(.vertical, 4)
-                                .background(FatLossCalendar.sameDay(day.date, selectedDate ?? .distantPast) ? AppTheme.accent.opacity(0.18) : AppTheme.surface, in: RoundedRectangle(cornerRadius: 9))
-                        }.foregroundStyle(AppTheme.ink).accessibilityLabel("\(FatLossCalendar.label(day.date)) \(day.status(relativeTo: .now))")
+                                Circle().fill(day.hasRecords ? AppTheme.accent : AppTheme.secondaryText.opacity(0.2))
+                                    .frame(width: 6, height: 6)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: AppTheme.minimumTouchTarget)
+                            .padding(.vertical, 4)
+                            .background(isSelected ? AppTheme.accent.opacity(0.18) : AppTheme.surface,
+                                in: RoundedRectangle(cornerRadius: 9))
+                            .contentShape(Rectangle())
+                        }
+                        .foregroundStyle(AppTheme.ink)
+                        .accessibilityLabel("\(FatLossCalendar.label(day.date)) \(day.status(relativeTo: .now))")
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .accessibilityIdentifier("周期记录-选择日期-" + FatLossCalendar.label(day.date))
                     }
                 }
-                ForEach(days.filter { selectedDate == nil || FatLossCalendar.sameDay($0.date, selectedDate!) }) { day in
-                    NavigationLink(destination: FatLossDayDetailView(program: program, day: day)) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text(FatLossCalendar.label(day.date)).font(.subheadline.bold())
-                                Spacer()
-                                Text(day.status(relativeTo: .now)).font(.caption).foregroundStyle(day.hasRecords ? AppTheme.ink : AppTheme.secondaryText)
-                            }
-                            Text("体重 \(day.weightKg.map { String(format: "%.1f kg", $0) } ?? "—")  ·  餐食 \(day.loggedMeals)/\(day.plannedMeals)  ·  训练 \(day.completedWorkouts)")
-                                .font(.caption).foregroundStyle(AppTheme.secondaryText)
-                        }.padding(.vertical, 10)
-                    }.foregroundStyle(AppTheme.ink).buttonStyle(.plain)
+                if selectedDate == nil {
+                    LazyVStack(alignment: .leading, spacing: 16) {
+                        ForEach(days) { day in dayLink(day) }
+                    }
                 }
-                if selectedDate != nil { Button("显示全部日期") { selectedDate = nil } }
-            }.padding(20)
-        }.sprintPage().fatLossCalendar().navigationTitle("完整周期记录").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
-            .onAppear { do { days = try FatLossService.timeline(program: program, in: context) } catch { errorMessage = error.localizedDescription } }
-            .fatLossError($errorMessage)
+            }
+            .padding(AppTheme.pageMargin)
+        }
+        .sprintPage().fatLossCalendar().navigationTitle("完整周期记录").navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .onAppear {
+            do { days = try FatLossService.timeline(program: program, in: context) }
+            catch { errorMessage = error.localizedDescription }
+        }
+        .fatLossError($errorMessage)
+    }
+
+    private func dayLink(_ day: FatLossDaySummary) -> some View {
+        NavigationLink(destination: FatLossDayDetailView(program: program, day: day)) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(FatLossCalendar.label(day.date)).font(.subheadline.bold())
+                    Spacer()
+                    Text(day.status(relativeTo: .now)).font(.caption)
+                        .foregroundStyle(day.hasRecords ? AppTheme.ink : AppTheme.secondaryText)
+                }
+                Text("体重 \(day.weightKg.map { String(format: "%.1f kg", $0) } ?? "—")  ·  餐食 \(day.loggedMeals)/\(day.plannedMeals)  ·  训练 \(day.completedWorkouts)")
+                    .font(.caption).foregroundStyle(AppTheme.secondaryText)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 10)
+            .padding(.trailing, 18)
+            .overlay(alignment: .trailing) {
+                Image(systemName: "chevron.right").font(.caption)
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: AppTheme.minimumTouchTarget)
+            .contentShape(Rectangle())
+        }
+        .foregroundStyle(AppTheme.ink)
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("周期记录-查看单日")
     }
 }
 

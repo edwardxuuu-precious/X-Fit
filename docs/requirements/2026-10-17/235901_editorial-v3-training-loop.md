@@ -77,7 +77,7 @@
 | AC-01至09 / 静态 | 修改无空白/冲突标记问题，工程包含新增文件 | 受影响跟踪文件diff检查及7个新增Swift文件检查通过；原工程与构建暂存工程字节相同 | PASS | [验证记录](../../../outputs/test-results/20261018-editorial-v3/validation.json) | 既有NSFileCoordinator读取等待采用暂存工程，源目录链接当前仓库 |
 | AC-02至09 / 单元/服务 | 相关检查通过 | 240项通过、0失败、5项跳过；其中新增训练闭环17项全部通过 | PASS | [完整测试树](../../../outputs/test-results/20261018-editorial-v3/tests.json) | 5项旧主机样本不可访问，逐项原因保留；不计通过 |
 | AC-01/02/04至07 / 模拟器UI | 真实页面普通路径可操作 | 3项通过：四主页面；一次一题恢复→复盘→未选日期保留草案；完整审阅→保存核对→旧只读快照 | PASS | [10张原生截图来源](../../../outputs/test-results/20261018-editorial-v3/screenshots/sources.json) | iPhone17Pro/iOS26.5隔离fixture，重量与日期不是个人新实际 |
-| AC-09 / 通用iPhoneOS构建 | 无签名Release构建通过 | 当前本地0.5.0(20)，exit 0 | PASS | [构建日志](../../../outputs/test-results/20261018-editorial-v3/release-build.log) | 不代表签名/安装/设备运行 |
+| AC-09 / 通用iPhoneOS构建 | 无签名Release构建通过 | 当前本地0.5.0(20)，exit 0 | PASS | [构建日志（原载荷已退役）](<../../../outputs/storage-retirement/20261103-aggressive-cleanup.json>) | 不代表签名/安装/设备运行 |
 | 设备覆盖/自动化/活动库/真人 | 本轮未授权 | 未执行 | NOT_RUN | - | 不安装，不以模拟器替代本人验收 |
 | RC/阶段固化全量门 | 本轮没有阶段固化请求 | 未执行统一stage脚本 | NOT_RUN | - | 相关回归不能替代后续完整non-device/device阶段门 |
 
@@ -109,7 +109,7 @@
 - 已修正原生四页：选定A照片/双色海报与数字、周历按需展开、单一主操作、紧凑档案/列表、轻量四入口导航；修正餐图底部裁切。完整处方、原始记录和独立确认逻辑保留。
 - 新导航沿用独立NavigationStack；UI脚本统一通过四个稳定动作ID定位，保留四入口数量与选中态断言。iOS26的图标/文字包装节点不被算作额外导航入口，未删除原断言。
 - 当前本地验证：44项单元/服务通过；4条当前原生UI路径通过（四页/日期与选中态、恢复到草案、完整确认到旧快照、拍照入口取消不新增餐食）；当前无签名iPhoneOS Release通过，0.5.0(20)。不代表全量旧UI或阶段门已通过。
-- [当前验证与已解决失败](../../../outputs/test-results/20261018-editorial-refinement/validation.json)、[原生四页总览](../../../outputs/test-results/20261018-editorial-refinement/four-native-pages.jpg)、[修改前后对照](../../../outputs/prototypes/2026-10-17-main-pages-v1/visual-review.html)为本轮权威证据；前文首轮243项结果保留历史范围，不自动沿用为返修全量结果。
+- [当前验证与已解决失败](../../../outputs/test-results/20261018-editorial-refinement/validation.json)、[原生四页总览（原载荷已退役）](<../../../outputs/storage-retirement/20261103-aggressive-cleanup.json>)、[修改前后对照](../../../outputs/design/prototypes/2026-10-17-main-pages-v1/visual-review.html)为本轮权威证据；前文首轮243项结果保留历史范围，不自动沿用为返修全量结果。
 - 视觉仍待本人审阅；未把测试通过记为本人接受。手机/活动库/真人及完整阶段门未执行；未提交、安装或发布。
 
 ## 2026-10-18手机体验交付（本人追加确认）

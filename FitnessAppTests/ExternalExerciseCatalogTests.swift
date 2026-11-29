@@ -5,6 +5,55 @@ import XCTest
 
 @MainActor
 final class ExternalExerciseCatalogTests: XCTestCase {
+    func testPersonalTechniqueRequiresTheConfirmedIdentityAndVariant() throws {
+        let catalog = try ExerciseTechniqueCatalog.load()
+        let rearID = try XCTUnwrap(UUID(uuidString: "67518BD0-1C2E-464C-8753-EB48E62581DB"))
+        let chestID = try XCTUnwrap(UUID(uuidString: "2A16796A-2220-4D7D-9D1F-187F58CCF734"))
+        let rear = try XCTUnwrap(catalog.personalEntry(id: rearID, rawName: "绳索反向飞鸟", equipment: "龙门架"))
+        let chest = try XCTUnwrap(catalog.personalEntry(id: chestID, rawName: "Cable Fly", equipment: "龙门架"))
+        XCTAssertEqual(rear.title, "站姿双臂交叉反向飞鸟")
+        XCTAssertTrue(rear.guide.steps.contains { $0.contains("左手握右侧把手") })
+        XCTAssertTrue(chest.guide.steps.joined().contains("高位"))
+        XCTAssertNotEqual(rear.guide, chest.guide)
+        XCTAssertNil(catalog.personalEntry(id: UUID(), rawName: "绳索反向飞鸟", equipment: "龙门架"))
+        XCTAssertNil(catalog.personalEntry(id: rearID, rawName: "Cable Fly", equipment: "龙门架"))
+        XCTAssertNil(catalog.personalEntry(id: rearID, rawName: "绳索反向飞鸟", equipment: "哑铃"))
+    }
+
+    func testCustomTechniqueSavesInTheSameTransactionAsTheExercise() throws {
+        let context = try makeContext()
+        let guide = ExerciseTechniqueGuide(steps: ["背靠椅背，双手握把上推。"],
+            details: ["把手从肩旁向上移动。"], cautions: ["避免过度挺腰。"])
+        let result = try ExerciseCatalogService.save(exercise: nil, name: "我的教学测试肩推", muscleGroup: "肩部",
+            equipment: "器械", defaultRestSeconds: 90, notes: "短提示保留", referenceURL: "",
+            techniqueGuide: guide, allExercises: [], in: context)
+        let exercise = try XCTUnwrap(context.fetch(FetchDescriptor<Exercise>()).first)
+        XCTAssertEqual(exercise.id, result.exercise.id)
+        XCTAssertEqual(ExerciseTechniqueGuide.decode(exercise.techniqueGuideJSON), guide)
+        XCTAssertEqual(exercise.notes, "短提示保留")
+        XCTAssertFalse(context.hasChanges)
+    }
+
+    func testExternalTechniqueProtectsConflictingVariants() throws {
+        let catalog = try ExerciseTechniqueCatalog.load()
+        let chest = try sourceEntry("0227")
+        let guide = try XCTUnwrap(catalog.externalGuide(for: chest))
+        XCTAssertTrue(guide.steps.joined().contains("合到胸前"))
+        XCTAssertFalse(guide.cautions.isEmpty)
+        let lowPulley = try sourceEntry("0154")
+        let lowPulleyGuide = try XCTUnwrap(catalog.externalGuide(for: lowPulley))
+        XCTAssertTrue(lowPulleyGuide.steps.joined().contains("屈髋俯身"))
+        let rearPulldown = try sourceEntry("0205")
+        let rearPulldownGuide = try XCTUnwrap(catalog.externalGuide(for: rearPulldown))
+        XCTAssertTrue(rearPulldownGuide.steps.joined().contains("从头后经过"))
+        XCTAssertNotNil(catalog.externalReviewObservation(for: rearPulldown))
+        XCTAssertNil(catalog.externalIssue(for: rearPulldown))
+        XCTAssertTrue(rearPulldown.needsReview)
+        let ambiguousPartnerExercise = try sourceEntry("0010")
+        XCTAssertNil(catalog.externalGuide(for: ambiguousPartnerExercise))
+        XCTAssertNotNil(catalog.externalIssue(for: ambiguousPartnerExercise))
+    }
+
     func testExplanationResolvesOnlyExplicitSourceAndKeepsPersonalIdentityUnchanged() throws {
         let context = try makeContext()
         let entry = try sourceEntry("0025")

@@ -5,6 +5,87 @@ final class CardioWorkoutUITests: XCTestCase {
     func testCardioActualCancelEditAndDateMenu() { exerciseFlow(large: false) }
     func testCardioActualCancelEditAndDateMenuAtLargestTextSize() { exerciseFlow(large: true) }
 
+    func testSameDayCardsRecordOutdoorIndependently() { sameDayFlow(large: false) }
+    func testSameDayCardsAtLargestTextSize() { sameDayFlow(large: true) }
+
+    private func sameDayFlow(large: Bool) {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-same-day-workouts"]
+        if large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
+        app.launch()
+        XCTAssertTrue(app.staticTexts.matching(identifier: "户外骑行").firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["腿部"].exists || app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "腿部")).firstMatch.exists)
+        let record = app.buttons["骑完记录"]
+        XCTAssertTrue(record.exists); capture(large ? "same-day-large-top" : "same-day-top", app: app)
+        show(record, app: app); capture(large ? "same-day-large-before" : "same-day-before", app: app); record.tap()
+        XCTAssertTrue(app.navigationBars["记录有氧"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["有氧-Level"].exists)
+        XCTAssertFalse(app.buttons["有氧-保存实际"].isEnabled)
+        app.navigationBars["记录有氧"].buttons["取消"].tap()
+        XCTAssertTrue(record.waitForExistence(timeout: 5)); show(record, app: app); record.tap()
+        let minutes = app.textFields["有氧-实际分钟"]
+        minutes.tap(); minutes.typeText("15")
+        app.buttons["有氧-收起键盘"].tap()
+        let save = app.buttons["有氧-保存实际"]; show(save, app: app); save.tap()
+        let actual = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练-查看记录-")).firstMatch
+        XCTAssertTrue(actual.waitForExistence(timeout: 5)); show(actual, app: app)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练-开始-")).firstMatch.exists)
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "same-day-workouts"; attachment.lifetime = .keepAlways; add(attachment)
+    }
+
+    func testAppendStrengthStartCancelReplanRestoresOwnSnapshotAndSibling() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-same-day-workouts"]
+        app.launch()
+        let add = app.buttons["训练-添加当天运动"]
+        XCTAssertTrue(add.waitForExistence(timeout: 20)); show(add, app: app); add.tap()
+        app.buttons["添加力量训练"].tap()
+        let chest = app.buttons["胸部"].firstMatch
+        XCTAssertTrue(chest.waitForExistence(timeout: 10)); chest.tap()
+        app.buttons["选好部位，继续"].tap()
+        let bench = app.buttons["推荐动作-杠铃卧推"]
+        XCTAssertTrue(bench.waitForExistence(timeout: 5)); show(bench, app: app); bench.tap()
+        app.buttons["加入今日动作"].firstMatch.tap()
+        app.buttons["选好动作，继续"].tap()
+        app.buttons["保存并开始记录"].tap()
+        XCTAssertTrue(app.scrollViews["active-workout-scroll"].waitForExistence(timeout: 15))
+        app.navigationBars.buttons.firstMatch.tap()
+        let replan = app.buttons["重新编排"]
+        XCTAssertTrue(replan.waitForExistence(timeout: 10)); replan.tap()
+        let chosen = app.buttons["胸部"].firstMatch
+        XCTAssertTrue(chosen.waitForExistence(timeout: 5)); XCTAssertEqual(chosen.value as? String, "已选择")
+        chosen.tap()
+        app.buttons["取消重新编排"].tap()
+        XCTAssertTrue(app.staticTexts["杠铃卧推"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["继续训练"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["今天的运动"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练-继续-")).count, 1)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练-开始-")).count, 1)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练-记录有氧-")).firstMatch.exists)
+    }
+
+    func testDefaultBuilderEditsOneOfTwoStrengthPlansWithoutRemovingOther() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-same-day-workouts", "--ui-testing-same-day-two-strength"]
+        app.launch()
+        let schedule = app.buttons["训练-日程"]
+        XCTAssertTrue(schedule.waitForExistence(timeout: 20)); schedule.tap()
+        let add = app.buttons["新增训练安排"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5)); add.tap()
+        app.buttons["自选动作编排"].tap()
+        let edit = app.buttons["调整计划"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 10)); edit.tap()
+        app.buttons["选好部位，继续"].tap()
+        app.buttons["选好动作，继续"].tap()
+        app.buttons["保存今日计划"].tap()
+        XCTAssertTrue(app.navigationBars["训练日程"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["今天的运动"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练-开始-")).count, 2)
+    }
+
     private func show(_ element: XCUIElement, app: XCUIApplication) {
         if app.keyboards.firstMatch.exists { app.buttons["有氧-收起键盘"].tap() }
         let scroll = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.scrollViews.firstMatch
@@ -41,9 +122,16 @@ final class CardioWorkoutUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["阻力"].exists)
         capture(large ? "cardio-home-large" : "cardio-home", app: app)
         app.buttons["主导航-进展"].tap()
+        app.buttons["进展-更多"].tap()
+        XCTAssertTrue(app.buttons["训练历史"].waitForExistence(timeout: 5))
+        app.buttons["训练历史"].tap()
+        XCTAssertTrue(app.navigationBars["训练历史"].waitForExistence(timeout: 5))
         let summary = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
-            "进展-最近训练-", "固定单车")).firstMatch
-        XCTAssertTrue(summary.waitForExistence(timeout: 5)); show(summary, app: app); summary.tap()
+            "训练历史-记录-", "固定单车")).firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+            "训练历史-记录-", "固定单车")).count, 1)
+        XCTAssertNotNil(UUID(uuidString: String(summary.identifier.dropFirst("训练历史-记录-".count)))); show(summary, app: app); summary.tap()
         XCTAssertTrue(app.navigationBars["训练总结"].waitForExistence(timeout: 5))
         let actual = app.descendants(matching: .any)["有氧-实际摘要"]
         XCTAssertEqual(actual.label, "35 分钟 · Level 10")
@@ -68,6 +156,118 @@ final class CardioWorkoutUITests: XCTestCase {
 
 final class TrainingDateMenuUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
+    private let ropeUIScheduleID = "B714AC20-A2D0-4F3F-9179-4F0111030001"
+    private let ropeUIEntryID = "B714AC20-A2D0-4F3F-9179-4F0111030002"
+    private let ropeUINotes = "Warm up 5 min 10 rounds jump 45 sec walk 45 sec cool down 10 min keep pace so you can speak short sentences stop for any ankle or knee discomfort count unknown do not estimate"
+
+    private func launchRopeUI(completed: Bool = false, large: Bool = false, variant: String? = nil) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-rope-ui"]
+        if completed { app.launchArguments.append("--ui-testing-rope-ui-completed") }
+        if large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
+        if let variant { app.launchArguments.append("--ui-testing-rope-ui-" + variant) }
+        app.launch()
+        XCTAssertTrue(app.buttons["训练-日期菜单"].waitForExistence(timeout: 20))
+        return app
+    }
+
+    func testRopeMenuCompactKeepsFullNotesAndExistingActions() {
+        exerciseRopeMenuCompact(large: false)
+    }
+
+    func testRopeMenuCompactAtLargestTextSize() { exerciseRopeMenuCompact(large: true) }
+
+    private func exerciseRopeMenuCompact(large: Bool) {
+        let app = launchRopeUI(large: large)
+        app.buttons["训练-日期菜单"].tap()
+        XCTAssertTrue(app.navigationBars["训练菜单"].waitForExistence(timeout: 5))
+        capture("rope-menu-compact-initial", app: app)
+        let notes = app.staticTexts.matching(NSPredicate(format: "label == %@", ropeUINotes)).firstMatch
+        XCTAssertFalse(notes.exists, "长说明默认折叠，完整原文仍可按需展开")
+        let date = app.descendants(matching: .any)["日期菜单-选择日期"]
+        XCTAssertTrue(date.exists)
+        XCTAssertLessThanOrEqual(date.frame.height, 60, "普通字号下日期保持单行")
+        let details = app.buttons["日期菜单-说明-" + ropeUIScheduleID]
+        show(details, app: app, fullyVisible: true); details.tap()
+        XCTAssertTrue(notes.waitForExistence(timeout: 5))
+        show(notes, app: app)
+        capture("rope-menu-compact-full-notes", app: app)
+        show(details, app: app, fullyVisible: true); details.tap()
+        XCTAssertFalse(notes.exists)
+        let record = app.buttons["日期菜单-记录跳绳-" + ropeUIScheduleID]
+        show(record, app: app, fullyVisible: true); record.tap()
+        XCTAssertTrue(app.navigationBars["记录跳绳"].waitForExistence(timeout: 5))
+        let save = app.buttons["跳绳菜单-保存实际"]
+        show(save, app: app, fullyVisible: true)
+        XCTAssertFalse(save.isEnabled, "计划目标不能自动成为实际")
+        app.navigationBars["记录跳绳"].buttons["取消"].tap()
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "日期菜单-跳绳记录-")).count, 0,
+            "取消记录不应生成实际")
+        XCTAssertFalse(app.buttons["日期菜单-调整跳绳"].exists, "次要编辑操作统一收进管理菜单")
+        let manage = app.buttons["日期菜单-管理安排-" + ropeUIScheduleID]
+        show(manage, app: app, fullyVisible: true); manage.tap()
+        for title in ["调整训练日期", "跳过这次训练", "编辑本次训练内容", "查看训练安排"] {
+            XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 5))
+        }
+        capture("rope-menu-management-actions", app: app)
+    }
+
+    func testRopeHomeCompletedKeepsHeroAndReadsActualCount() {
+        exerciseRopeHomeCompleted(large: false)
+    }
+
+    func testRopeHomeCompletedAtLargestTextSize() { exerciseRopeHomeCompleted(large: true) }
+
+    private func exerciseRopeHomeCompleted(large: Bool) {
+        let app = launchRopeUI(completed: true, large: large)
+        capture("rope-home-completed-initial", app: app)
+        let title = app.staticTexts["训练-训练标题"]
+        XCTAssertTrue(title.exists, "仅跳绳完成的首页也保留主视觉标题")
+        XCTAssertEqual(title.label, "跳绳")
+        XCTAssertEqual(app.staticTexts["训练-当天状态"].label, "已完成")
+        let metric = app.descendants(matching: .any)["训练-跳绳指标"]
+        XCTAssertTrue(metric.exists)
+        XCTAssertEqual(metric.label.replacingOccurrences(of: ",", with: ""), "1600 次", "主视觉显示真实1600次")
+        XCTAssertFalse(metric.label.contains("450") || metric.label.contains("1800"), "计划时长不能填作实际")
+        let readback = app.buttons["训练-查看跳绳记录-" + ropeUIEntryID]
+        show(readback, app: app, fullyVisible: true)
+        XCTAssertTrue(readback.label.contains("查看") && readback.label.contains("记录"))
+        readback.tap()
+        XCTAssertTrue(app.navigationBars["跳绳记录"].waitForExistence(timeout: 5))
+        for (id, expected) in [("跳绳记录-次数", "1600 次"), ("跳绳记录-有效时长", "未记录"),
+                               ("跳绳记录-总时长", "未记录"), ("跳绳记录-日期", day())] {
+            let field = app.descendants(matching: .any)[id]
+            show(field, app: app)
+            XCTAssertEqual(field.value as? String, expected)
+        }
+        capture("rope-home-completed-readback", app: app)
+    }
+
+    func testRopeActualUnknownAndMixedRecordsRemainReadable() {
+        var app = launchRopeUI(completed: true, variant: "unknown")
+        let metric = app.descendants(matching: .any)["训练-跳绳指标"]
+        XCTAssertEqual(metric.label, "次数未记录")
+        let unknownRecord = app.buttons["训练-查看跳绳记录-" + ropeUIEntryID]
+        show(unknownRecord, app: app, fullyVisible: true); unknownRecord.tap()
+        XCTAssertEqual(app.descendants(matching: .any)["跳绳记录-次数"].value as? String, "未知")
+        app.terminate()
+        app = launchRopeUI(completed: true, variant: "mixed")
+        let strength = app.otherElements["训练-场次-session:B714AC20-A2D0-4F3F-9179-4F0111030004"]
+        XCTAssertTrue(strength.waitForExistence(timeout: 5))
+        XCTAssertEqual(strength.staticTexts["隔离力量记录"].label, "隔离力量记录")
+        for (id, count) in [(ropeUIEntryID, "1600 次"), ("B714AC20-A2D0-4F3F-9179-4F0111030003", "1200 次")] {
+            let rows = app.buttons.matching(identifier: "训练-查看跳绳记录-" + id)
+            XCTAssertEqual(rows.count, 1, "同日每条实际只出现一次")
+            let row = rows.firstMatch
+            show(row, app: app, fullyVisible: true); row.tap()
+            XCTAssertTrue(app.navigationBars["跳绳记录"].waitForExistence(timeout: 5))
+            XCTAssertEqual(app.descendants(matching: .any)["跳绳记录-次数"].value as? String, count)
+            app.navigationBars.firstMatch.buttons.firstMatch.tap()
+        }
+        capture("rope-home-mixed-records", app: app)
+    }
+
     private func launch(large: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--ui-testing-coach-loop", "--ui-testing-home-timeline", "--ui-testing-date-menu"]
@@ -94,9 +294,15 @@ final class TrainingDateMenuUITests: XCTestCase {
                 let top = app.navigationBars.allElementsBoundByIndex.filter(\.isHittable).map { $0.frame.maxY }.max() ?? app.frame.minY
                 let coveredField = element.elementType == .textField && element.frame.midY <= top + 8
                 let visibleTabs = app.xfitTabButtons.allElementsBoundByIndex.filter(\.isHittable)
-                let bottom = visibleTabs.isEmpty ? app.frame.maxY : app.xfitTabBar.frame.minY
+                var bottom = visibleTabs.isEmpty ? app.frame.maxY : app.xfitTabBar.frame.minY
+                let managementResult = app.staticTexts["计划管理-结果"]
+                let ownResultControl = ["计划管理-结果", "计划管理-查看", "计划管理-撤销", "计划管理-关闭结果"].contains(element.identifier)
+                if !ownResultControl && managementResult.exists && managementResult.isHittable {
+                    bottom = min(bottom, managementResult.frame.minY)
+                }
+                let coveredFooter = element.frame.midY >= bottom - 8
                 let fullyUncovered = element.frame.minY >= top + 8 && element.frame.maxY <= bottom - 8
-                if element.isHittable && !coveredField && (!fullyVisible || fullyUncovered) { return }
+                if element.isHittable && !coveredField && !coveredFooter && (!fullyVisible || fullyUncovered) { return }
                 if fullyVisible {
                     // isHittable also accepts the visible sliver of a large
                     // button whose centre is covered by the bottom navigation.
@@ -404,7 +610,7 @@ final class TrainingDateMenuUITests: XCTestCase {
         skip.buttons["确认跳过"].tap()
         XCTAssertTrue(result.waitForExistence(timeout: 5))
         let skippedList = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "已跳过的安排")).firstMatch
-        show(skippedList, app: app); skippedList.tap()
+        show(skippedList, app: app, fullyVisible: true); skippedList.tap()
         show(manage, app: app)
         XCTAssertTrue(card.staticTexts["已跳过"].exists)
         capture(large ? "managed-skipped-large" : "managed-skipped", app: app)
@@ -479,20 +685,146 @@ final class TrainingDateMenuUITests: XCTestCase {
         let offset = variant == "today" ? 0 : variant == "future" ? 1 : -1
         let selectedDay = app.buttons["训练日期-" + day(offset)]
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练日期-")).firstMatch.waitForExistence(timeout: 5))
-        if !selectedDay.exists && offset != 0 {
-            let week = app.buttons[offset < 0 ? "上一周" : "下一周"].firstMatch
-            XCTAssertTrue(week.waitForExistence(timeout: 5))
-            show(week, app: app, fullyVisible: true)
-            week.tap()
+        let strip = app.scrollViews["训练日期滚动"]
+        XCTAssertTrue(strip.exists)
+        for _ in 0..<3 {
+            if selectedDay.exists && selectedDay.isHittable && dateViewport(strip.frame).contains(selectedDay.frame) { break }
+            if offset < 0 { strip.swipeRight(velocity: .slow) }
+            else { strip.swipeLeft(velocity: .slow) }
         }
         XCTAssertTrue(selectedDay.waitForExistence(timeout: 5), "本轮fixture日期必须在可见周历内")
+        XCTAssertTrue(dateViewport(strip.frame).contains(selectedDay.frame), "选日必须完整露出")
         selectedDay.tap()
         XCTAssertTrue(selectedDay.isSelected, "先明确选中目标日期，再验证改期入口的状态")
         return app
     }
 
+    func testSavedPastPlanMovesToEmptyDayAndAppearsInUpcoming() {
+        let app = launchPastReschedule("detail")
+        openPastSavedPlan(app)
+        XCTAssertEqual(app.staticTexts["计划-标题"].label, "椭圆机连续训练")
+        let date = app.descendants(matching: .any)["计划-日期"].firstMatch
+        let action = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "计划-动作-")).firstMatch
+        let originalDate = date.label
+        let originalAction = action.label
+        XCTAssertTrue(originalAction.contains("20 分钟"))
+        let target = Calendar.current.date(byAdding: .day, value: 2, to: Date())!
+        let targetDayNumber = String(Calendar.current.component(.day, from: target))
+
+        previewPastSavedPlanMove(to: target, app: app)
+        let from = app.descendants(matching: .any)["计划管理-原日期"].firstMatch
+        let to = app.descendants(matching: .any)["计划管理-新日期预览"].firstMatch
+        XCTAssertTrue(from.label.contains(originalDate))
+        XCTAssertTrue(to.label.contains(targetDayNumber))
+        XCTAssertNotEqual(from.label, to.label)
+        capture("saved-plan-move-preview", app: app)
+        app.navigationBars["确认改期"].buttons.firstMatch.tap()
+        let form = app.navigationBars["调整训练日期"]
+        XCTAssertTrue(form.waitForExistence(timeout: 5))
+        form.buttons["取消"].tap()
+        XCTAssertTrue(app.navigationBars["查看计划"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["计划-保存结果"].exists)
+        XCTAssertEqual(date.label, originalDate)
+
+        previewPastSavedPlanMove(to: target, app: app)
+        let confirm = app.buttons["计划管理-确认改期"]
+        confirm.tap()
+        let result = app.staticTexts["计划-保存结果"]
+        XCTAssertTrue(result.waitForExistence(timeout: 5), "移走当天唯一一场时，详情页仍应能显示结果和撤销")
+        XCTAssertTrue(result.label.hasPrefix("已改期至"))
+        XCTAssertNotEqual(date.label, originalDate)
+        XCTAssertTrue(date.label.contains(targetDayNumber))
+        XCTAssertEqual(action.label, originalAction)
+        XCTAssertTrue(app.buttons["计划-撤销改期"].isHittable)
+        capture("saved-plan-moved-with-undo", app: app)
+        app.navigationBars["查看计划"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["训练日期-" + day(-1)].isSelected)
+        XCTAssertEqual(app.staticTexts["训练-当天状态"].label, "暂无安排")
+        let upcoming = app.buttons.matching(identifier: "训练-接下来-" + pastPlanID)
+        XCTAssertEqual(upcoming.count, 1, "目标日必须只有一条同 UUID 的计划")
+        let upcomingLabel = upcoming.firstMatch.label
+        let format = Date.FormatStyle().year().month().day().weekday()
+        let expectedDates = [target.formatted(format), target.formatted(format.locale(Locale(identifier: "zh_CN")))]
+        XCTAssertTrue(expectedDates.contains { upcomingLabel.hasPrefix($0 + "，") }, upcomingLabel)
+        XCTAssertTrue(upcomingLabel.contains("椭圆机连续训练"))
+    }
+
+    func testSavedPastPlanUndoRestoresOriginalDateAndTarget() {
+        let app = launchPastReschedule("detail")
+        openPastSavedPlan(app)
+        let date = app.descendants(matching: .any)["计划-日期"].firstMatch
+        let action = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "计划-动作-")).firstMatch
+        let originalDate = date.label
+        let originalAction = action.label
+        openSavedPlanMove(app)
+        let preview = app.buttons["计划管理-预览改期"]
+        XCTAssertTrue(preview.isEnabled, "已有力量训练的当天可接收这场独立有氧计划")
+        preview.tap()
+        let confirm = app.buttons["计划管理-确认改期"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        let undo = app.buttons["计划-撤销改期"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(date.label, originalDate)
+        undo.tap()
+        XCTAssertEqual(date.label, originalDate)
+        XCTAssertEqual(action.label, originalAction)
+        XCTAssertFalse(undo.exists)
+        XCTAssertEqual(app.staticTexts["计划-保存结果"].label, "已撤销本次调整")
+    }
+
+    func testSavedStrengthPlanRejectsOccupiedDay() {
+        let app = launchPastReschedule("strength")
+        openPastSavedPlan(app)
+        let date = app.descendants(matching: .any)["计划-日期"].firstMatch
+        let originalDate = date.label
+        openSavedPlanMove(app)
+        XCTAssertTrue(app.staticTexts["这一天已有另一场力量训练，请选择其他日期。"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["计划管理-预览改期"].isEnabled)
+        app.navigationBars["调整训练日期"].buttons["取消"].tap()
+        XCTAssertTrue(app.navigationBars["查看计划"].waitForExistence(timeout: 5))
+        XCTAssertEqual(date.label, originalDate)
+        XCTAssertFalse(app.staticTexts["计划-保存结果"].exists)
+    }
+
+    func testSavedPlanWithActualDoesNotOfferMove() {
+        let app = launchPastReschedule("actual")
+        openPastSavedPlan(app)
+        XCTAssertTrue(app.staticTexts["计划-标题"].exists)
+        XCTAssertFalse(app.buttons["计划-更多"].exists)
+    }
+
+    private func openPastSavedPlan(_ app: XCUIApplication) {
+        let plan = app.buttons["训练-查看计划-" + pastPlanID]
+        let open = plan.exists ? plan : app.buttons["训练-查看计划"]
+        show(open, app: app, fullyVisible: true)
+        open.tap()
+        XCTAssertTrue(app.navigationBars["查看计划"].waitForExistence(timeout: 5))
+    }
+
+    private func openSavedPlanMove(_ app: XCUIApplication) {
+        let more = app.buttons["计划-更多"]
+        show(more, app: app)
+        more.tap()
+        let move = app.buttons["计划-调整日期"]
+        XCTAssertTrue(move.waitForExistence(timeout: 5))
+        XCTAssertEqual(move.label, "移动到其他日期")
+        XCTAssertTrue(app.buttons["互换两天"].exists)
+        move.tap()
+        XCTAssertTrue(app.navigationBars["调整训练日期"].waitForExistence(timeout: 5))
+    }
+
+    private func previewPastSavedPlanMove(to date: Date, app: XCUIApplication) {
+        openSavedPlanMove(app)
+        selectManagedPlanDate(date, app: app)
+        let preview = app.buttons["计划管理-预览改期"]
+        XCTAssertTrue(preview.isEnabled)
+        preview.tap()
+        XCTAssertTrue(app.navigationBars["确认改期"].waitForExistence(timeout: 5))
+    }
+
     private func openPastReschedule(_ app: XCUIApplication) {
-        let direct = app.buttons["训练-调整过去计划日期"]
+        let direct = app.buttons["训练-调整过去计划日期-" + pastPlanID]
         XCTAssertTrue(direct.waitForExistence(timeout: 5))
         show(direct, app: app, fullyVisible: true); direct.tap()
         XCTAssertTrue(app.navigationBars["调整训练日期"].waitForExistence(timeout: 5))
@@ -514,8 +846,13 @@ final class TrainingDateMenuUITests: XCTestCase {
         let preview = app.buttons["计划管理-预览改期"]
         XCTAssertTrue(preview.waitForExistence(timeout: 5)); XCTAssertTrue(preview.isEnabled); preview.tap()
         XCTAssertTrue(app.navigationBars["确认改期"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["原日期"].exists)
-        XCTAssertTrue(app.staticTexts["新日期"].exists)
+        let original = app.descendants(matching: .any)["计划管理-原日期"]
+        let destination = app.descendants(matching: .any)["计划管理-新日期预览"]
+        XCTAssertTrue(original.waitForExistence(timeout: 3))
+        XCTAssertTrue(destination.exists)
+        XCTAssertTrue(original.label.contains("原日期"))
+        XCTAssertTrue(destination.label.contains("新日期"))
+        XCTAssertNotEqual(original.label, destination.label)
         let confirm = app.buttons["计划管理-确认改期"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5)); confirm.tap()
         let result = app.staticTexts["过去计划改期-结果"]
@@ -525,9 +862,10 @@ final class TrainingDateMenuUITests: XCTestCase {
 
     func testPastCardioDirectRescheduleCancelsPreviewsMovesToTodayAndUndoes() {
         let app = launchPastReschedule()
-        let direct = app.buttons["训练-调整过去计划日期"]
+        let direct = app.buttons["训练-调整过去计划日期-" + pastPlanID]
         XCTAssertTrue(direct.waitForExistence(timeout: 5))
-        XCTAssertEqual(app.descendants(matching: .any)["训练-有氧指标"].label, "40 分钟")
+        let card = app.otherElements["训练-场次-schedule:" + pastPlanID]
+        XCTAssertTrue(card.staticTexts["计划 40 分钟"].exists)
         openDateMenu(app, localDay: day(-1))
         let plan = app.buttons["日期菜单-管理安排-" + pastPlanID]
         let companion = app.buttons["日期菜单-管理安排-" + pastCompanionID]
@@ -584,7 +922,7 @@ final class TrainingDateMenuUITests: XCTestCase {
 
     func testPastRopeDirectRescheduleCrossesMonthAndPreservesTargetAndCompanion() {
         let app = launchPastReschedule("rope")
-        XCTAssertTrue(app.buttons["训练-打开跳绳菜单"].exists)
+        XCTAssertTrue(app.buttons["训练-打开跳绳菜单-" + pastPlanID].exists)
         openPastReschedule(app)
         let nextMonth = Calendar.current.dateInterval(of: .month, for: Date())!.end
         let targetDate = Calendar.current.date(byAdding: .day, value: 4, to: nextMonth)!
@@ -603,7 +941,7 @@ final class TrainingDateMenuUITests: XCTestCase {
         capture("past-rope-rescheduled-next-month", app: app)
         returnHomeFromDateMenu(app)
         XCTAssertTrue(app.buttons["训练日期-" + targetDay].isSelected)
-        XCTAssertFalse(app.buttons["训练-调整过去计划日期"].exists, "未来计划不显示过去计划入口")
+        XCTAssertFalse(app.buttons["训练-调整过去计划日期-" + pastPlanID].exists, "未来计划不显示过去计划入口")
         app.buttons["过去计划改期-撤销"].tap()
         XCTAssertEqual(app.staticTexts["过去计划改期-结果"].label, "已撤销本次调整")
         app.buttons["过去计划改期-查看"].tap()
@@ -615,7 +953,9 @@ final class TrainingDateMenuUITests: XCTestCase {
 
     func testPastStrengthDirectRescheduleIsReachableAtLargestTextSize() {
         let app = launchPastReschedule("strength", large: true)
-        XCTAssertTrue(app.buttons["开始训练"].exists)
+        let start = app.buttons["训练-开始-" + pastPlanID]
+        show(start, app: app, fullyVisible: true)
+        XCTAssertTrue(start.isHittable)
         openPastReschedule(app)
         XCTAssertTrue(app.staticTexts["背部 · 隔离改期力量"].exists)
         let conflict = app.staticTexts["这一天已有另一场力量训练，请选择其他日期。"]
@@ -624,21 +964,28 @@ final class TrainingDateMenuUITests: XCTestCase {
         XCTAssertFalse(app.buttons["计划管理-预览改期"].isEnabled, "不能把过去力量计划静默合并进已有力量训练日")
         capture("past-strength-reschedule-large", app: app)
         app.navigationBars["调整训练日期"].buttons["取消"].tap()
-        let direct = app.buttons["训练-调整过去计划日期"]
+        let direct = app.buttons["训练-调整过去计划日期-" + pastPlanID]
         show(direct, app: app); XCTAssertTrue(direct.isHittable)
     }
 
     func testDirectPastRescheduleIsHiddenForTodayFutureStartedAndRecordedPlans() {
         for variant in ["today", "future", "started", "actual"] {
             let app = launchPastReschedule(variant)
-            XCTAssertFalse(app.buttons["训练-调整过去计划日期"].exists, "\(variant) 不应显示过去待练计划入口")
-            if variant == "started" { XCTAssertTrue(app.buttons["继续训练"].exists) }
+            XCTAssertFalse(app.buttons["训练-调整过去计划日期-" + pastPlanID].exists, "\(variant) 不应显示该计划过去待练入口")
+            if variant == "started" {
+                XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练-继续-")).count, 1)
+            }
             if variant == "actual" {
-                XCTAssertTrue(app.otherElements["训练-当天实际"].exists)
+                XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练-查看记录-")).count, 1)
                 XCTAssertFalse(app.buttons["训练-训练总结"].exists)
             }
             app.terminate()
         }
+    }
+
+    private func dateViewport(_ viewport: CGRect) -> CGRect {
+        let rounding = max(abs(viewport.maxX), abs(viewport.maxY)).ulp * 8
+        return viewport.insetBy(dx: -rounding, dy: -rounding)
     }
 
     private func selectTomorrowForManagedPlan(_ app: XCUIApplication) {

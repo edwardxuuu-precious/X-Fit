@@ -135,7 +135,7 @@ final class FatLossBackupTests: XCTestCase {
         context.insert(entry); try context.save()
         let data = try backupData(context)
         var json = try object(data)
-        XCTAssertEqual(json["schemaVersion"] as? Int, 19)
+        XCTAssertEqual(json["schemaVersion"] as? Int, 21)
         let destination = try makeContainer(includeProgram: false)
         _ = try DataExportService.importBackup(data, into: destination.mainContext)
         let restored = try XCTUnwrap(destination.mainContext.fetch(FetchDescriptor<JumpRopeEntry>()).first)
@@ -161,7 +161,7 @@ final class FatLossBackupTests: XCTestCase {
             rows[0].removeValue(forKey: key)
         }
         json["jumpRopeEntries"] = rows
-        json["schemaVersion"] = 17
+        json = BackupTestWire.legacy(json, version: 17)
         let legacyDestination = try makeContainer(includeProgram: false)
         _ = try DataExportService.importBackup(JSONSerialization.data(withJSONObject: json), into: legacyDestination.mainContext)
         let legacy = try XCTUnwrap(legacyDestination.mainContext.fetch(FetchDescriptor<JumpRopeEntry>()).first)
@@ -355,7 +355,7 @@ final class FatLossBackupTests: XCTestCase {
         source.mainContext.insert(JumpRopeEntry(count: 900, durationSeconds: 720, date: start))
         try source.mainContext.save()
         var json = try object(backupData(source.mainContext))
-        json["schemaVersion"] = 12
+        json = BackupTestWire.legacy(json, version: 12)
         json.removeValue(forKey: "fatLoss")
         var ropes = try XCTUnwrap(json["jumpRopeEntries"] as? [[String: Any]])
         ropes[0].removeValue(forKey: "activeDurationSeconds")
@@ -379,7 +379,7 @@ final class FatLossBackupTests: XCTestCase {
         source.mainContext.insert(FatLossProgram(startDate: start, endDate: FatLossCalendar.adding(91, to: start)))
         try source.mainContext.save()
         var json = try object(backupData(source.mainContext))
-        json["schemaVersion"] = 13
+        json = BackupTestWire.legacy(json, version: 13)
         var fatLoss = try XCTUnwrap(json["fatLoss"] as? [String: Any])
         fatLoss.removeValue(forKey: "trainingPreferences")
         fatLoss.removeValue(forKey: "trainingPrograms")
@@ -739,7 +739,7 @@ final class FatLossBackupTests: XCTestCase {
             switch mutation {
             case "missing-source": targets[0]["sourceNote"] = "  "
             case "missing-reason": targets[0]["reason"] = ""
-            case "outside-period": targets[0]["effectiveDate"] = "2025-01-01T00:00:00Z"
+            case "outside-period": targets[0]["effectiveDate"] = String(FatLossCalendar.date(2025, 1, 1).timeIntervalSinceReferenceDate.bitPattern)
             default: targets[0]["calories"] = 0
             }
             payload["targetRevisions"] = targets

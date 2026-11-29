@@ -77,6 +77,15 @@ final class RedesignUITests: XCTestCase {
         app.buttons["主导航-进展"].tap()
         for _ in 0..<6 {
             if app.navigationBars["目标与周期"].exists { return }
+            let more = app.buttons["进展-更多"]
+            if more.exists {
+                for _ in 0..<8 {
+                    if more.isHittable { break }
+                    app.swipeDown()
+                }
+                XCTAssertTrue(more.isHittable)
+                more.tap()
+            }
             let entry = app.buttons["目标与周期"]
             if entry.exists {
                 reveal(entry, app); entry.tap()
@@ -93,7 +102,8 @@ final class RedesignUITests: XCTestCase {
         app.buttons["主导航-饮食"].tap()
         for _ in 0..<6 {
             if app.navigationBars["餐单与备餐"].exists { return }
-            let entry = app.buttons["餐单、备餐与全部餐食"]
+            let entry = app.buttons["餐单与备餐"]
+            reveal(entry, app)
             if entry.exists {
                 reveal(entry, app); entry.tap()
                 XCTAssertTrue(app.navigationBars["餐单与备餐"].waitForExistence(timeout: 5))
@@ -110,19 +120,25 @@ final class RedesignUITests: XCTestCase {
     }
     private func reveal(_ item: XCUIElement, _ app: XCUIApplication) {
         func bounds() -> (top: CGFloat, bottom: CGFloat) {
+            let window = app.windows.firstMatch.frame
             let bars = app.navigationBars.allElementsBoundByIndex.filter {
-                $0.frame.height > 0 && $0.frame.intersects(app.frame)
+                $0.frame.height > 0 && $0.frame.intersects(window)
+                    && ($0.isHittable || $0.buttons.allElementsBoundByIndex.contains(where: \.isHittable))
             }
-            let top = (bars.map { $0.frame.maxY }.max() ?? app.frame.minY) + 8
-            var bottom = app.frame.maxY - 8
+            let top = max(window.minY, bars.map { $0.frame.maxY }.max() ?? window.minY) + 8
+            var bottom = window.maxY - 8
             let tabBar = app.xfitTabBar
             if tabBar.exists && app.xfitTabButtons.allElementsBoundByIndex.contains(where: \.isHittable) {
                 bottom = min(bottom, tabBar.frame.minY - 8)
             }
-            for identifier in ["饮食-拍照记餐", "备餐-底部分享", "食谱-切换内容"] {
+            for identifier in ["饮食-拍照记餐", "备餐-底部分享", "食谱-切换内容", "复盘-底部保存", "确认导入减脂训练"] {
+                if identifier == "饮食-拍照记餐" && !app.navigationBars["餐单与备餐"].exists { continue }
+                if item.exists && item.identifier == identifier { continue }
                 let footer = app.buttons.matching(identifier: identifier).firstMatch
                 if footer.exists && footer.isHittable { bottom = min(bottom, footer.frame.minY - 8) }
             }
+            let keyboard = app.keyboards.firstMatch
+            if keyboard.exists && keyboard.frame.intersects(window) { bottom = min(bottom, keyboard.frame.minY - 8) }
             return (top, bottom)
         }
         for _ in 0..<8 {
@@ -134,8 +150,9 @@ final class RedesignUITests: XCTestCase {
             let delta = item.exists && !item.frame.isEmpty ? center - item.frame.midY : -viewport
             let distance = min(max(abs(delta), 32), viewport * 0.8)
             let startY = delta < 0 ? visible.bottom - 8 : visible.top + 8
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0))
-                .withOffset(CGVector(dx: 0, dy: startY - app.frame.minY))
+            let window = app.windows.firstMatch
+            let start = window.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: window.frame.width / 2, dy: startY - window.frame.minY))
             let end = start.withOffset(CGVector(dx: 0, dy: delta < 0 ? -distance : distance))
             start.press(forDuration: 0.1, thenDragTo: end)
         }
@@ -155,14 +172,14 @@ final class RedesignUITests: XCTestCase {
         if partial { app.launchArguments.append("--ui-testing-recorded-day-partial") }
         if large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
         app.launch()
-        XCTAssertTrue(app.staticTexts["训练-当天状态"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["训练-查看记录-DAD00000-0000-4000-8000-000000000001"].waitForExistence(timeout: 15))
         return app
     }
 
     private func verifyMonthlySchedule(large: Bool) {
         let app = launchRecordedDay(partial: true, large: large)
         let dayButtons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练日期-"))
-        guard let other = dayButtons.allElementsBoundByIndex.first(where: { !$0.isSelected }) else {
+        guard let other = dayButtons.allElementsBoundByIndex.first(where: { !$0.isSelected && $0.isHittable }) else {
             return XCTFail("需要一个可选择的其他日期")
         }
         let chosen = String(other.identifier.dropFirst("训练日期-".count))
@@ -259,10 +276,11 @@ final class RedesignUITests: XCTestCase {
 
     func testIndependentActualAndOldPlanRemainDistinctAndHistoryOnlyDayIsReachable() {
         let app = launchRecordedDay()
-        XCTAssertEqual(app.staticTexts["训练-当天状态"].label, "已记录训练")
+        XCTAssertTrue(app.otherElements["训练-场次-session:DAD00000-0000-4000-8000-000000000001"].staticTexts["已记录"].exists)
         XCTAssertTrue(app.buttons["训练-其他待完成安排"].label.contains("安排待完成"))
-        let actual = app.staticTexts["训练-训练标题"]
+        let actual = app.buttons["训练-查看记录-DAD00000-0000-4000-8000-000000000001"]
         XCTAssertTrue(actual.exists, app.debugDescription)
+        reveal(actual, app)
         XCTAssertTrue(actual.isHittable)
         XCTAssertTrue(app.buttons["训练-其他待完成安排"].exists)
         capture("day-status-actual-with-pending-plan", app)
@@ -292,7 +310,11 @@ final class RedesignUITests: XCTestCase {
 
     func testPartialActualSeventeenOfTwentyAndCurrentMainPages() {
         let app = launchRecordedDay(partial: true)
-        XCTAssertEqual(app.staticTexts["训练-当天状态"].label, "已记录 17/20 组")
+        let dates = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练日期-"))
+        XCTAssertTrue(dates.allElementsBoundByIndex.contains {
+            $0.isSelected && $0.label.contains("训练已结束，已记录 17/20 组")
+        })
+        XCTAssertEqual(app.otherElements["训练-场次-session:DAD00000-0000-4000-8000-000000000001"].staticTexts["17 / 20"].label, "17 / 20")
         XCTAssertTrue(app.buttons["训练-其他待完成安排"].label.contains("安排待完成"))
         capture("day-status-seventeen-of-twenty", app)
         app.buttons["训练日程"].tap()
@@ -310,8 +332,8 @@ final class RedesignUITests: XCTestCase {
 
     func testActualDayRemainsReadableAtAccessibilityTextSize() {
         let app = launchRecordedDay(partial: true, large: true)
-        XCTAssertEqual(app.staticTexts["训练-当天状态"].label, "已记录 17/20 组")
-        let actual = app.staticTexts["训练-训练标题"]
+        XCTAssertEqual(app.otherElements["训练-场次-session:DAD00000-0000-4000-8000-000000000001"].staticTexts["17 / 20"].label, "17 / 20")
+        let actual = app.buttons["训练-查看记录-DAD00000-0000-4000-8000-000000000001"]
         XCTAssertTrue(actual.waitForExistence(timeout: 5))
         reveal(actual, app)
         capture("day-status-accessibility-size", app)
@@ -387,7 +409,7 @@ final class RedesignUITests: XCTestCase {
         app.buttons["减脂完成输入"].tap()
         capture("19-review-draft", app)
         app.buttons["复盘-底部保存"].tap()
-        let history = app.buttons["复盘-历史"]
+        let history = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "历史复盘 · ")).firstMatch
         reveal(history, app); history.tap()
         let savedNote = app.staticTexts["本周训练状态稳定"]
         reveal(savedNote, app)
@@ -534,6 +556,25 @@ final class RedesignUITests: XCTestCase {
         app.buttons["备餐-菜单页"].tap()
         XCTAssertTrue(app.staticTexts["备餐-份数摘要"].exists)
     }
+    func testCycleHistoryOpensTheSelectedDay() {
+        let app = launch()
+        openGoal(app)
+        let entry = app.buttons["目标-完整周期"]
+        reveal(entry, app)
+        entry.tap()
+        XCTAssertTrue(app.navigationBars["完整周期记录"].waitForExistence(timeout: 5))
+        let date = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "周期记录-选择日期-")).firstMatch
+        XCTAssertTrue(date.waitForExistence(timeout: 5))
+        date.tap()
+        let detail = app.buttons["周期记录-查看单日"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 5))
+        XCTAssertTrue(detail.isHittable)
+        XCTAssertGreaterThanOrEqual(detail.frame.height, 44)
+        capture("cycle-history-day-link", app)
+        detail.tap()
+        XCTAssertTrue(app.staticTexts["计划与实际"].waitForExistence(timeout: 5))
+    }
+
     func testCoreGoalReviewAndMuscles() {
         let app = launch()
         openGoal(app)
@@ -763,9 +804,10 @@ final class RedesignUITests: XCTestCase {
         reveal(preference, app)
         XCTAssertTrue(preference.exists); preference.tap()
         XCTAssertTrue(app.navigationBars["训练偏好"].waitForExistence(timeout: 5))
-        // The former combined summary is now presented as distinct source fields.
         XCTAssertTrue(app.staticTexts["四日部位分化"].exists)
-        XCTAssertTrue(app.staticTexts["每周4次 · 每次60–90分钟"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["训练偏好-摘要"].exists)
+        let complete = app.buttons["训练偏好-完整规则"]
+        reveal(complete, app); complete.tap()
         let focusLimit = app.staticTexts["每次只聚焦 1 个主肌群与 1 个辅助肌群，不采用全身混合训练"]
         reveal(focusLimit, app)
         XCTAssertTrue(focusLimit.exists)
@@ -981,25 +1023,33 @@ final class RedesignUITests: XCTestCase {
         reveal(notes, app); notes.tap(); notes.typeText("UI仅腰围持久记录")
         app.navigationBars["记录身体数据"].buttons["保存"].tap()
         XCTAssertTrue(app.navigationBars["身体数据"].waitForExistence(timeout: 5))
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "UI仅腰围持久记录")).firstMatch
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+            "身体历史-记录-", "腰 96 cm")).firstMatch
         reveal(row, app)
         let rowEvidence = XCTAttachment(string: row.debugDescription)
         rowEvidence.name = "仅腰围记录的可访问性结构"
         rowEvidence.lifetime = .keepAlways
         add(rowEvidence)
         let recordID = row.identifier
-        XCTAssertTrue(recordID.hasPrefix("身体记录-"))
+        XCTAssertTrue(recordID.hasPrefix("身体历史-记录-"))
         row.tap()
+        XCTAssertTrue(app.navigationBars["身体记录详情"].waitForExistence(timeout: 5))
+        let edit = app.buttons["身体详情-编辑"]
+        reveal(edit, app); edit.tap()
         XCTAssertTrue(app.navigationBars["编辑身体数据"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields["完整身体数据-腰围"].value as? String, "96", "保存后重新打开，应读取实际存储的腰围")
         assertOptionalFieldIsEmpty(app.textFields["完整身体数据-体重"])
         replace(app.textFields["完整身体数据-腰围"], with: "95")
         finishNumericInput()
         app.navigationBars["编辑身体数据"].buttons["保存"].tap()
+        XCTAssertTrue(app.navigationBars["身体记录详情"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
         let edited = app.buttons[recordID]
         reveal(edited, app)
         XCTAssertEqual(app.buttons.matching(identifier: recordID).count, 1)
         edited.tap()
+        XCTAssertTrue(app.navigationBars["身体记录详情"].waitForExistence(timeout: 5))
+        reveal(edit, app); edit.tap()
         XCTAssertTrue(app.navigationBars["编辑身体数据"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields["完整身体数据-腰围"].value as? String, "95", "编辑必须写回同一 UUID 的记录")
         assertOptionalFieldIsEmpty(app.textFields["完整身体数据-体重"])
@@ -1014,6 +1064,8 @@ final class RedesignUITests: XCTestCase {
         XCTAssertEqual(app.buttons.matching(identifier: recordID).count, 1)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "UI取消完整身体记录")).firstMatch.exists)
         restored.tap()
+        XCTAssertTrue(app.navigationBars["身体记录详情"].waitForExistence(timeout: 5))
+        reveal(edit, app); edit.tap()
         XCTAssertTrue(app.navigationBars["编辑身体数据"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields["完整身体数据-腰围"].value as? String, "95", "重启后应保留同一记录的更新值")
         assertOptionalFieldIsEmpty(app.textFields["完整身体数据-体重"])

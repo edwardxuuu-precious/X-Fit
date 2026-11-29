@@ -9,7 +9,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: 43
+    CURRENT_PROJECT_VERSION: 72
     MARKETING_VERSION: 0.5.0
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: 664DT5VC99
@@ -47,7 +47,7 @@ targets:
     platform: iOS
     sources:
       - path: XFitShareExtension
-      - path: FitnessApp/Shared/ExerciseShareDraft.swift
+      - path: FitnessApp/Core/Sharing/ExerciseShareDraft.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.edward.FitnessApp.XFitShareExtension

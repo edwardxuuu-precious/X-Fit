@@ -237,6 +237,7 @@ struct NutritionView: View {
 struct MealEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let meal: MealEntry?
     let date: Date
@@ -311,14 +312,23 @@ struct MealEditorView: View {
     }
 
     private func numberField(_ title: String, value: Binding<String>, unit: String) -> some View {
-        HStack {
+        let large = dynamicTypeSize.isAccessibilitySize
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
             Text(title)
-            Spacer()
-            TextField("未知", text: value)
-                .keyboardType(.numberPad)
-                .multilineTextAlignment(.trailing)
-                .frame(width: 80, height: 44)
-            Text(unit).foregroundStyle(.secondary)
+            if !large { Spacer() }
+            HStack(spacing: 8) {
+                TextField("未知", text: value)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(large ? .leading : .trailing)
+                    .frame(width: large ? nil : 80)
+                    .frame(minHeight: AppTheme.minimumTouchTarget)
+                    .accessibilityLabel(title)
+                    .accessibilityIdentifier("餐食-营养-" + title)
+                Text(unit).foregroundStyle(AppTheme.secondaryText)
+            }
         }
     }
 

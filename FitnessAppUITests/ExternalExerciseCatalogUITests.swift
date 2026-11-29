@@ -290,10 +290,31 @@ final class ExternalExerciseCatalogUITests: XCTestCase {
             search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
         }
         search.typeText(query + "\n")
-        if app.keyboards.firstMatch.exists { app.swipeUp() }
+        let list = app.collectionViews.allElementsBoundByIndex.last(where: { $0.isHittable })
+            ?? app.collectionViews.firstMatch
+        XCTAssertTrue(list.exists && list.isHittable)
+        let listFrame = list.frame.intersection(app.frame)
+        let keyboard = app.keyboards.firstMatch
+        let keyboardFrame = keyboard.exists ? keyboard.frame : .zero
+        let top = max(listFrame.minY, search.frame.maxY) + 16
+        let bottom = min(listFrame.maxY, keyboardFrame.isEmpty ? app.frame.maxY : keyboardFrame.minY) - 16
+        let startY = min(top + 120, bottom - 8)
+        let endY = max(top + 8, startY - 100)
+        let geometry = XCTAttachment(string: "query=\(query), list=\(listFrame), search=\(search.frame), keyboard=\(keyboardFrame), drag=(\(listFrame.midX), \(startY)) -> (\(listFrame.midX), \(endY))")
+        geometry.name = "search-dismiss-geometry"
+        geometry.lifetime = .keepAlways
+        add(geometry)
+        XCTAssertGreaterThan(startY - endY, 40, "搜索框与键盘之间须有可滚动的列表区域")
+        let start = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: listFrame.midX, dy: startY))
+        let end = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: listFrame.midX, dy: endY))
+        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: 200, thenHoldForDuration: 0.2)
         let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
             object: app.keyboards.firstMatch)
-        XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 3), .completed,
+        let result = XCTWaiter.wait(for: [hidden], timeout: 3)
+        if result != .completed { capture("search-keyboard-remained-visible", in: app) }
+        XCTAssertEqual(result, .completed,
             "搜索后应通过系统搜索键或列表滚动收起键盘")
     }
 
@@ -306,11 +327,23 @@ final class ExternalExerciseCatalogUITests: XCTestCase {
     }
 
     private func revealAtTop(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<8 {
-            if element.exists && element.isHittable { return }
-            app.swipeDown()
+        func contentBounds() -> CGRect {
+            let appFrame = app.frame
+            let navigationFrame = app.navigationBars["扩展动作库"].frame
+            let search = app.searchFields.firstMatch
+            let searchBottom = search.exists ? search.frame.maxY : navigationFrame.maxY
+            let top = max(navigationFrame.maxY, searchBottom) + 8
+            return CGRect(x: appFrame.minX, y: top, width: appFrame.width,
+                          height: appFrame.maxY - 16 - top)
         }
+        for attempt in 0...8 {
+            if element.exists && element.isHittable && contentBounds().contains(element.frame) { break }
+            if attempt < 8 { app.swipeDown() }
+        }
+        let bounds = contentBounds()
+        let frame = element.exists ? element.frame : .zero
         XCTAssertTrue(element.exists && element.isHittable, "顶部筛选栏应能通过向下滚动到达")
+        XCTAssertTrue(bounds.contains(frame), "筛选按钮须完整位于当前搜索导航栏下方的可见内容区")
     }
 
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {

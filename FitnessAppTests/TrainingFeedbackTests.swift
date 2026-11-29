@@ -4,6 +4,30 @@ import XCTest
 
 @MainActor
 final class TrainingFeedbackTests: XCTestCase {
+    func testLocalDayEntriesPreserveCrossDayAndSupersededActuals() {
+        let day = "2026-10-20", next = "2026-10-21"
+        let date = TrainingLocalDate.date(day)!
+        let first = ScheduledWorkout(templateID: UUID(), templateName: "同名", plannedDate: date, status: .completed)
+        let sibling = ScheduledWorkout(templateID: UUID(), templateName: "同名", plannedDate: date)
+        let retired = ScheduledWorkout(templateID: UUID(), templateName: "已替代", plannedDate: date, status: .skipped)
+        for plan in [first, sibling, retired] { plan.plannedLocalDay = day }
+        let later = WorkoutSession(scheduledWorkoutID: first.id, templateName: "同名", plannedDate: date, status: .completed)
+        later.trainingLocalDay = next
+        let real = WorkoutSession(scheduledWorkoutID: retired.id, templateName: "已替代", plannedDate: date, status: .completed)
+        real.trainingLocalDay = day
+        let dropped = WorkoutSession(scheduledWorkoutID: sibling.id, templateName: "放弃", plannedDate: date, status: .discarded)
+        dropped.trainingLocalDay = day
+        let active = WorkoutSession(templateName: "进行中的力量", plannedDate: date,
+            startedAt: date.addingTimeInterval(8 * 3600), status: .inProgress)
+        active.trainingLocalDay = day
+        let rows = TrainingLocalDayEntries(localDay: day, schedules: [first, sibling, retired], sessions: [later, real, dropped, active],
+            jumpRopeEntries: [], excludedScheduleIDs: [retired.id]).entries
+        XCTAssertEqual(Set(rows.map(\.id)), Set(["schedule:" + first.id.uuidString, "schedule:" + sibling.id.uuidString, "session:" + real.id.uuidString, "session:" + active.id.uuidString]))
+        XCTAssertEqual(rows.first?.id, "session:" + active.id.uuidString)
+        let tomorrow = TrainingLocalDayEntries(localDay: next, schedules: [first, sibling, retired], sessions: [later, real], jumpRopeEntries: []).entries
+        XCTAssertEqual(tomorrow.map(\.id), ["session:" + later.id.uuidString])
+    }
+
     func testScheduleMonthBoundsLeapFebruaryAndYearNavigation() {
         let zone = TimeZone(identifier: "Asia/Shanghai")!
         let leapDays = TrainingScheduleMonth.days("2024-02", timeZone: zone)
@@ -336,6 +360,30 @@ final class TrainingFeedbackTests: XCTestCase {
             XCTAssertEqual(done.status, .completed)
             XCTAssertEqual(old.status, .planned)
         }
+    }
+
+    func testHomeDateStatusShowsCheckForEndedTrainingWithFortyOfFortyFourSets() {
+        let day = "2026-11-18"
+        let date = TrainingLocalDate.date(day)!
+        let actual = WorkoutSession(templateName: "已结束训练", plannedDate: date,
+            startedAt: date, completedAt: date.addingTimeInterval(3_600), status: .completed)
+        actual.trainingLocalDay = day
+        let progress = [actual.id: TrainingWorkSetProgress(completed: 40, total: 44)]
+        let partial = TrainingDaySummary(localDay: day, schedules: [], sessions: [actual], progress: progress)
+        XCTAssertEqual(partial.homeDateStatus.symbolName, "checkmark.circle.fill")
+        XCTAssertEqual(partial.homeDateStatus.label, "训练已结束，已记录 40/44 组")
+        XCTAssertEqual(partial.feedback.label, "已记录 40/44 组")
+        XCTAssertEqual(partial.feedback.symbolName, "circle.lefthalf.filled")
+
+        let active = WorkoutSession(templateName: "进行中训练", plannedDate: date, startedAt: date)
+        active.trainingLocalDay = day
+        let ongoing = TrainingDaySummary(localDay: day, schedules: [], sessions: [actual, active], progress: progress)
+        XCTAssertEqual(ongoing.homeDateStatus.symbolName, "arrow.triangle.2.circlepath")
+        XCTAssertEqual(ongoing.homeDateStatus.label, "训练进行中")
+
+        let plan = ScheduledWorkout(templateID: UUID(), templateName: "待练", plannedDate: date)
+        let planned = TrainingDaySummary(localDay: day, schedules: [plan], sessions: [])
+        XCTAssertEqual(planned.homeDateStatus.symbolName, "clock")
     }
 
     func testDaySummaryKeepsProgressAndSkipsSeparateFromRecordedFacts() {

@@ -7,7 +7,7 @@ script_dir="$(cd "$(dirname "$0")" && pwd)"
 repo_root="$(cd "$script_dir/.." && pwd)"
 mode="${1:-help}"
 
-simulator_name="${XFIT_SIMULATOR_NAME:-iPhone 17 Pro}"
+simulator_name="${XFIT_SIMULATOR_NAME:-iPhone 17}"
 xcode_project="${XFIT_XCODE_PROJECT:-FitnessApp.xcodeproj}"
 build_jobs="${XFIT_BUILD_JOBS:-2}"
 if ! [[ "$build_jobs" =~ ^[1-9][0-9]*$ ]] || (( build_jobs > 16 )); then

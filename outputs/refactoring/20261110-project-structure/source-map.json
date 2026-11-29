@@ -1,0 +1,446 @@
+[
+  {
+    "from": "FitnessApp/Models/CoachWeekModels.swift",
+    "to": "FitnessApp/Core/Models/CoachWeekModels.swift",
+    "sha256": "be98d7ca6c15c6a0a10f0531859f8fe61a381b0ac6bd08a63b5701cf177be271",
+    "reason": "模型名与 SwiftData 身份不变"
+  },
+  {
+    "from": "FitnessApp/Models/FatLossModels.swift",
+    "to": "FitnessApp/Core/Models/FatLossModels.swift",
+    "sha256": "49ef0ded41e42049c1be31e996c6a74df9d7d32e9621ccd20b03984d87e8230f",
+    "reason": "模型名与 SwiftData 身份不变"
+  },
+  {
+    "from": "FitnessApp/Models/MealPhotoModels.swift",
+    "to": "FitnessApp/Core/Models/MealPhotoModels.swift",
+    "sha256": "6cd2c82d6feeb81b9f5f7991a0df506faf8d4a87844ed48f69ebb5a98093c552",
+    "reason": "模型名与 SwiftData 身份不变"
+  },
+  {
+    "from": "FitnessApp/Models/TrainingCoachModels.swift",
+    "to": "FitnessApp/Core/Models/TrainingCoachModels.swift",
+    "sha256": "6ab717cb8d91d05061f20bf45710060fc3b765e1a93da1bcd34623bb553e38c0",
+    "reason": "模型名与 SwiftData 身份不变"
+  },
+  {
+    "from": "FitnessApp/Models/TrainingMetrics.swift",
+    "to": "FitnessApp/Core/Models/TrainingMetrics.swift",
+    "sha256": "2d5616d1c0b93f3206cd0bb6271862583e0a7ee10a369de261ec96233fd08e95",
+    "reason": "模型名与 SwiftData 身份不变"
+  },
+  {
+    "from": "FitnessApp/Models/TrainingModels.swift",
+    "to": "FitnessApp/Core/Models/TrainingModels.swift",
+    "sha256": "b951390a0d5d06d95c49ed268e473aeb923f07687f8325db0653ca53114574b0",
+    "reason": "模型名与 SwiftData 身份不变"
+  },
+  {
+    "from": "FitnessApp/Models/TrainingPreferenceModels.swift",
+    "to": "FitnessApp/Core/Models/TrainingPreferenceModels.swift",
+    "sha256": "b7e53bdb1b3a01c969a7555975e9f104db7c3cca79d017f6fd598e5024cb4322",
+    "reason": "模型名与 SwiftData 身份不变"
+  },
+  {
+    "from": "FitnessApp/Models/WellnessModels.swift",
+    "to": "FitnessApp/Core/Models/WellnessModels.swift",
+    "sha256": "002f98ce6fe8fd90c32bcc652678b26cc779ff040a74d6c23134ec0b8999796d",
+    "reason": "模型名与 SwiftData 身份不变"
+  },
+  {
+    "from": "FitnessApp/Services/DataExportService.swift",
+    "to": "FitnessApp/Core/Persistence/DataExportService.swift",
+    "sha256": "fb75eaec7f66954072ee5b46b3cddf6722f452b1d7cbab2985690523c5c562f3",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/DeviceHistoryMergeService.swift",
+    "to": "FitnessApp/Core/Persistence/DeviceHistoryMergeService.swift",
+    "sha256": "72a6ebac8d8e36cb766e4b0bb5284d64bc0e8d607367c2016c356d7f80cd3807",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/SeedDataService.swift",
+    "to": "FitnessApp/Core/Persistence/SeedDataService.swift",
+    "sha256": "5638766ec3dad1b2eebab01b8529b53e1495262d3d563ee2533ac6e0ea415464",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/CloudSyncRuntime.swift",
+    "to": "FitnessApp/Core/Integrations/CloudSyncRuntime.swift",
+    "sha256": "a214844d51bc3999d20e967f1518e6b9f0f24a0c7d69cea7119e8afa83a2eacf",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/HealthKitService.swift",
+    "to": "FitnessApp/Core/Integrations/HealthKitService.swift",
+    "sha256": "44561807c58efdd89e5359b58f9e9dd5044309caad9f4d3b6efbf6a9eb7d4c29",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/NotificationService.swift",
+    "to": "FitnessApp/Core/Integrations/NotificationService.swift",
+    "sha256": "f913cf22d73b3358d335e173cb0160f10bc04b52cba63ee28fda820fbafa2132",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/WellnessAgentService.swift",
+    "to": "FitnessApp/Core/Integrations/WellnessAgentService.swift",
+    "sha256": "a5aa971b3c08ad69e9c110c5a55778cfd5d7175e7f131491a2b8e06846ecfd88",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/MealExchangeService.swift",
+    "to": "FitnessApp/Core/Integrations/DeviceExchange/MealExchangeService.swift",
+    "sha256": "a380145cba5ed20c91fc41e259cdd491bddff5195ecf5caf3f4823062280b819",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/CoachWeekUITestFixture.swift",
+    "to": "FitnessApp/Core/Testing/CoachWeekUITestFixture.swift",
+    "sha256": "47f4f2c61fb85b633cf927f7cc13aea3be8bc93676083434331fa13b0b3e0839",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/ConfirmedTrainingPlanUITestFixture.swift",
+    "to": "FitnessApp/Core/Testing/ConfirmedTrainingPlanUITestFixture.swift",
+    "sha256": "b166d51f530ae7c07e6a5c67c4b3e3adfe7297054ad0412c982d2b9963e6874d",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/TrainingCoachUITestFixture.swift",
+    "to": "FitnessApp/Core/Testing/TrainingCoachUITestFixture.swift",
+    "sha256": "619773eea75e219dcd8ae039d22ea155318968cacc931e74698db4057b78a1ca",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/CoachWeekService.swift",
+    "to": "FitnessApp/Features/Training/Services/CoachWeekService.swift",
+    "sha256": "f82b0eb26a8f4b625c7617d16b347b61d2a021c6fe88c9bbb6ab19c6bb25fcac",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/ConfirmedDailyTrainingPlanService.swift",
+    "to": "FitnessApp/Features/Training/Services/ConfirmedDailyTrainingPlanService.swift",
+    "sha256": "31778ba8e43181ec06436d4e32a17ddf026fdb86dfdf2c20d40970239ef8c035",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/ConfirmedTrainingPlanService.swift",
+    "to": "FitnessApp/Features/Training/Services/ConfirmedTrainingPlanService.swift",
+    "sha256": "f8b11ab11bf3861d230afbdccec985c8dea3e8cec5c5a9e872bff5907dec631f",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/DailyPlanService.swift",
+    "to": "FitnessApp/Features/Training/Services/DailyPlanService.swift",
+    "sha256": "f2b9bf34685c2ed528b95a5b842205a9c301d706ca3e98ff4bda1b47faeb81c4",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/MuscleCoverageService.swift",
+    "to": "FitnessApp/Features/Training/Services/MuscleCoverageService.swift",
+    "sha256": "c7ae629efdeb227b9ea2aba968f020f2e695a9b04d8a3609ba260876d4ac9e21",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/TrainingCoachService.swift",
+    "to": "FitnessApp/Features/Training/Services/TrainingCoachService.swift",
+    "sha256": "12d2398801612aeff3e4ee83a04f5eeb9e0dd077c40e7b0fe2d6d02b1d66119f",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/TrainingDateMenuService.swift",
+    "to": "FitnessApp/Features/Training/Services/TrainingDateMenuService.swift",
+    "sha256": "d97e5d03c6e2cfc91e215e37e0aeed172fc5252710e760ff0de9d9dd015cb729",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/WorkoutRecommendationService.swift",
+    "to": "FitnessApp/Features/Training/Services/WorkoutRecommendationService.swift",
+    "sha256": "1dd1705d24ab75e38e83323925ed5925b0abf8a94b74e234aaf609d15b467778",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/EquipmentRecognitionService.swift",
+    "to": "FitnessApp/Features/Exercises/Services/EquipmentRecognitionService.swift",
+    "sha256": "b6c8623072d4ffacae388fff9e3b5a88d03feaf4a3193c1eb2381a33996ecea1",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/ExerciseCatalogService.swift",
+    "to": "FitnessApp/Features/Exercises/Services/ExerciseCatalogService.swift",
+    "sha256": "1e5132481fd48b0c4000f03b7604c350decc069817a72aee628d3e6cc3a9dd7f",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/ExerciseDisplayNames.swift",
+    "to": "FitnessApp/Features/Exercises/Services/ExerciseDisplayNames.swift",
+    "sha256": "28cfc2aa8d78dfb9e0da0a524e8d462247543a9a3d1b42907133fd911efef76c",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/ExerciseShareDraftInbox.swift",
+    "to": "FitnessApp/Features/Exercises/Services/ExerciseShareDraftInbox.swift",
+    "sha256": "e9974888cedb1233276cb17d03af61b703e2d16af3afd24ec8fe3f8cefeca58e",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/ExerciseTerminologyService.swift",
+    "to": "FitnessApp/Features/Exercises/Services/ExerciseTerminologyService.swift",
+    "sha256": "37fe38dc8aab2459531fd8d0174623808efd630f009def4e8512d567bc5f8c43",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/ExternalExerciseCatalogService.swift",
+    "to": "FitnessApp/Features/Exercises/Services/ExternalExerciseCatalogService.swift",
+    "sha256": "c5d426e8cf2e6e451dc28afab9983eff31cc6b94a1bdf9014d8ce4d919fa08e7",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/CardioWorkoutService.swift",
+    "to": "FitnessApp/Features/Workout/Services/CardioWorkoutService.swift",
+    "sha256": "a135a04b4e9a90920bcca21ed0c30356f77476e1c42646fa874d5740320c9047",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/WorkoutService.swift",
+    "to": "FitnessApp/Features/Workout/Services/WorkoutService.swift",
+    "sha256": "5c4dd231c3973bb17ef9ae43fed618d5b8b74a6627f75b164aa1cff3afd6decc",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/HistoricalWorkoutCSVService.swift",
+    "to": "FitnessApp/Features/History/Services/HistoricalWorkoutCSVService.swift",
+    "sha256": "b16c44efe5cddbd5e7aac8bbacfd3136219c934ca389a10cff703fd998d5d1dc",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/HistoricalWorkoutService.swift",
+    "to": "FitnessApp/Features/History/Services/HistoricalWorkoutService.swift",
+    "sha256": "aa7607b080be4a764ceb3e7cc5709719c2499f357a9673a249a4a3f7237d7d59",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/ScheduleService.swift",
+    "to": "FitnessApp/Features/Schedule/Services/ScheduleService.swift",
+    "sha256": "2fa0d1aea882c6312fd1211970cb08daad305fb215847da30f4ddf42e61424ec",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/MealPhotoService.swift",
+    "to": "FitnessApp/Features/Nutrition/Services/MealPhotoService.swift",
+    "sha256": "7ad73a682610bf83674325c6513a00d252ce5c1bfa0d5b9ddee100137e5de354",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/MealReviewService.swift",
+    "to": "FitnessApp/Features/Nutrition/Services/MealReviewService.swift",
+    "sha256": "fe777f8f73de313c45e83a3d77ce692deb1bd18fb1fe42f4e8e51d37d8963995",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/FatLossBackup.swift",
+    "to": "FitnessApp/Features/FatLoss/Services/FatLossBackup.swift",
+    "sha256": "aa729aa3c81876bad0a5f3ce8c8bb605ee34f69ef4fb70730f78a5cc4e87ff11",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/FatLossCatalog.swift",
+    "to": "FitnessApp/Features/FatLoss/Services/FatLossCatalog.swift",
+    "sha256": "cb087aa77dc084d1a2a0f45633405516ae6c0ce9140db937b731fa87d79c0a44",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Services/FatLossService.swift",
+    "to": "FitnessApp/Features/FatLoss/Services/FatLossService.swift",
+    "sha256": "95b795390c893df47577bda9d0185ccecd514d9eda27d6db00c2aef75a141bb1",
+    "reason": "服务按业务归属整文件搬迁，公开接口不变"
+  },
+  {
+    "from": "FitnessApp/Shared/AppTheme.swift",
+    "to": "FitnessApp/DesignSystem/AppTheme.swift",
+    "sha256": "d5702252163be0cffc5728257d362efb78cf08ed5a31fbf1cb9a58dec60c3865",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Shared/Date+Training.swift",
+    "to": "FitnessApp/Core/Foundation/Date+Training.swift",
+    "sha256": "f690c9c65e9471b64340ece97ac107ce0fc0dee298ce7fc8f8d8af456ad26ee4",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Shared/ExerciseShareDraft.swift",
+    "to": "FitnessApp/Core/Sharing/ExerciseShareDraft.swift",
+    "sha256": "4e1e337e5d373202a570e79328a07e0fdcf3066fc603c1d451eafc3f018767d4",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Shared/EquipmentRecognitionSheet.swift",
+    "to": "FitnessApp/Features/Exercises/EquipmentRecognitionSheet.swift",
+    "sha256": "1ed5984b59a32e31ac13d27434b2e0fce535d95e6ca61451b35a0771cc17665f",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Shared/ExerciseArtworkView.swift",
+    "to": "FitnessApp/Features/Exercises/ExerciseArtworkView.swift",
+    "sha256": "d366c76b138f40870d91ce6c5ca879e5680be1fc0279fbe262c4bc536a33de16",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Shared/ExerciseDetailViews.swift",
+    "to": "FitnessApp/Features/Exercises/ExerciseDetailViews.swift",
+    "sha256": "fb6438a229de1de6acff4db096c7dbe6e09f963c7336a81c3b7d443b3fdd4a87",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Shared/ExerciseEditorView.swift",
+    "to": "FitnessApp/Features/Exercises/ExerciseEditorView.swift",
+    "sha256": "c0606d0df8d1239ae43079a349a183679160bbfeb1a03cccd42c1462c8e46bf0",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Shared/ExercisePickerSheet.swift",
+    "to": "FitnessApp/Features/Exercises/ExercisePickerSheet.swift",
+    "sha256": "aa34d30a2b3c6ea88166ff59e6cb8df1aa7564770d08ce79d8ca470f17575f1d",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Shared/ExerciseSetupSheet.swift",
+    "to": "FitnessApp/Features/Exercises/ExerciseSetupSheet.swift",
+    "sha256": "a86af481e381af8bcb99c0c6c10bdfa41f2d46c8d924a4c72de3612b12d380e2",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Shared/ExternalExerciseCatalogView.swift",
+    "to": "FitnessApp/Features/Exercises/ExternalExerciseCatalogView.swift",
+    "sha256": "4712ce9fe716c9e1479af0aadf72f08379df3c4bb888f16cddeb0181c00cf8c2",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Shared/MuscleSelectionView.swift",
+    "to": "FitnessApp/Features/Exercises/MuscleSelectionView.swift",
+    "sha256": "e16b645b2c0c181ccc91ebb53f9bc09a087ec4b530afe216ac80a4382247a47d",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Shared/TrainingDateSelection.swift",
+    "to": "FitnessApp/Features/Training/Presentation/TrainingDateSelection.swift",
+    "sha256": "cbd513abf971bcef222503d7fe597f4b9069bf6698ac58b6467a27ac7957c8b3",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Shared/TrainingDayFeedback.swift",
+    "to": "FitnessApp/Features/Training/Presentation/TrainingDayFeedback.swift",
+    "sha256": "c32b20507d2598e4cb6e3a7b10c42f0c24f880cce0e6643268478f079b4932d5",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Shared/TrainingPlanHistory.swift",
+    "to": "FitnessApp/Features/Training/Presentation/TrainingPlanHistory.swift",
+    "sha256": "f9b4516f2d2a67148e8710bfb6a2cb312231298a8bc00f66f78c242e6c04138b",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Shared/TrainingSchedulePresentation.swift",
+    "to": "FitnessApp/Features/Training/Presentation/TrainingSchedulePresentation.swift",
+    "sha256": "6f956de57eb8cc401904627f3692dfddf7b3c8b64d79c6c1e7ad3efbc7445f54",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Shared/WorkoutCompletionFeedback.swift",
+    "to": "FitnessApp/Features/Workout/Presentation/WorkoutCompletionFeedback.swift",
+    "sha256": "0154db3487b16046f60eb21863973df3182c3fb2b8a877accbc3c888d1c18d6b",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Shared/WorkoutCompletionPresentation.swift",
+    "to": "FitnessApp/Features/Workout/Presentation/WorkoutCompletionPresentation.swift",
+    "sha256": "5de685f64d7872ca91ff4599caf5746a08e6ff08cbb8d5ff6fd6ee1d84a3782f",
+    "reason": "区分通用主题、共享数据契约与领域页面"
+  },
+  {
+    "from": "FitnessApp/Features/Redesign/EditorialHomeViews.swift",
+    "to": "FitnessApp/App/Shell/EditorialHomeViews.swift",
+    "sha256": "9229d4b8ce4b5bd404c9f46e9f562e029f93c17661ccd87e2a9810c49de0691d",
+    "reason": "取消临时 Redesign 名称，按实际职责归类"
+  },
+  {
+    "from": "FitnessApp/Features/Redesign/GoalHomeView.swift",
+    "to": "FitnessApp/Features/Home/GoalHomeView.swift",
+    "sha256": "6639a797e293efe2028dc39e4ede28465fa3c6b0b9c234a8a6defc0c1417fa9f",
+    "reason": "取消临时 Redesign 名称，按实际职责归类"
+  },
+  {
+    "from": "FitnessApp/Features/Redesign/TrainingDateMenuView.swift",
+    "to": "FitnessApp/Features/Training/TrainingDateMenuView.swift",
+    "sha256": "4b3c504e57ea0f411a8c1283a9959b4f38ea1dd6ff29afa638e8d84d228b2a81",
+    "reason": "取消临时 Redesign 名称，按实际职责归类"
+  },
+  {
+    "from": "FitnessApp/Features/Redesign/TrainingCoachViews.swift",
+    "to": "FitnessApp/Features/Training/TrainingCoachViews.swift",
+    "sha256": "f996d3aab19823f83f09d192942d28624d164636d217b627b17cb5e50bc28e8b",
+    "reason": "取消临时 Redesign 名称，按实际职责归类"
+  },
+  {
+    "from": "FitnessApp/Features/Redesign/CardioWorkoutViews.swift",
+    "to": "FitnessApp/Features/Workout/CardioWorkoutViews.swift",
+    "sha256": "55a6d8efc30a42ef1b571285c091a4d22c68f75d91aaaa22255754962090f314",
+    "reason": "取消临时 Redesign 名称，按实际职责归类"
+  },
+  {
+    "from": "FitnessApp/Features/Redesign/NutritionHomeView.swift",
+    "to": "FitnessApp/Features/Nutrition/NutritionHomeView.swift",
+    "sha256": "64b9a88a1f5c26928f0a45ae9fa6558e4f3699efea1026d263db530d07dcec54",
+    "reason": "取消临时 Redesign 名称，按实际职责归类"
+  },
+  {
+    "from": "FitnessApp/Features/Redesign/MealWeekReviewView.swift",
+    "to": "FitnessApp/Features/Nutrition/MealWeekReviewView.swift",
+    "sha256": "cb833fdfefd430e15ba24650752e9756473a17b7a68cbc76edabc4f1d8af8b66",
+    "reason": "取消临时 Redesign 名称，按实际职责归类"
+  },
+  {
+    "from": "FitnessApp/Features/Redesign/MealPhotoComposer.swift",
+    "to": "FitnessApp/Features/Nutrition/MealPhotoComposer.swift",
+    "sha256": "87dae9f0360f25055b8571a5c38c8b12625739cd35f7183099e6fc8c5c2d3df7",
+    "reason": "取消临时 Redesign 名称，按实际职责归类"
+  },
+  {
+    "from": "FitnessApp/Features/Redesign/MealPhotoDetailView.swift",
+    "to": "FitnessApp/Features/Nutrition/MealPhotoDetailView.swift",
+    "sha256": "3dec55414670826ba279840d798f6ba0ae604b7ad1c5016aed65a1ca26488e10",
+    "reason": "取消临时 Redesign 名称，按实际职责归类"
+  },
+  {
+    "from": "FitnessApp/Features/Redesign/MealAssessmentCard.swift",
+    "to": "FitnessApp/Features/Nutrition/MealAssessmentCard.swift",
+    "sha256": "9692ce9b8e1349b90934959c7fdbea7be7efdffc4455a9fa8acf6f5241c574ed",
+    "reason": "取消临时 Redesign 名称，按实际职责归类"
+  },
+  {
+    "from": "FitnessApp/Features/Redesign/MealCameraCapture.swift",
+    "to": "FitnessApp/Features/Nutrition/MealCameraCapture.swift",
+    "sha256": "3acd10d1c3a538240976f1b8d7c4ed2656707e179bf5dc5841c6e0fad78aa78c",
+    "reason": "取消临时 Redesign 名称，按实际职责归类"
+  },
+  {
+    "from": "FitnessApp/Features/Redesign/MealPhotoPresentation.swift",
+    "to": "FitnessApp/Features/Nutrition/MealPhotoPresentation.swift",
+    "sha256": "b6c477a94299850e25043aed6ab618e9954fa7d83b645d5f64e1b349521a542a",
+    "reason": "取消临时 Redesign 名称，按实际职责归类"
+  },
+  {
+    "from": "FitnessApp/Features/Redesign/EditorialSavedPlanView.swift",
+    "to": "FitnessApp/Features/Plan/EditorialSavedPlanView.swift",
+    "sha256": "622c6a0d20fac7e711caf34ce51ba5f928371e878904375356344af047a0a554",
+    "reason": "取消临时 Redesign 名称，按实际职责归类"
+  },
+  {
+    "from": "FitnessApp/Features/Redesign/ProgramDataExportView.swift",
+    "to": "FitnessApp/Features/FatLoss/ProgramDataExportView.swift",
+    "sha256": "bc7af553e83def625d567a2112afb5b309423cf5e3e6a6ed1e8121d39b22634a",
+    "reason": "取消临时 Redesign 名称，按实际职责归类"
+  }
+]

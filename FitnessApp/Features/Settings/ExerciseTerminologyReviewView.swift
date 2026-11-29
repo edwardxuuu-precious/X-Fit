@@ -45,6 +45,7 @@ struct ExerciseTerminologyReviewView: View {
                 }
                 let text = [
                     exercise.name,
+                    exercise.displayName,
                     exercise.terminologyStandardNameZH ?? "",
                     exercise.terminologyStandardNameEN ?? "",
                     exercise.muscleGroup,
@@ -128,7 +129,7 @@ struct ExerciseTerminologyReviewView: View {
                 .font(.headline.bold())
                 .foregroundStyle(AppTheme.ink)
             DisclosureGroup("审核规则与连接") {
-                Text("接受候选只会批准 canonical 身份与中英文显示名，不会改写已完成训练的原始名称，也不会直接合并动作 UUID、PR 或上次重量。")
+                Text("此处审核 canonical 身份及旧术语候选。个人动作标题另按已核实做法显示；接受候选不会改写原始名称，也不会直接合并动作 UUID、PR 或上次重量。")
                     .font(.caption).foregroundStyle(AppTheme.secondaryText)
                 Label("AI API 未连接 · DeepSeek 需通过 HTTPS 代理接入", systemImage: "network.slash")
                     .font(.caption2.weight(.semibold)).foregroundStyle(AppTheme.orange)
@@ -165,7 +166,7 @@ struct ExerciseTerminologyReviewView: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(exercise.name)
+                    Text(exercise.displayName)
                         .font(.subheadline.bold())
                         .foregroundStyle(AppTheme.ink)
                     Spacer()
@@ -174,7 +175,7 @@ struct ExerciseTerminologyReviewView: View {
                         .foregroundStyle(statusColor(exercise))
                 }
                 if let standardZH = exercise.terminologyStandardNameZH, standardZH != exercise.name {
-                    Text("候选：\(standardZH)")
+                    Text("旧候选：\(standardZH)")
                         .font(.caption)
                         .foregroundStyle(AppTheme.ink.opacity(0.82))
                 }
@@ -270,8 +271,9 @@ private struct ExerciseTerminologyDetailView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 18) {
-                SprintPageHeader(title: exercise.name, icon: "dumbbell")
+                SprintPageHeader(title: exercise.displayName, icon: "dumbbell")
 
+                ExerciseNameSourceDetails(exerciseID: exercise.id, rawName: exercise.name).cardSurface()
                 rawIdentityCard
                 candidateCard
                 impactCard
@@ -343,7 +345,7 @@ private struct ExerciseTerminologyDetailView: View {
     private var candidateCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label("名称候选", systemImage: "character.book.closed")
+                Label("旧术语候选", systemImage: "character.book.closed")
                     .font(.headline.bold())
                     .foregroundStyle(AppTheme.ink)
                 Spacer()
@@ -393,11 +395,9 @@ private struct ExerciseTerminologyDetailView: View {
                     Text(hasAcceptableCandidate
                         ? (mergePeers.isEmpty ? "接受候选" : "接受同组候选")
                         : "信息不足，暂不可接受")
-                        .neonButtonStyle()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SprintPrimaryButtonStyle())
                 .disabled(!hasAcceptableCandidate)
-                .opacity(hasAcceptableCandidate ? 1 : 0.55)
                 .accessibilityIdentifier("terminology-accept-button")
 
                 Button {

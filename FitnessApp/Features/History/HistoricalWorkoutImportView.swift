@@ -23,8 +23,8 @@ struct HistoricalWorkoutImportView: View {
                         pendingData == nil ? "选择历史 CSV" : "重新选择 CSV",
                         systemImage: "doc.badge.plus"
                     )
-                    .neonButtonStyle()
                 }
+                .buttonStyle(SprintPrimaryButtonStyle())
                 .accessibilityIdentifier(pendingData == nil ? "选择历史 CSV" : "重新选择 CSV")
 
                 if let preview {
@@ -47,8 +47,8 @@ struct HistoricalWorkoutImportView: View {
                             importPendingData()
                         } label: {
                             Label("确认导入记录", systemImage: "square.and.arrow.down.fill")
-                                .neonButtonStyle()
                         }
+                        .buttonStyle(SprintPrimaryButtonStyle())
                         .accessibilityIdentifier("确认同步记录")
                     }
                     .cardSurface()

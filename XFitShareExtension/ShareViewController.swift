@@ -65,9 +65,9 @@ private enum ShareExtensionError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .appGroupUnavailable:
-            return "X-Fit 无法打开共享存储。"
+            return "渐强无法打开共享存储。"
         case .noShareableContent:
-            return "没有找到可以添加到 X-Fit 的链接或文字。"
+            return "没有找到可以添加到渐强的链接或文字。"
         }
     }
 }

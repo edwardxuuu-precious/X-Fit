@@ -6,15 +6,37 @@ private func formattedVolumeTotals(
     snapshots: [SessionExercise]
 ) -> String {
     let totals = TrainingMetrics.volumeTotals(for: logs, sessionExercises: snapshots)
-    let values = ExerciseVolumeUnit.allCases.compactMap { unit -> String? in
+    var values = ExerciseVolumeUnit.allCases.compactMap { unit -> String? in
         let value = totals[unit] ?? 0
         guard value > 0 else { return nil }
         return "\(Int(value).formatted()) \(unit.symbol)"
+    }
+    let hasUnknownBodyweightVolume = snapshots.contains { snapshot in
+        snapshot.volumeUnit == .bodyweight
+            && snapshot.volumeUnit.volume(weight: snapshot.bodyWeightKgSnapshot, reps: 1) == nil
+            && logs.contains { $0.sessionExerciseID == snapshot.id && $0.isCompleted && !$0.isWarmup }
+    }
+    if hasUnknownBodyweightVolume {
+        values.append("自重训练量未知")
+    }
+    if TrainingMetrics.volumeReading(for: logs, sessionExercises: snapshots).needsReview {
+        values.append("容量口径待核")
     }
     return values.isEmpty ? "0 kg" : values.joined(separator: " · ")
 }
 
 struct HistoryView: View {
+    enum Destination {
+        case record
+        case summary
+    }
+
+    let destination: Destination
+
+    init(destination: Destination = .record) {
+        self.destination = destination
+    }
+
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(sort: \WorkoutSession.startedAt, order: .reverse) private var sessions: [WorkoutSession]
     @Query private var setLogs: [SetLog]
@@ -44,10 +66,11 @@ struct HistoryView: View {
                                 .font(.subheadline.monospacedDigit()).foregroundStyle(AppTheme.secondaryText)
                         }.padding(.bottom, 18)
                         ForEach(completedSessions) { session in
-                            NavigationLink(destination: WorkoutDetailView(sessionID: session.id)) {
+                            NavigationLink { sessionDestination(session) } label: {
                                 historyCard(session)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("训练历史-记录-\(session.id.uuidString)")
                             Divider().overlay(AppTheme.line)
                         }
                     }
@@ -71,6 +94,20 @@ struct HistoryView: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .accessibilityIdentifier("批量同步")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func sessionDestination(_ session: WorkoutSession) -> some View {
+        switch destination {
+        case .record:
+            WorkoutDetailView(sessionID: session.id)
+        case .summary:
+            if CardioWorkoutPresentation.actual(session, exercises: sessionExercises, logs: setLogs) != nil {
+                CardioWorkoutSummaryView(sessionID: session.id)
+            } else {
+                TrainingReviewView(sessionID: session.id)
             }
         }
     }
@@ -149,6 +186,7 @@ struct WorkoutDetailView: View {
     @AppStorage(TrainingGoalMode.storageKey)
     private var trainingGoalRaw = TrainingGoalMode.cuttingVolume.rawValue
     @State private var showEditor = false
+    @State private var assistanceDraft: HistoryAssistanceDraft?
 
     let sessionID: UUID
 
@@ -241,6 +279,13 @@ struct WorkoutDetailView: View {
                     .sprintPage()
                     .tint(AppTheme.ink)
                 }
+                .sheet(item: $assistanceDraft) { draft in
+                    NavigationStack {
+                        HistoryAssistanceEditor(draft: draft)
+                    }
+                    .sprintPage()
+                    .tint(AppTheme.ink)
+                }
             } else {
                 ContentUnavailableView("找不到训练记录", systemImage: "questionmark.folder")
             }
@@ -278,22 +323,52 @@ struct WorkoutDetailView: View {
         let exerciseLogs = logs
             .filter { $0.sessionExerciseID == exercise.id }
             .sorted { $0.setNumber < $1.setNumber }
-        let assessment = TrainingMetrics.progressionAssessment(
+        let assessment = exercise.volumeUnit == .kilogram ? TrainingMetrics.progressionAssessment(
             weights: exerciseLogs.map(\.actualWeight),
             completedReps: exerciseLogs.map(\.actualReps),
             minimumReps: exercise.minReps,
             maximumReps: exercise.maxReps,
             rirValues: exerciseLogs.map(\.rir),
             goalMode: trainingGoalMode
+        ) : nil
+        let assistanceLogs = exercise.recordsMachineAssistance
+            ? exerciseLogs.filter { MachineAssistance.canEdit($0, in: exercise) } : []
+        let exerciseVolume = TrainingMetrics.volumeReading(
+            for: exerciseLogs, sessionExercises: [exercise], unit: exercise.volumeUnit
         )
-        let exerciseVolume = TrainingMetrics.volume(for: exerciseLogs, unit: exercise.volumeUnit)
+        let bodyWeightSnapshot = exercise.bodyWeightKgSnapshot.flatMap { weight -> Double? in
+            weight.isFinite && weight > 0 ? weight : nil
+        }
+        let hasUnknownBodyweightVolume = exercise.volumeUnit == .bodyweight && !exerciseLogs.isEmpty
+            && bodyWeightSnapshot == nil
+        let statistics = VStack(alignment: .leading, spacing: 4) {
+            Text(hasUnknownBodyweightVolume
+                 ? "训练量未知 · 暂无体重快照"
+                 : "训练量 \(Int(exerciseVolume.amount)) \(exercise.volumeUnit.symbol)")
+                .font(.caption.bold().monospacedDigit())
+                .foregroundStyle(AppTheme.ink)
+            if exerciseVolume.needsReview {
+                Text("容量按记录重量显示 · 口径待核")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Text(
+                assessment?.detail
+                    ?? "该动作按 \(exercise.volumeUnit.symbol) 记录，不与 kg 训练容量相加。"
+            )
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 11))
 
         return VStack(alignment: .leading, spacing: 13) {
             HStack {
-                Text(exercise.exerciseName)
+                Text(exercise.displayName)
                     .font(.headline)
                 Spacer()
-                if exercise.volumeUnit == .kilogram {
+                if let assessment {
                     Label(
                         assessment.title,
                         systemImage: recommendationIcon(assessment.recommendation)
@@ -301,11 +376,15 @@ struct WorkoutDetailView: View {
                     .font(.caption.bold())
                     .foregroundStyle(recommendationColor(assessment.recommendation))
                 } else {
-                    Text(exercise.volumeUnit.title)
+                    Text(exercise.volumeUnit == .bodyweight ? "自重" : exercise.volumeUnit.title)
                         .font(.caption.bold())
                         .foregroundStyle(AppTheme.ink)
                 }
             }
+
+            DisclosureGroup("原始名称与命名依据") {
+                ExerciseNameSourceDetails(exerciseID: exercise.exerciseID, rawName: exercise.exerciseName)
+            }.font(.caption)
 
             Text(recordedLoadBasis(exercise, logs: exerciseLogs))
                 .font(.caption).foregroundStyle(AppTheme.secondaryText)
@@ -319,11 +398,15 @@ struct WorkoutDetailView: View {
                     .accessibilityLabel("动作体验，\(feeling.title)")
             }
 
-            if let sourceLabel = bodyWeightSourceLabel(for: exercise) {
-                Text(sourceLabel)
-                    .font(.caption2)
-                    .foregroundStyle(AppTheme.secondaryText)
-                    .accessibilityIdentifier("自重来源日期-\(exercise.exerciseName)")
+            if session?.status == .completed, !assistanceLogs.isEmpty {
+                Button {
+                    assistanceDraft = HistoryAssistanceDraft(exercise: exercise, logs: assistanceLogs)
+                } label: {
+                    Label("编辑辅助重量", systemImage: "pencil")
+                        .font(.subheadline.bold())
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("history-edit-assistance")
             }
 
             ForEach(exerciseLogs) { log in
@@ -332,27 +415,51 @@ struct WorkoutDetailView: View {
                         Text("第 \(log.setNumber) 组")
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text(setValueText(log, unit: exercise.volumeUnit))
-                            .font(.subheadline.bold().monospacedDigit())
-                        if let rir = log.rir {
+                        Group {
+                            if exercise.recordsMachineAssistance {
+                                Text(assistanceValueText(log))
+                                    .accessibilityIdentifier("history-assistance-record-\(log.setNumber)")
+                                    .multilineTextAlignment(.trailing)
+                            } else {
+                                Text(setValueText(log, unit: exercise.volumeUnit))
+                            }
+                        }
+                        .font(.subheadline.bold().monospacedDigit())
+                        if let rir = log.prTestRIR {
                             Text("RIR \(rir)")
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
                                 .frame(width: 45, alignment: .trailing)
                         }
                     }
-
-
+                    if let resistance = log.actualBandResistance {
+                        Text("阻力 \(resistance)")
+                            .foregroundStyle(AppTheme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("history-band-resistance-\(exercise.exerciseName)-\(log.setNumber)")
+                    }
                 }
                 .font(.subheadline)
             }
             DisclosureGroup("逐组训练量") {
+                if exercise.volumeUnit == .bodyweight {
+                    Text(bodyWeightSnapshot.map {
+                        "体重快照 · \(TrainingFormatters.weight($0)) kg"
+                    } ?? "暂无体重快照")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("历史体重快照-\(exercise.exerciseName)")
+                    if bodyWeightSnapshot != nil, let sourceLabel = bodyWeightSourceLabel(for: exercise) {
+                        Text(sourceLabel)
+                            .font(.caption2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("自重来源日期-\(exercise.exerciseName)")
+                    }
+                }
                 ForEach(exerciseLogs) { log in
-                    let volumeWeight = exercise.volumeUnit == .bodyweight ? exercise.bodyWeightKgSnapshot : log.actualWeight
-                    Text("第 \(log.setNumber) 组 · " + (exercise.volumeUnit.volume(weight: volumeWeight, reps: log.actualReps)
-                        .map { "\(Int($0)) \(exercise.volumeUnit.symbol)" } ?? "暂无体重"))
+                    Text("第 \(log.setNumber) 组 · " + setVolumeText(log, exercise: exercise))
                         .font(.caption.monospacedDigit())
                 }
+                if exercise.volumeUnit == .bodyweight { statistics }
             }.font(.caption).foregroundStyle(AppTheme.secondaryText)
             if !exercise.exerciseNotes.isEmpty {
                 DisclosureGroup("原始动作说明") {
@@ -365,21 +472,9 @@ struct WorkoutDetailView: View {
                     .foregroundStyle(.secondary)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("训练量 \(Int(exerciseVolume)) \(exercise.volumeUnit.symbol)")
-                    .font(.caption.bold().monospacedDigit())
-                    .foregroundStyle(AppTheme.ink)
-                Text(
-                    exercise.volumeUnit == .kilogram
-                        ? assessment.detail
-                        : "该动作按 \(exercise.volumeUnit.symbol) 记录，不与 kg 训练容量相加。"
-                )
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            if exercise.volumeUnit != .bodyweight {
+                statistics
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 11))
 
             if !exercise.performanceNotes.isEmpty {
                 Label(exercise.performanceNotes, systemImage: "note.text")
@@ -392,6 +487,10 @@ struct WorkoutDetailView: View {
     }
 
     private func recordedLoadBasis(_ exercise: SessionExercise, logs: [SetLog]) -> String {
+        if exercise.recordsMachineAssistance { return "器械辅助重量 · kg" }
+        if exercise.equipmentSnapshot == "插销配重臀推机" {
+            return "插销配重臀推机 · 原记录 kg"
+        }
         if let guidance = TrainingWorkoutPresentation.loadGuidance(in: exercise.exerciseNotes) { return guidance }
         guard exercise.volumeUnit.usesMeasurementSide else { return exercise.volumeUnit.inputTitle }
         let sides = Set(logs.compactMap { $0.actualWeightSideRaw ?? $0.targetWeightSideRaw })
@@ -399,6 +498,22 @@ struct WorkoutDetailView: View {
             return "\(exercise.volumeUnit.symbol) · \(side.title)"
         }
         return sides.isEmpty ? "\(exercise.volumeUnit.symbol) · 记重侧别未注明" : "\(exercise.volumeUnit.symbol) · 侧别按各组原记录"
+    }
+
+    private func assistanceValueText(_ log: SetLog) -> String {
+        let weight = MachineAssistance.recordedWeight(log.actualWeight).map(TrainingFormatters.weight)
+        return "\(log.actualReps) 次 · " + (weight.map { "辅助 \($0) kg" } ?? "辅助重量未记录")
+    }
+
+    private func setVolumeText(_ log: SetLog, exercise: SessionExercise) -> String {
+        let unit = exercise.volumeUnit
+        if unit == .kilogram {
+            let reading = TrainingMetrics.setVolume(for: log, unit: unit, exerciseName: exercise.exerciseName)
+            return "\(Int(reading.amount)) \(unit.symbol)" + (reading.needsReview ? " · 口径待核" : "")
+        }
+        let weight = unit == .bodyweight ? exercise.bodyWeightKgSnapshot : log.actualWeight
+        return unit.volume(weight: weight, reps: log.actualReps)
+            .map { "\(Int($0)) \(unit.symbol)" } ?? "暂无体重"
     }
 
     private func setValueText(_ log: SetLog, unit: ExerciseVolumeUnit) -> String {
@@ -410,11 +525,10 @@ struct WorkoutDetailView: View {
         case .meter:
             return "\(TrainingFormatters.weight(log.actualWeight)) 米 × \(log.actualReps) 趟"
         case .kilogram:
-            return "\(TrainingFormatters.weight(log.actualWeight)) kg × \(log.actualReps) 次"
+            let basis = TrainingMetrics.confirmedRepetitionSide(for: log) == .bilateral ? " · 左右合计" : ""
+            return "\(TrainingFormatters.weight(log.actualWeight)) kg × \(log.actualReps) 次" + basis
         case .bodyweight:
-            return log.actualWeight > 0
-                ? "\(TrainingFormatters.weight(log.actualWeight)) kg × \(log.actualReps) 次"
-                : "暂无体重 × \(log.actualReps) 次"
+            return "自重 × \(log.actualReps) 次"
         }
     }
 
@@ -448,6 +562,89 @@ struct WorkoutDetailView: View {
     }
 }
 
+private struct HistoryAssistanceDraft: Identifiable {
+    struct Row: Identifiable {
+        let id: UUID
+        let number: Int
+        let reps: Int
+        let originalWeight: Double
+        var weight: Double
+
+        var edit: HistoricalWorkoutService.AssistanceEdit? {
+            guard weight != (MachineAssistance.recordedWeight(originalWeight) ?? 0) else { return nil }
+            return .init(setID: id, originalWeight: originalWeight, weight: MachineAssistance.recordedWeight(weight))
+        }
+    }
+
+    let id: UUID
+    let sessionID: UUID
+    let rows: [Row]
+
+    init(exercise: SessionExercise, logs: [SetLog]) {
+        id = exercise.id
+        sessionID = exercise.sessionID
+        rows = logs.map {
+            Row(id: $0.id, number: $0.setNumber, reps: $0.actualReps, originalWeight: $0.actualWeight,
+                weight: MachineAssistance.recordedWeight($0.actualWeight) ?? 0)
+        }
+    }
+}
+
+private struct HistoryAssistanceEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @State private var rows: [HistoryAssistanceDraft.Row]
+    @State private var errorMessage: String?
+    let draft: HistoryAssistanceDraft
+
+    init(draft: HistoryAssistanceDraft) {
+        self.draft = draft
+        _rows = State(initialValue: draft.rows)
+    }
+
+    var body: some View {
+        Form {
+            ForEach($rows) { $row in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("第 \(row.number) 组 · \(row.reps) 次")
+                        .font(.subheadline.bold())
+                    StableNumericTextField("辅助重量 kg", value: $row.weight,
+                        accessibilityIdentifier: "history-assistance-weight-\(row.number)",
+                        showsEmptyValue: row.weight == 0)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 44)
+                        .background(AppTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+        }
+        .navigationTitle("编辑辅助重量")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("保存", action: save)
+                    .accessibilityIdentifier("history-assistance-save")
+            }
+        }
+        .alert("无法保存", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button("好") { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    private func save() {
+        WorkoutInputDraft.flushAll()
+        do {
+            try HistoricalWorkoutService.saveMachineAssistance(
+                sessionID: draft.sessionID, snapshotID: draft.id, edits: rows.compactMap(\.edit), in: context)
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
 private struct HistoricalSetEditDraft: Identifiable {
     let id: UUID
     let originalLogID: UUID?
@@ -461,7 +658,7 @@ private struct HistoricalSetEditDraft: Identifiable {
         originalLogID: UUID? = nil,
         weight: Double = 0,
         reps: Int = 10,
-        rir: Int? = 2,
+        rir: Int? = nil,
         restDurationSeconds: Int? = nil
     ) {
         self.id = id
@@ -591,7 +788,7 @@ struct HistoricalWorkoutEditView: View {
 
                 Menu {
                     ForEach(availableExercises) { exercise in
-                        Button(exercise.name) {
+                        Button(exercise.displayName) {
                             addExercise(exercise)
                         }
                     }
@@ -653,7 +850,7 @@ struct HistoricalWorkoutEditView: View {
         } ?? 60
         workoutNotes = session.notes
         exerciseDrafts = snapshots.map { snapshot in
-            let exercise = exercises.first { $0.id == snapshot.exerciseID }
+            let exercise = ExerciseIdentityIndex.resolvedCatalog(exercises)[snapshot.exerciseID]
             let setDrafts = logs
                 .filter { $0.sessionExerciseID == snapshot.id && $0.isCompleted }
                 .sorted { $0.setNumber < $1.setNumber }
@@ -744,7 +941,7 @@ struct HistoricalWorkoutEditView: View {
                let existing = snapshots.first(where: { $0.id == originalID }) {
                 snapshot = existing
             } else {
-                let libraryExercise = exercises.first { $0.id == draft.exerciseID }
+                let libraryExercise = ExerciseIdentityIndex.resolvedCatalog(exercises)[draft.exerciseID]
                 snapshot = SessionExercise(
                     sessionID: session.id,
                     exerciseID: draft.exerciseID,
@@ -845,7 +1042,7 @@ private struct HistoricalWorkoutEditExerciseCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(draft.exerciseName)
+                    Text(ExerciseDisplayNames.resolve(id: draft.exerciseID, rawName: draft.exerciseName).title)
                         .font(.headline)
                     Text("\(draft.muscleGroup) · \(draft.equipment) · \(draft.volumeUnit.symbol)")
                         .font(.caption)
@@ -860,6 +1057,9 @@ private struct HistoricalWorkoutEditExerciseCard: View {
                 .disabled(!canDelete)
             }
 
+            DisclosureGroup("原始名称与命名依据") {
+                ExerciseNameSourceDetails(exerciseID: draft.exerciseID, rawName: draft.exerciseName)
+            }.font(.caption)
             TextField(
                 "动作备注：状态、疼痛、技术或器械差异",
                 text: $draft.performanceNotes,
@@ -884,14 +1084,12 @@ private struct HistoricalWorkoutEditExerciseCard: View {
                     Text("\(draft.volumeUnit.inputTitle) \(draft.volumeUnit.symbol)")
                         .frame(maxWidth: .infinity)
                 } else if draft.volumeUnit == .bodyweight {
-                    Text("负重").frame(maxWidth: .infinity)
                     Text("次数").frame(maxWidth: .infinity)
                 } else {
                     Text("\(draft.volumeUnit.inputTitle) \(draft.volumeUnit.symbol)")
                         .frame(maxWidth: .infinity)
                     Text(draft.volumeUnit.repetitionTitle).frame(maxWidth: .infinity)
                 }
-                Text("RIR").frame(width: 54)
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -912,11 +1110,6 @@ private struct HistoricalWorkoutEditExerciseCard: View {
                             .multilineTextAlignment(.center)
                             .textFieldStyle(.roundedBorder)
                             .frame(minHeight: 44)
-                        } else if draft.volumeUnit == .bodyweight {
-                            Text("自重")
-                                .font(.caption.bold())
-                                .foregroundStyle(AppTheme.ink)
-                                .frame(maxWidth: .infinity)
                         }
 
                         TextField(
@@ -934,17 +1127,6 @@ private struct HistoricalWorkoutEditExerciseCard: View {
                             "历史编辑-\(draft.exerciseName)-第\(index + 1)组-\(draft.volumeUnit.inputTitle)"
                         )
 
-                        Menu {
-                            Button("不记录") { draft.sets[index].rir = nil }
-                            ForEach(0...5, id: \.self) { value in
-                                Button("RIR \(value)") { draft.sets[index].rir = value }
-                            }
-                        } label: {
-                            Text(draft.sets[index].rir.map(String.init) ?? "–")
-                                .font(.subheadline.monospacedDigit())
-                                .frame(width: 54, height: 44)
-                        }
-                        .accessibilityLabel("设置余力 RIR")
                     }
 
                 }
@@ -961,7 +1143,6 @@ private struct HistoricalWorkoutEditExerciseCard: View {
                     HistoricalSetEditDraft(
                         weight: last.weight,
                         reps: last.reps,
-                        rir: last.rir,
                         restDurationSeconds: nil
                     )
                 }

@@ -3,6 +3,74 @@ import XCTest
 final class TrainingExperienceUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
+    func testBandResistanceCanDifferBySetAndReopensInHistory() {
+        let app = XCUIApplication()
+        let arguments = ["--ui-testing", "--ui-testing-persistent", "--ui-testing-band-resistance"]
+        app.launchArguments = arguments + ["--ui-testing-reset-store"]
+        app.launch()
+        defer { app.terminate() }
+
+        let start = app.buttons["开始训练"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        start.tap()
+        let first = app.textFields["actual-band-resistance-弹力带抗旋转推-1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 8))
+        reveal(first, in: app)
+        first.tap()
+        first.typeText("15-25 lb")
+        let completeFirst = app.buttons["完成第 1 组"]
+        reveal(completeFirst, in: app)
+        completeFirst.tap()
+        let completedFirst = app.buttons["第 1 组已完成"]
+        XCTAssertTrue(completedFirst.label.contains("阻力 15-25 lb"))
+
+        let second = app.textFields["actual-band-resistance-弹力带抗旋转推-2"]
+        reveal(second, in: app)
+        second.tap()
+        second.typeText("10 kg\n")
+        app.terminate()
+        app.launchArguments = arguments
+        app.launch()
+        let resume = app.buttons["继续训练"].firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 15))
+        resume.tap()
+        XCTAssertTrue(second.waitForExistence(timeout: 8))
+        XCTAssertEqual(second.value as? String, "10 kg")
+        XCTAssertTrue(completedFirst.label.contains("阻力 15-25 lb"))
+
+        for number in 2...3 {
+            let complete = app.buttons["完成第 \(number) 组"]
+            reveal(complete, in: app)
+            complete.tap()
+        }
+        let skipFeeling = app.buttons["跳过感受并收起"]
+        if skipFeeling.exists {
+            reveal(skipFeeling, in: app)
+            skipFeeling.tap()
+        }
+        let finish = app.buttons["active-workout-finish"]
+        reveal(finish, in: app)
+        finish.tap()
+        let confirm = app.buttons["完成训练"]
+        if confirm.waitForExistence(timeout: 2) { confirm.tap() }
+        let close = app.buttons["关闭训练完成反馈"]
+        XCTAssertTrue(close.waitForExistence(timeout: 8))
+        close.tap()
+        let actual = app.descendants(matching: .any)["训练-当天实际"]
+        XCTAssertTrue(actual.waitForExistence(timeout: 8))
+        let record = actual.buttons.containing(.staticText, identifier: "训练-训练标题").firstMatch
+        reveal(record, in: app)
+        record.tap()
+        XCTAssertTrue(app.buttons["编辑历史"].waitForExistence(timeout: 8))
+        let firstHistory = app.staticTexts["history-band-resistance-弹力带抗旋转推-1"]
+        let secondHistory = app.staticTexts["history-band-resistance-弹力带抗旋转推-2"]
+        XCTAssertTrue(firstHistory.waitForExistence(timeout: 5))
+        XCTAssertEqual(firstHistory.label, "阻力 15-25 lb")
+        XCTAssertEqual(secondHistory.label, "阻力 10 kg")
+        XCTAssertFalse(app.staticTexts["history-band-resistance-弹力带抗旋转推-3"].exists)
+        XCTAssertTrue(app.staticTexts["第 3 组"].exists)
+    }
+
     func testHistoryDefaultRecordingKeepsInputAcrossRIRNotesReentryAndCompletion() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--ui-testing-history-prefill"]
@@ -16,13 +84,26 @@ final class TrainingExperienceUITests: XCTestCase {
         XCTAssertEqual(weight.value as? String, "25")
         XCTAssertEqual(app.staticTexts["实际口径-杠铃卧推"].label, "重量双边 · 次数双边")
         XCTAssertEqual(reps.value as? String, "12")
-        XCTAssertEqual(rir.value as? String, "—")
-        XCTAssertTrue(rir.isHittable)
+        XCTAssertFalse(app.staticTexts["余力"].exists)
+        XCTAssertFalse(rir.exists)
+        XCTAssertFalse(app.buttons["rir-杠铃卧推-2"].exists)
         let table = XCTAttachment(screenshot: app.screenshot())
         table.name = "recording-history-default-table"; table.lifetime = .keepAlways; add(table)
+
+        let detail = app.buttons["active-exercise-details-杠铃卧推"]
+        detail.tap()
+        let prMenu = app.buttons["active-pr-tests-杠铃卧推"]
+        XCTAssertTrue(prMenu.waitForExistence(timeout: 5)); prMenu.tap()
+        let firstSet = app.buttons["pr-test-set-1"]
+        XCTAssertTrue(firstSet.waitForExistence(timeout: 5)); firstSet.tap()
+        XCTAssertTrue(rir.waitForExistence(timeout: 5))
+        XCTAssertEqual(rir.value as? String, "—")
+        XCTAssertTrue(rir.isHittable)
+        XCTAssertGreaterThanOrEqual(rir.frame.height, 44)
+        XCTAssertFalse(app.buttons["rir-杠铃卧推-2"].exists)
         weight.tap()
         weight.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2)); weight.typeText("27.5")
-        rir.tap()
+        reveal(rir, in: app); rir.tap()
         XCTAssertTrue(app.buttons["RIR 2 · 还能做 2 次"].waitForExistence(timeout: 5))
         let sheet = XCTAttachment(screenshot: app.screenshot())
         sheet.name = "recording-rir-sheet"; sheet.lifetime = .keepAlways; add(sheet)
@@ -42,8 +123,10 @@ final class TrainingExperienceUITests: XCTestCase {
         reveal(notesToggle, in: app); notesToggle.tap()
         XCTAssertFalse(notes.exists)
         XCTAssertTrue(notesToggle.label.contains("本次录入备注"))
-        let detail = app.buttons["RIR、动作资料与备注"].firstMatch
-        XCTAssertTrue(detail.exists)
+        XCTAssertTrue(notesToggle.label.contains("已填"))
+        reveal(detail, in: app); detail.tap()
+        XCTAssertTrue(app.navigationBars["动作详情"].waitForExistence(timeout: 5))
+        closeExerciseDetails(in: app)
         app.navigationBars.buttons.firstMatch.tap()
         let resume = app.buttons["继续训练"]
         XCTAssertTrue(resume.waitForExistence(timeout: 5)); resume.tap()
@@ -51,6 +134,7 @@ final class TrainingExperienceUITests: XCTestCase {
         reveal(weight, in: app)
         XCTAssertEqual(weight.value as? String, "27.5"); XCTAssertEqual(reps.value as? String, "12")
         XCTAssertEqual(rir.value as? String, "2")
+        XCTAssertFalse(app.buttons["rir-杠铃卧推-2"].exists)
         let complete = app.buttons["完成第 1 组"].firstMatch
         reveal(complete, in: app); complete.tap()
         let completed = app.buttons["第 1 组已完成"]
@@ -62,6 +146,11 @@ final class TrainingExperienceUITests: XCTestCase {
         rir.tap(); app.buttons["不记录 RIR"].tap()
         XCTAssertEqual(rir.value as? String, "—")
         XCTAssertEqual(completed.value as? String, "已完成")
+        reveal(detail, in: app); detail.tap()
+        XCTAssertTrue(prMenu.waitForExistence(timeout: 5)); prMenu.tap()
+        XCTAssertTrue(firstSet.waitForExistence(timeout: 5)); firstSet.tap()
+        XCTAssertTrue(rir.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(completed.exists)
         reveal(notesToggle, in: app)
         XCTAssertTrue(notesToggle.label.contains("本次录入备注"))
         if !notes.exists { notesToggle.tap() }
@@ -129,12 +218,15 @@ final class TrainingExperienceUITests: XCTestCase {
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         func revealWorkoutContent(_ element: XCUIElement) {
-            let scroll = app.scrollViews["active-workout-scroll"].firstMatch
+            let detailsScroll = app.scrollViews["workout-exercise-details-scroll"].firstMatch
+            let inDetails = detailsScroll.exists
+            let scroll = inDetails ? detailsScroll : app.scrollViews["active-workout-scroll"].firstMatch
             XCTAssertTrue(scroll.exists)
-            for _ in 0..<10 {
-                let top = max(scroll.frame.minY, app.navigationBars.firstMatch.frame.maxY) + 8
+            for _ in 0..<18 {
+                let navigationBar = inDetails ? app.navigationBars["动作详情"] : app.navigationBars.firstMatch
+                let top = max(scroll.frame.minY, navigationBar.frame.maxY) + 8
                 let rail = app.xfitTabBar
-                let bottom = min(scroll.frame.maxY, rail.exists ? rail.frame.minY : app.frame.maxY) - 8
+                let bottom = min(scroll.frame.maxY, !inDetails && rail.exists ? rail.frame.minY : app.frame.maxY) - 8
                 let visible = CGRect(x: scroll.frame.minX, y: top, width: scroll.frame.width, height: bottom - top)
                 guard visible.height > 0 else { return XCTFail("训练正文必须有可见的滚动区域") }
                 var needsDown = false
@@ -169,6 +261,8 @@ final class TrainingExperienceUITests: XCTestCase {
         revealWorkoutContent(weight)
         XCTAssertGreaterThanOrEqual(weight.frame.height, 44)
         let rir = app.buttons["rir-杠铃卧推-1"]
+        XCTAssertFalse(rir.exists)
+        markFirstSetForPR("杠铃卧推", in: app)
         revealWorkoutContent(rir); rir.tap()
         let rirChoice = app.buttons["RIR 2 · 还能做 2 次"]
         let rirScroll = app.otherElements["workout-rir-sheet"].scrollViews.firstMatch
@@ -192,8 +286,10 @@ final class TrainingExperienceUITests: XCTestCase {
         revealWorkoutContent(reduceButton)
         XCTAssertGreaterThanOrEqual(reduceButton.frame.height, 44)
         XCTAssertTrue(reduceButton.isHittable)
-        let details = app.buttons["RIR、动作资料与备注"].firstMatch
+        let details = app.buttons["active-exercise-details-杠铃卧推"]
         revealWorkoutContent(details); details.tap()
+        let provenance = app.buttons["动作原始记录-杠铃卧推"]
+        revealWorkoutContent(provenance); provenance.tap()
         let fullNotes = app.staticTexts["训练说明全文-杠铃卧推"]
         revealWorkoutContent(fullNotes)
         XCTAssertTrue(fullNotes.waitForExistence(timeout: 5))
@@ -205,6 +301,139 @@ final class TrainingExperienceUITests: XCTestCase {
         shot.name = "workout-table-largest-type"
         shot.lifetime = .keepAlways
         add(shot)
+        closeExerciseDetails(in: app)
+    }
+
+    func testBodyweightRecordingAndHistoryKeepSnapshotInDetails() {
+        verifyBodyweightRecordingAndHistory(largestType: false)
+    }
+
+    func testBodyweightRecordingAndHistoryAtLargestTypeKeepSnapshotInDetails() {
+        verifyBodyweightRecordingAndHistory(largestType: true)
+    }
+
+    private func verifyBodyweightRecordingAndHistory(largestType: Bool) {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-daily-prefill", "--ui-testing-bodyweight-recording"]
+        if largestType {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        } else {
+            app.launchArguments.append("--ui-testing-bodyweight-with-snapshot")
+        }
+        app.launch()
+        defer { app.terminate() }
+        let start = app.buttons["开始训练"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15)); start.tap()
+        let replace = app.buttons["active-replace-exercise-预填测试推胸"]
+        XCTAssertTrue(replace.waitForExistence(timeout: 8))
+        reveal(replace, in: app); replace.tap()
+        chooseReplacementExercise(named: "举腿", in: app)
+        XCTAssertTrue(app.steppers["组数：4"].waitForExistence(timeout: 5))
+        app.buttons["使用上次设置"].tap()
+
+        let reps = app.textFields["actual-reps-举腿-1"]
+        XCTAssertTrue(reps.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["展开动作标题-举腿"].label.contains("自重"))
+        for number in 1...4 {
+            XCTAssertFalse(app.textFields["actual-weight-举腿-\(number)"].exists)
+            XCTAssertTrue(app.textFields["actual-reps-举腿-\(number)"].exists)
+            XCTAssertFalse(app.buttons["rir-举腿-\(number)"].exists)
+        }
+        XCTAssertFalse(app.textFields["actual-reps-举腿-5"].exists)
+        XCTAssertFalse(app.staticTexts["负重"].exists)
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", #"^[0-9.,]+ kg$"#)).count, 0)
+        XCTAssertFalse(app.staticTexts["暂无体重"].exists)
+        let snapshot = app.staticTexts["体重快照-举腿"]
+        let source = app.staticTexts["体重快照来源-举腿"]
+        XCTAssertFalse(snapshot.exists)
+        XCTAssertFalse(source.exists)
+
+        reveal(reps, in: app)
+        assertMinimumTapHeight(reps, in: app)
+        reps.tap()
+        reps.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (reps.value as? String ?? "").count))
+        reps.typeText("12")
+        app.buttons["完成"].firstMatch.tap()
+        markFirstSetForPR("举腿", in: app)
+        let rir = app.buttons["rir-举腿-1"]
+        reveal(rir, in: app)
+        XCTAssertFalse(app.buttons["rir-举腿-2"].exists)
+        assertMinimumTapHeight(rir, in: app); rir.tap()
+        let choice = app.buttons["RIR 2 · 还能做 2 次"]
+        let rirScroll = app.otherElements["workout-rir-sheet"].scrollViews.firstMatch
+        XCTAssertTrue(rirScroll.waitForExistence(timeout: 5))
+        for _ in 0..<5 {
+            if choice.exists && choice.isHittable
+                && choice.frame.minY >= app.navigationBars["记录余力"].frame.maxY
+                && choice.frame.maxY <= app.frame.maxY - 8 { break }
+            rirScroll.swipeUp()
+        }
+        XCTAssertTrue(choice.isHittable); choice.tap()
+        XCTAssertEqual(rir.value as? String, "2")
+        let complete = app.buttons["完成第 1 组"].firstMatch
+        reveal(complete, in: app); complete.tap()
+        let completed = app.buttons["第 1 组已完成"]
+        XCTAssertTrue(completed.waitForExistence(timeout: 5))
+        XCTAssertTrue(completed.label.contains("自重 × 12 次"))
+        XCTAssertTrue(completed.label.contains("RIR 2"))
+        XCTAssertFalse(completed.label.contains("kg"))
+        attachCompletion(app, name: "bodyweight-recording-\(largestType ? "largest" : "normal")")
+        assertExerciseActionGroup(named: "举腿", in: app)
+        attachCompletion(app, name: "bodyweight-actions-\(largestType ? "largest" : "normal")")
+
+        let details = app.buttons["active-exercise-details-举腿"]
+        reveal(details, in: app); details.tap()
+        XCTAssertTrue(snapshot.waitForExistence(timeout: 5))
+        reveal(snapshot, in: app)
+        let snapshotText = snapshot.label
+        let missingSnapshot = largestType
+        XCTAssertEqual(snapshotText, missingSnapshot ? "暂无体重快照" : "体重快照 · 72.5 kg")
+        if missingSnapshot {
+            XCTAssertFalse(source.exists)
+        } else {
+            XCTAssertTrue(source.exists)
+            XCTAssertTrue(source.label == "来源日期未知" || source.label.hasPrefix("来源测量 "))
+            reveal(source, in: app)
+        }
+        attachCompletion(app, name: "bodyweight-details-\(largestType ? "largest" : "normal")")
+        XCTAssertFalse(app.buttons["了解 RIR"].exists)
+        closeExerciseDetails(in: app)
+        XCTAssertFalse(snapshot.exists)
+        let finish = app.buttons["active-workout-finish"]
+        reveal(finish, in: app); finish.tap()
+        let confirm = app.buttons["完成训练"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5)); confirm.tap()
+        let close = app.buttons["关闭训练完成反馈"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5)); close.tap()
+        let actual = app.descendants(matching: .any)["训练-当天实际"]
+        XCTAssertTrue(actual.waitForExistence(timeout: 5))
+        let record = actual.buttons.containing(.staticText, identifier: "训练-训练标题").firstMatch
+        reveal(record, in: app); record.tap()
+        XCTAssertTrue(app.buttons["编辑历史"].waitForExistence(timeout: 5))
+        let historySnapshot = app.staticTexts["历史体重快照-举腿"]
+        let historySource = app.staticTexts["自重来源日期-举腿"]
+        XCTAssertFalse(historySnapshot.exists)
+        XCTAssertFalse(historySource.exists)
+        if missingSnapshot {
+            XCTAssertTrue(app.staticTexts["自重训练量未知"].exists)
+            XCTAssertFalse(app.staticTexts["0 kg"].exists)
+        }
+        let historyValue = app.staticTexts["自重 × 12 次"]
+        reveal(historyValue, in: app)
+        XCTAssertTrue(historyValue.exists)
+        let volumeDetails = app.buttons["逐组训练量"].firstMatch
+        reveal(volumeDetails, in: app); volumeDetails.tap()
+        XCTAssertTrue(historySnapshot.waitForExistence(timeout: 5))
+        reveal(historySnapshot, in: app)
+        XCTAssertEqual(historySnapshot.label, snapshotText)
+        if missingSnapshot {
+            XCTAssertFalse(historySource.exists)
+            XCTAssertTrue(app.staticTexts["训练量未知 · 暂无体重快照"].exists)
+        } else {
+            XCTAssertTrue(historySource.exists)
+            XCTAssertTrue(historySource.label.contains("来源测量 ") || historySource.label.contains("来源日期未知"))
+        }
+        attachCompletion(app, name: "bodyweight-history-details-\(largestType ? "largest" : "normal")")
     }
 
     func testCompletedExerciseCanBeExpandedAndReceiveAnIncompleteExtraSet() {
@@ -271,11 +500,12 @@ final class TrainingExperienceUITests: XCTestCase {
         extraReps.typeText("12")
         app.buttons["完成"].firstMatch.tap()
 
-        let details = app.buttons["RIR、动作资料与备注"].firstMatch
+        let details = app.buttons["active-exercise-details-预填测试推胸"]
         reveal(details, in: app)
         details.tap()
-        let rir = app.buttons["rir-预填测试推胸-5"]
-        XCTAssertTrue(rir.label.contains("RIR，未记录"))
+        XCTAssertTrue(app.navigationBars["动作详情"].waitForExistence(timeout: 5))
+        closeExerciseDetails(in: app)
+        XCTAssertFalse(app.buttons["rir-预填测试推胸-5"].exists)
         app.navigationBars.buttons.firstMatch.tap()
         let resume = app.buttons["继续训练"]
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
@@ -333,11 +563,7 @@ final class TrainingExperienceUITests: XCTestCase {
         XCTAssertFalse(app.textFields["actual-weight-预填测试推胸-3"].exists)
         XCTAssertTrue(app.buttons["第 1 组已完成"].exists)
         XCTAssertTrue(app.buttons["第 2 组已完成"].exists)
-        let addSet = app.buttons["active-add-set-预填测试推胸"]
-        let aligned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            abs(addSet.frame.midY - reduce.frame.midY) <= 3
-        }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [aligned], timeout: 5), .completed, "加组和减组按钮应在同一行")
+        assertExerciseActionGroup(named: "预填测试推胸", in: app)
         let reducedScreenshot = XCTAttachment(screenshot: app.screenshot())
         reducedScreenshot.name = "planned-sets-reduced-to-two"
         reducedScreenshot.lifetime = .keepAlways
@@ -368,7 +594,7 @@ final class TrainingExperienceUITests: XCTestCase {
         let skipped = app.staticTexts["active-skipped-预填测试推胸"]
         XCTAssertTrue(skipped.waitForExistence(timeout: 5))
         XCTAssertFalse(reduce.isEnabled)
-        XCTAssertFalse(app.buttons["结束本次训练"].isEnabled)
+        XCTAssertFalse(app.buttons["active-workout-finish"].isEnabled)
         let restore = app.buttons["active-restore-reduced-set-预填测试推胸"]
         reveal(restore, in: app); restore.tap()
         XCTAssertTrue(app.textFields["actual-weight-预填测试推胸-1"].waitForExistence(timeout: 5))
@@ -390,7 +616,7 @@ final class TrainingExperienceUITests: XCTestCase {
         reveal(replace, in: app)
         assertMinimumTapHeight(replace, in: app)
         replace.tap()
-        chooseReplacementBench(in: app)
+        chooseReplacementExercise(named: "杠铃卧推", in: app)
         XCTAssertTrue(app.steppers["组数：2"].waitForExistence(timeout: 5))
         app.buttons["使用上次设置"].tap()
 
@@ -461,7 +687,7 @@ final class TrainingExperienceUITests: XCTestCase {
         replace.tap()
         XCTAssertTrue(warning.waitForExistence(timeout: 5))
         warning.buttons["继续选择替换动作"].tap()
-        chooseReplacementBench(in: app)
+        chooseReplacementExercise(named: "杠铃卧推", in: app)
         XCTAssertTrue(app.steppers["组数：4"].waitForExistence(timeout: 5))
         app.navigationBars["本次设置"].buttons["取消"].tap()
         XCTAssertTrue(app.navigationBars["替换剩余动作"].waitForExistence(timeout: 5))
@@ -493,7 +719,7 @@ final class TrainingExperienceUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(replace.frame.minX, app.frame.minX)
         XCTAssertLessThanOrEqual(replace.frame.maxX, app.frame.maxX)
         replace.tap()
-        chooseReplacementBench(in: app)
+        chooseReplacementExercise(named: "杠铃卧推", in: app)
         let sets = app.steppers["组数：4"]
         XCTAssertTrue(sets.waitForExistence(timeout: 5))
         let decrease = sets.buttons["Decrement"].firstMatch
@@ -565,14 +791,14 @@ final class TrainingExperienceUITests: XCTestCase {
             "触控高度至少为44pt，按显示像素核对", file: file, line: line)
     }
 
-    private func chooseReplacementBench(in app: XCUIApplication) {
+    private func chooseReplacementExercise(named exerciseName: String, in app: XCUIApplication) {
         XCTAssertTrue(app.navigationBars["替换剩余动作"].waitForExistence(timeout: 5))
         let search = app.searchFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 5)); search.tap(); search.typeText("杠铃卧推")
+        XCTAssertTrue(search.waitForExistence(timeout: 5)); search.tap(); search.typeText(exerciseName)
         let hide = app.buttons["动作搜索-收起键盘"]
         if hide.waitForExistence(timeout: 3) && hide.isHittable { hide.tap() }
         else { search.typeText("\n") }
-        let option = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "杠铃卧推")).firstMatch
+        let option = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", exerciseName)).firstMatch
         for _ in 0..<8 {
             let top = app.navigationBars["替换剩余动作"].frame.maxY
             if option.exists && option.isHittable && option.frame.minY >= top { break }
@@ -598,7 +824,8 @@ final class TrainingExperienceUITests: XCTestCase {
         XCTAssertTrue(reduce.waitForExistence(timeout: 5))
         for _ in 0..<3 { reveal(reduce, in: app); reduce.tap() }
         XCTAssertTrue(app.staticTexts["active-skipped-上斜哑铃卧推"].exists)
-        app.buttons["结束本次训练"].tap()
+        let finish = app.buttons["active-workout-finish"]
+        reveal(finish, in: app); finish.tap()
         let confirm = app.buttons["完成训练"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5)); confirm.tap()
         let close = app.buttons["关闭训练完成反馈"]
@@ -658,15 +885,14 @@ final class TrainingExperienceUITests: XCTestCase {
         XCTAssertEqual(firstWeight.value as? String, "22.5")
         XCTAssertEqual(firstReps.value as? String, "9")
         XCTAssertEqual(app.buttons["完成第 1 组"].firstMatch.value as? String, "未完成")
-        let detail = app.buttons["RIR、动作资料与备注"].firstMatch
-        reveal(detail, in: app)
-        detail.tap()
         for number in 1...4 {
-            XCTAssertTrue(app.buttons["rir-预填测试推胸-\(number)"].label.contains("RIR，未记录"))
+            XCTAssertFalse(app.buttons["rir-预填测试推胸-\(number)"].exists)
         }
+        let detail = app.buttons["active-exercise-details-预填测试推胸"]
+        reveal(detail, in: app); detail.tap()
         let restore = app.buttons["恢复计划默认值"].firstMatch
-        reveal(restore, in: app)
-        restore.tap()
+        reveal(restore, in: app); restore.tap()
+        closeExerciseDetails(in: app)
         XCTAssertEqual(firstWeight.value as? String, "25")
         XCTAssertEqual(firstReps.value as? String, "8")
         let complete = app.buttons["完成第 1 组"].firstMatch
@@ -714,8 +940,47 @@ final class TrainingExperienceUITests: XCTestCase {
     }
 
     func testConfirmedPlanCanBeReviewedImportedAndStartedWithHistoryDefaultsAndPerSetTargets() {
+        verifyConfirmedPlanInlineDefaults(largestType: false)
+    }
+
+    func testConfirmedPlanInlineDefaultsAndPROptInAtLargestType() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-daily-prefill",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let start = app.buttons["开始训练"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15)); start.tap()
+        let weight = app.textFields["actual-weight-预填测试推胸-1"]
+        XCTAssertTrue(weight.waitForExistence(timeout: 10))
+        XCTAssertEqual(weight.value as? String, "25")
+        XCTAssertEqual(app.textFields["actual-reps-预填测试推胸-1"].value as? String, "8")
+        let rir = app.buttons["rir-预填测试推胸-1"]
+        XCTAssertFalse(rir.exists)
+        markFirstSetForPR("预填测试推胸", in: app)
+        reveal(rir, in: app)
+        XCTAssertTrue(rir.isHittable)
+        XCTAssertGreaterThanOrEqual(rir.frame.height, 44)
+        XCTAssertEqual(rir.value as? String, "—")
+        XCTAssertFalse(rir.label.contains("目标"))
+        XCTAssertFalse(app.buttons["rir-预填测试推胸-2"].exists)
+        XCTAssertFalse(app.staticTexts["上次实际逐组-预填测试推胸"].exists)
+        XCTAssertFalse(app.staticTexts["训练目标-预填测试推胸-1"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "inline-defaults-largest-type-rir"; shot.lifetime = .keepAlways; add(shot)
+        rir.tap()
+        let choice = app.buttons["RIR 2 · 还能做 2 次"]
+        if !choice.isHittable { app.swipeUp() }
+        XCTAssertTrue(choice.isHittable); choice.tap()
+        XCTAssertEqual(rir.value as? String, "2")
+        XCTAssertFalse(app.buttons["第 1 组已完成"].exists)
+    }
+
+    private func verifyConfirmedPlanInlineDefaults(largestType: Bool) {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--ui-redesign-preview", "--ui-testing-confirmed-plan-import"]
+        if largestType {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
         app.launch()
         openTrainingPlan(app)
         let load = app.buttons["已确认计划-导入"]
@@ -748,20 +1013,29 @@ final class TrainingExperienceUITests: XCTestCase {
             XCTAssertTrue(weight.exists)
             XCTAssertEqual(weight.value as? String, "25", "匹配历史实际优先，原计划目标仍保留")
             XCTAssertEqual(app.buttons["完成第 \(number) 组"].firstMatch.value as? String, "未完成")
-            XCTAssertEqual(app.buttons["rir-测试推胸-\(number)"].value as? String, "—")
+            XCTAssertFalse(app.buttons["rir-测试推胸-\(number)"].exists)
         }
         XCTAssertFalse(app.textFields["actual-reps-测试推胸-3"].exists, "历史四组不得扩成本次四组")
         XCTAssertEqual(app.textFields["actual-reps-测试推胸-1"].value as? String, "12")
         XCTAssertEqual(app.textFields["actual-reps-测试推胸-2"].value as? String, "12")
-        let firstTarget = app.descendants(matching: .any).matching(identifier: "训练目标-测试推胸-1").firstMatch
-        let secondTarget = app.descendants(matching: .any).matching(identifier: "训练目标-测试推胸-2").firstMatch
-        XCTAssertTrue(firstTarget.label.contains("8–10") && firstTarget.label.contains("RIR 3"))
-        XCTAssertTrue(secondTarget.label.contains("10–12") && secondTarget.label.contains("RIR 2–3"))
+        XCTAssertFalse(app.staticTexts["训练目标-测试推胸-1"].exists)
+        XCTAssertFalse(app.staticTexts["上次实际逐组-测试推胸"].exists)
         XCTAssertFalse(app.staticTexts["训练完成-实际总结"].exists)
         let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "confirmed-plan-history-defaults-and-original-top-backoff"
+        shot.name = largestType ? "inline-defaults-largest-type" : "inline-defaults-normal-training"
         shot.lifetime = .keepAlways
         add(shot)
+        let detail = app.buttons["active-exercise-details-测试推胸"]
+        reveal(detail, in: app); detail.tap()
+        let plan = app.buttons["详情本次计划-测试推胸"]
+        reveal(plan, in: app); plan.tap()
+        let firstTarget = app.staticTexts["完整训练目标-测试推胸-1"]
+        let secondTarget = app.staticTexts["完整训练目标-测试推胸-2"]
+        reveal(firstTarget, in: app)
+        XCTAssertTrue(firstTarget.label.contains("8–10") && firstTarget.label.contains("休息 180 秒"))
+        XCTAssertTrue(secondTarget.label.contains("10–12") && secondTarget.label.contains("休息 150–180 秒"))
+        XCTAssertFalse(firstTarget.label.contains("RIR"))
+        XCTAssertFalse(secondTarget.label.contains("RIR"))
     }
 
     func testNewWorkoutPrefillsHistoricalDraftAndRestoresOriginalPlanWithoutCompleting() {
@@ -772,8 +1046,11 @@ final class TrainingExperienceUITests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 15))
         start.tap()
         XCTAssertTrue(app.textFields["actual-weight-杠铃卧推-1"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.staticTexts["历史预填，非本次负重建议 · 可修改"].exists,
-            "已确认说明全部默认收纳，不在动作表上方重复展示")
+        XCTAssertFalse(app.staticTexts["上次实际逐组-杠铃卧推"].exists)
+        XCTAssertFalse(app.staticTexts["训练目标-杠铃卧推-1"].exists)
+        let historyShot = XCTAttachment(screenshot: app.screenshot())
+        historyShot.name = "inline-defaults-main-card"; historyShot.lifetime = .keepAlways; add(historyShot)
+        XCTAssertFalse(app.staticTexts["历史预填，非本次负重建议 · 可修改"].exists)
 
         // Four completed historical sets must not expand today's three-set plan.
         XCTAssertEqual(app.textFields.matching(
@@ -786,32 +1063,126 @@ final class TrainingExperienceUITests: XCTestCase {
         }
         XCTAssertFalse(app.buttons["第 1 组已完成"].exists)
 
-        let detail = app.buttons["RIR、动作资料与备注"].firstMatch
-        reveal(detail, in: app)
-        detail.tap()
+        for number in 1...3 {
+            XCTAssertFalse(app.buttons["rir-杠铃卧推-\(number)"].exists, "历史余力不会开启本次 PR 测试")
+        }
+        let detail = app.buttons["active-exercise-details-杠铃卧推"]
+        reveal(detail, in: app); detail.tap()
+        XCTAssertTrue(app.staticTexts["上次实际日期-杠铃卧推"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["上次实际组数-杠铃卧推"].label, "4 组")
+        let firstHistory = app.descendants(matching: .any)["详情历史组-杠铃卧推-1"].firstMatch
+        let lastHistory = app.descendants(matching: .any)["详情历史组-杠铃卧推-4"].firstMatch
+        reveal(firstHistory, in: app); XCTAssertTrue(firstHistory.label.contains("25 kg × 12"))
+        reveal(lastHistory, in: app); XCTAssertTrue(lastHistory.label.contains("25 kg × 12"))
         XCTAssertTrue(app.staticTexts["历史预填，非本次负重建议 · 可修改"].waitForExistence(timeout: 5))
+        let settings = app.buttons["详情记录设置-杠铃卧推"]
+        reveal(settings, in: app); settings.tap()
         let side = app.descendants(matching: .any)["active-measurement-side-杠铃卧推"]
         XCTAssertTrue(side.buttons["双边"].isSelected)
-        for number in 1...3 {
-            let rir = app.buttons["rir-杠铃卧推-\(number)"]
-            XCTAssertTrue(rir.label.contains("RIR，未记录"),
-                "历史RIR不能复制为本次实际；当前无障碍名称：\(rir.label)")
-        }
         let restore = app.buttons["恢复计划默认值"].firstMatch
-        for _ in 0..<6 {
-            if restore.isHittable { break }
-            // Restore now lives below the group table inside expanded notes.
-            app.scrollViews["active-workout-scroll"].swipeUp()
-        }
-        XCTAssertTrue(restore.isHittable)
-        restore.tap()
+        reveal(restore, in: app); restore.tap()
         XCTAssertTrue(app.staticTexts["实际记录与原计划分别保留"].waitForExistence(timeout: 5))
+        closeExerciseDetails(in: app)
         for number in 1...3 {
             XCTAssertEqual(app.textFields["actual-weight-杠铃卧推-\(number)"].value as? String, "40")
             XCTAssertEqual(app.textFields["actual-reps-杠铃卧推-\(number)"].value as? String, "8")
             XCTAssertEqual(app.buttons["完成第 \(number) 组"].firstMatch.value as? String, "未完成")
         }
         XCTAssertFalse(app.buttons["关闭训练完成反馈"].exists)
+    }
+
+    func testLatestUnknownRecordPrefillsFirstRowAndMissingRowsUsePlan() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-history-prefill", "--ui-testing-history-newer-unknown"]
+        app.launch()
+        let start = app.buttons["开始训练"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15)); start.tap()
+        let firstWeight = app.textFields["actual-weight-杠铃卧推-1"]
+        XCTAssertTrue(firstWeight.waitForExistence(timeout: 10))
+        XCTAssertEqual(firstWeight.value as? String, "31.25")
+        XCTAssertEqual(app.textFields["actual-reps-杠铃卧推-1"].value as? String, "6")
+        for number in 2...3 {
+            XCTAssertEqual(app.textFields["actual-weight-杠铃卧推-\(number)"].value as? String, "40")
+            XCTAssertEqual(app.textFields["actual-reps-杠铃卧推-\(number)"].value as? String, "8")
+        }
+        XCTAssertEqual(app.textFields.matching(NSPredicate(format: "identifier BEGINSWITH %@", "actual-weight-杠铃卧推-")).count, 3)
+        XCTAssertFalse(app.staticTexts["上次实际逐组-杠铃卧推"].exists)
+        let detail = app.buttons["active-exercise-details-杠铃卧推"]
+        reveal(detail, in: app); detail.tap()
+        XCTAssertTrue(app.staticTexts["上次实际日期-杠铃卧推"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["上次实际组数-杠铃卧推"].label, "1 组")
+        XCTAssertEqual(app.descendants(matching: .any)["详情历史组-杠铃卧推-1"].firstMatch.label, "第 1 组，31.25 kg × 6")
+        XCTAssertFalse(app.staticTexts["历史默认来源-杠铃卧推"].exists)
+    }
+
+    func testUnknownHistoricalBasisPrefillsFieldsAndMovesReferenceIntoDetails() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-history-prefill", "--ui-testing-history-unknown-basis"]
+        app.launch()
+        let start = app.buttons["开始训练"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15)); start.tap()
+        let weight = app.textFields["actual-weight-杠铃卧推-1"]
+        XCTAssertTrue(weight.waitForExistence(timeout: 10))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "inline-defaults-unknown-basis"; shot.lifetime = .keepAlways; add(shot)
+        XCTAssertEqual(weight.value as? String, "25", "未注明口径的历史原值应直接进入输入框")
+        for number in 1...3 {
+            XCTAssertEqual(app.textFields["actual-weight-杠铃卧推-\(number)"].value as? String, "25")
+            XCTAssertEqual(app.textFields["actual-reps-杠铃卧推-\(number)"].value as? String, "12")
+            XCTAssertEqual(app.buttons["完成第 \(number) 组"].firstMatch.value as? String, "未完成")
+            XCTAssertFalse(app.buttons["rir-杠铃卧推-\(number)"].exists)
+        }
+        XCTAssertEqual(app.textFields.matching(NSPredicate(format: "identifier BEGINSWITH %@", "actual-weight-杠铃卧推-")).count, 3)
+        XCTAssertFalse(app.staticTexts["上次实际逐组-杠铃卧推"].exists)
+        XCTAssertFalse(app.staticTexts["训练目标-杠铃卧推-1"].exists)
+        let detail = app.buttons["active-exercise-details-杠铃卧推"]
+        reveal(detail, in: app); detail.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["详情历史组-杠铃卧推-1"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["历史记录口径-杠铃卧推"].label, "重量未注明 · 次数未注明")
+        XCTAssertTrue(app.staticTexts["历史器械提示-杠铃卧推"].exists)
+        closeExerciseDetails(in: app)
+        weight.tap(); weight.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2)); weight.typeText("27.5")
+        markFirstSetForPR("杠铃卧推", in: app)
+        let rir = app.buttons["rir-杠铃卧推-1"]
+        reveal(rir, in: app); rir.tap()
+        app.buttons["取消"].firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        let resume = app.buttons["继续训练"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5)); resume.tap()
+        XCTAssertTrue(weight.waitForExistence(timeout: 5))
+        XCTAssertEqual(weight.value as? String, "27.5")
+        XCTAssertEqual(app.textFields["actual-reps-杠铃卧推-1"].value as? String, "12")
+        XCTAssertFalse(app.buttons["第 1 组已完成"].exists)
+    }
+
+    func testPhoneCopyPreviewShowsUpcomingInlineDefaults() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["XFIT_LOCAL_PHONE_PREVIEW"] == "1",
+            "仅在Coordinator已验证的独立手机副本模拟器运行")
+        let app = XCUIApplication()
+        app.launchArguments = []
+        app.launch()
+        let day = app.buttons["训练日期-2026-11-11"]
+        XCTAssertTrue(day.waitForExistence(timeout: 15)); day.tap()
+        let start = app.buttons["开始训练"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        reveal(start, in: app); XCTAssertTrue(start.isHittable); start.tap()
+        let weights = app.textFields.matching(NSPredicate(format: "identifier BEGINSWITH %@", "actual-weight-"))
+        XCTAssertTrue(weights.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(weights.count, 4)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "上次实际逐组-")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练目标-")).firstMatch.exists)
+        let rirControls = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "rir-"))
+        XCTAssertEqual(rirControls.count, 0, "历史确认计划不会开启日常训练的余力输入")
+        XCTAssertFalse(app.buttons["第 1 组已完成"].exists)
+        let finish = app.buttons["active-workout-finish"]
+        XCTAssertTrue(finish.exists)
+        XCTAssertFalse(finish.isHittable, "七动作长列表的开头不显示完成入口")
+        attachCompletion(app, name: "phone-copy-20261109-ordinary-recording-top")
+        reveal(finish, in: app)
+        XCTAssertTrue(finish.isHittable)
+        XCTAssertFalse(finish.isEnabled)
+        XCTAssertLessThanOrEqual(finish.frame.maxY, app.xfitTabBar.frame.minY)
+        attachCompletion(app, name: "phone-copy-20261109-scroll-finish-footer-bottom")
     }
 
     func testSeatedDipBilingualSearchUsesCanonicalActionAndCannotRestoreMergedDuplicate() {
@@ -917,7 +1288,7 @@ final class TrainingExperienceUITests: XCTestCase {
         XCTAssertTrue(app.buttons["继续训练"].waitForExistence(timeout: 5))
         XCTAssertTrue(banner.exists, "The failure must outlive the workout view")
         app.xfitTabButtons["饮食"].tap()
-        XCTAssertTrue(app.buttons["饮食-记录一餐"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["饮食-拍照记餐"].waitForExistence(timeout: 5))
         XCTAssertTrue(banner.exists, "The failure must stay visible on another tab")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "workout-save-failure-after-back-and-tab"
@@ -946,6 +1317,309 @@ final class TrainingExperienceUITests: XCTestCase {
         XCTAssertEqual(app.textFields[weightID].value as? String, "25.125", "Explicit retry must save the actual value across restart")
         XCTAssertTrue(app.buttons["完成第 1 组"].firstMatch.exists)
         XCTAssertFalse(app.buttons["关闭训练完成反馈"].exists)
+    }
+
+    func testKeyboardHidesMainNavigationAndPreservesWorkoutInput() {
+        verifyKeyboardNavigation(large: false)
+    }
+
+    func testKeyboardHidesMainNavigationAndPreservesWorkoutInputAtLargestTextSize() {
+        verifyKeyboardNavigation(large: true)
+    }
+
+    private func verifyKeyboardNavigation(large: Bool) {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-history-prefill"]
+        if large {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
+        app.launch()
+        let training = app.buttons["主导航-训练"]
+        XCTAssertTrue(training.waitForExistence(timeout: 15))
+        XCTAssertTrue(training.isSelected)
+        let start = app.buttons["开始训练"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5)); start.tap()
+        let weight = app.textFields["actual-weight-杠铃卧推-1"]
+        let reps = app.textFields["actual-reps-杠铃卧推-1"]
+        XCTAssertTrue(weight.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.xfitTabBar.exists)
+        XCTAssertTrue(training.isSelected)
+
+        for (field, expected) in [(weight, "27.5"), (reps, "11")] {
+            reveal(field, in: app)
+            field.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+            XCTAssertTrue(app.xfitTabBar.waitForNonExistence(timeout: 5), "键盘显示时主导航必须整体隐藏")
+            XCTAssertEqual(app.xfitTabButtons.count, 0, "隐藏导航不能保留可点击或辅助功能入口")
+            let previous = field.value as? String ?? ""
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: previous.count))
+            field.typeText(expected)
+            XCTAssertEqual(field.value as? String, expected)
+            attachCompletion(app, name: "keyboard-main-navigation-hidden-\(large ? "large" : "normal")-\(field.identifier)")
+            let done = app.buttons["完成"].firstMatch
+            XCTAssertTrue(done.isHittable, "保留键盘完成收起入口")
+            done.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(app.xfitTabBar.waitForExistence(timeout: 5))
+            XCTAssertTrue(training.isSelected, "收起键盘后恢复原选中页")
+            XCTAssertEqual(app.xfitTabButtons.count, 5)
+            XCTAssertEqual(field.value as? String, expected, "显隐导航不能丢失录入值")
+        }
+
+        let notesToggle = app.buttons["动作备注入口-杠铃卧推"]
+        reveal(notesToggle, in: app); notesToggle.tap()
+        let notes = app.textViews["动作备注-杠铃卧推"]
+        reveal(notes, in: app); notes.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.xfitTabBar.waitForNonExistence(timeout: 5))
+        notes.typeText("keyboard icon check")
+        XCTAssertTrue((notes.value as? String)?.contains("keyboard icon check") == true)
+        app.scrollViews["active-workout-scroll"].swipeDown()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.xfitTabBar.waitForExistence(timeout: 5))
+        XCTAssertTrue(training.isSelected)
+
+        app.navigationBars.buttons.firstMatch.tap()
+        let resume = app.buttons["继续训练"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5)); resume.tap()
+        XCTAssertTrue(weight.waitForExistence(timeout: 5))
+        reveal(weight, in: app)
+        XCTAssertEqual(weight.value as? String, "27.5")
+        XCTAssertEqual(reps.value as? String, "11")
+        XCTAssertTrue(notesToggle.label.contains("keyboard icon check"))
+        XCTAssertEqual(app.buttons["完成第 1 组"].firstMatch.value as? String, "未完成")
+        XCTAssertTrue(training.isSelected)
+        attachCompletion(app, name: large ? "keyboard-main-navigation-restored-large" : "keyboard-main-navigation-restored-normal")
+    }
+
+    func testExerciseNoteStaysAboveKeyboardAndPersistsOnResume() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-history-prefill"]
+        app.launch()
+        let start = app.buttons["开始训练"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        start.tap()
+
+        let scroll = app.scrollViews["active-workout-scroll"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 8))
+        let toggle = app.buttons["动作备注入口-杠铃卧推"]
+        reveal(toggle, in: app)
+        toggle.tap()
+
+        let note = app.textViews["动作备注-杠铃卧推"]
+        let keyboard = app.keyboards.firstMatch
+        let original = "Black band 1"
+        let addition = " with control"
+        let insertionPoint = note.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.18))
+        func dismissNoteKeyboard() {
+            scroll.swipeDown()
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        }
+
+        reveal(note, in: app)
+        insertionPoint.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        note.typeText(original)
+        dismissNoteKeyboard()
+        XCTAssertTrue(toggle.label.contains(original))
+
+        reveal(note, in: app)
+        let navigation = app.navigationBars.firstMatch
+        let tabBar = app.xfitTabBar
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 5))
+        let top = max(scroll.frame.minY, navigation.frame.maxY)
+        let bottom = min(scroll.frame.maxY, tabBar.frame.minY)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let anchor = origin.withOffset(CGVector(dx: scroll.frame.midX - app.frame.minX, dy: (top + bottom) / 2 - app.frame.minY))
+        let visibleBottomGap: ClosedRange<CGFloat> = 8...72
+        for _ in 0..<5 {
+            let gap = bottom - note.frame.maxY
+            if visibleBottomGap.contains(gap) { break }
+            let distance = min(max(gap - 25, -(bottom - top) * 0.4), (bottom - top) * 0.4)
+            anchor.press(forDuration: 0.05, thenDragTo: anchor.withOffset(CGVector(dx: 0, dy: distance)),
+                withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        let beforeFocus = note.frame
+        XCTAssertTrue(note.isHittable && visibleBottomGap.contains(bottom - beforeFocus.maxY),
+            "备注输入框必须先完整显示在视口底部附近，当前间距 \(bottom - beforeFocus.maxY)")
+        XCTAssertEqual(note.value as? String, original)
+
+        insertionPoint.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let editor = note.frame
+            return keyboard.exists && note.isHittable
+                && editor.minY >= max(scroll.frame.minY, navigation.frame.maxY)
+                && editor.maxY <= min(scroll.frame.maxY, keyboard.frame.minY)
+        }, object: nil)
+        let result = XCTWaiter.wait(for: [visible], timeout: 4)
+        attachCompletion(app, name: "exercise-note-keyboard-after-focus")
+        XCTAssertTrue(keyboard.frame.contains(CGPoint(x: beforeFocus.midX, y: beforeFocus.midY)),
+            "键盘应覆盖点按前的备注位置，备注 \(beforeFocus)，键盘 \(keyboard.frame)")
+        XCTAssertEqual(result, .completed,
+            "点按后备注框应完整显示在键盘上方，备注 \(note.frame)，键盘 \(keyboard.frame)")
+
+        note.typeText(addition)
+        dismissNoteKeyboard()
+        navigation.buttons.firstMatch.tap()
+        let resume = app.buttons["继续训练"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        resume.tap()
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        reveal(toggle, in: app)
+        if !note.exists { toggle.tap() }
+        reveal(note, in: app)
+        XCTAssertEqual(note.value as? String, original + addition)
+        attachCompletion(app, name: "exercise-note-after-resuming")
+    }
+
+    func testFinishFooterScrollsWithWorkoutAndRemainsReachableAfterKeyboardAndReentry() {
+        verifyScrollableFinishFooter(large: false)
+    }
+
+    func testFinishFooterScrollsAndRemainsReachableAtLargestTextSize() {
+        verifyScrollableFinishFooter(large: true)
+    }
+
+    func testFinishFooterIsNaturallyVisibleWhenCollapsedWorkoutFitsViewport() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-daily-prefill"]
+        app.launch()
+        let start = app.buttons["开始训练"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15)); start.tap()
+        XCTAssertTrue(app.textFields["actual-weight-预填测试推胸-1"].waitForExistence(timeout: 8))
+        let collapse = app.buttons["折叠"].firstMatch
+        XCTAssertTrue(collapse.isHittable); collapse.tap()
+        let finish = app.buttons["active-workout-finish"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 5))
+        XCTAssertTrue(finish.isHittable, "短列表中的完成入口自然进入视口")
+        XCTAssertFalse(finish.isEnabled)
+        XCTAssertGreaterThanOrEqual(finish.frame.height, 54)
+        XCTAssertLessThanOrEqual(finish.frame.maxY, app.xfitTabBar.frame.minY)
+        attachCompletion(app, name: "finish-footer-short-list")
+    }
+
+    private func verifyScrollableFinishFooter(large: Bool) {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-history-prefill"]
+        if large {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
+        app.launch()
+        let start = app.buttons["开始训练"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15)); start.tap()
+        let scroll = app.scrollViews["active-workout-scroll"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 8))
+        let finish = app.buttons["active-workout-finish"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 8))
+        XCTAssertFalse(finish.isHittable, "长列表开头不常驻完成入口")
+        XCTAssertFalse(finish.isEnabled, "没有完成组时仍不能结束训练")
+        XCTAssertFalse(app.buttons["结束本次训练"].exists, "只保留列表末尾的主完成入口")
+        let initialFrame = finish.frame
+        let completeSet = app.buttons["完成第 1 组"].firstMatch
+        reveal(completeSet, in: app); completeSet.tap()
+        XCTAssertTrue(app.buttons["第 1 组已完成"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(finish.isEnabled)
+        let distanceToFooter = finish.frame.minY - app.xfitTabBar.frame.minY
+        XCTAssertGreaterThan(distanceToFooter, 0, "完成一组后入口仍在长列表末尾")
+        let middleOffset = min(CGFloat(90), distanceToFooter / 4)
+        let middle = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        middle.press(forDuration: 0.1,
+            thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -middleOffset)),
+            withVelocity: XCUIGestureVelocity(rawValue: 60), thenHoldForDuration: 0.5)
+        XCTAssertFalse(finish.isHittable, "列表中段不常驻完成入口")
+        attachCompletion(app, name: large ? "finish-footer-middle-large" : "finish-footer-middle-normal")
+        reveal(finish, in: app)
+        XCTAssertTrue(finish.isHittable)
+        XCTAssertLessThan(finish.frame.minY, initialFrame.minY, "完成入口随列表移动")
+        XCTAssertGreaterThanOrEqual(finish.frame.height, 54)
+        XCTAssertGreaterThanOrEqual(finish.frame.width, app.frame.width - 48)
+        XCTAssertLessThanOrEqual(finish.frame.maxY, app.xfitTabBar.frame.minY)
+        XCTAssertTrue(app.descendants(matching: .any)["active-workout-finish-footer"].firstMatch.exists)
+        attachCompletion(app, name: large ? "finish-footer-bottom-large" : "finish-footer-bottom-normal")
+        reveal(app.staticTexts["1/12 组"], in: app)
+        XCTAssertFalse(finish.isHittable, "向上回到列表开头后完成入口离开视口")
+        reveal(finish, in: app); finish.tap()
+        let confirmation = app.buttons["完成训练"].firstMatch
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "未勾选的组不会计入训练容量")).firstMatch.exists)
+        let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["继续记录", "取消", "Cancel"])).firstMatch
+        if cancel.exists {
+            cancel.tap()
+        } else {
+            let dismiss = app.otherElements["PopoverDismissRegion"]
+            XCTAssertTrue(dismiss.exists, "原生弹出式确认必须提供点空白取消的区域")
+            dismiss.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.08)).tap()
+        }
+        reveal(finish, in: app)
+        XCTAssertTrue(finish.isHittable)
+        XCTAssertEqual(finish.value as? String, "已完成 1 组，共 12 组", "取消不能将其他组补记为完成")
+        XCTAssertFalse(app.staticTexts["本次进度"].exists, "进度并入按钮，不再单占一行")
+        XCTAssertFalse(app.buttons["放弃本次训练"].exists, "正文不再有第二套退出区")
+
+        let nextWeight = app.textFields["actual-weight-杠铃卧推-2"]
+        reveal(nextWeight, in: app); nextWeight.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        XCTAssertFalse(finish.exists, "键盘录入期间收起完成区，给输入留出空间")
+        let keyboardDone = app.buttons["完成"].firstMatch
+        XCTAssertTrue(keyboardDone.isHittable); keyboardDone.tap()
+        XCTAssertTrue(finish.waitForExistence(timeout: 5))
+        reveal(finish, in: app)
+        XCTAssertTrue(finish.isHittable)
+        XCTAssertLessThanOrEqual(finish.frame.maxY, app.xfitTabBar.frame.minY)
+        XCTAssertEqual(finish.value as? String, "已完成 1 组，共 12 组")
+        app.navigationBars.buttons.firstMatch.tap()
+        let resume = app.buttons["继续训练"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        let dates = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练日期-"))
+        XCTAssertTrue(dates.allElementsBoundByIndex.contains {
+            $0.isSelected && $0.label.contains("训练进行中")
+        })
+        resume.tap()
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        reveal(finish, in: app)
+        XCTAssertTrue(finish.isHittable)
+        XCTAssertEqual(finish.value as? String, "已完成 1 组，共 12 组", "返回再进入保留真实完成组数")
+        attachCompletion(app, name: large ? "finish-footer-keyboard-reentry-large" : "finish-footer-keyboard-reentry-normal")
+    }
+
+    func testDiscardInMoreMenuKeepsOriginalConfirmationAndCanCancelOrExit() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-history-prefill"]
+        app.launch()
+        let start = app.buttons["开始训练"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15)); start.tap()
+        let weight = app.textFields["actual-weight-杠铃卧推-1"]
+        XCTAssertTrue(weight.waitForExistence(timeout: 8)); weight.tap()
+        let original = (weight.value as? String) ?? ""
+        weight.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: original.count) + "27.5")
+        app.buttons["完成"].firstMatch.tap()
+        XCTAssertFalse(app.buttons["放弃本次训练"].exists)
+        let more = app.buttons["训练更多操作"]
+        more.tap()
+        XCTAssertTrue(app.buttons["动作列表与排序"].exists)
+        XCTAssertTrue(app.buttons["临时加动作"].exists)
+        let discard = app.buttons["放弃本次训练"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 3)); discard.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@",
+            "本次训练不会计入历史和统计，原训练日程会恢复为等待开始")).firstMatch.waitForExistence(timeout: 3))
+        let cancel = app.buttons["继续训练"].firstMatch
+        if cancel.exists { cancel.tap() }
+        else {
+            let dismiss = app.otherElements["PopoverDismissRegion"]
+            XCTAssertTrue(dismiss.exists)
+            dismiss.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.08)).tap()
+        }
+        XCTAssertEqual(weight.value as? String, "27.5", "取消放弃保留已输入的实际重量")
+        let finish = app.buttons["active-workout-finish"]
+        reveal(finish, in: app)
+        XCTAssertTrue(finish.isHittable)
+        attachCompletion(app, name: "green-finish-discard-cancelled")
+        more.tap(); discard.tap()
+        app.buttons["放弃并退出"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 8), "放弃后原安排恢复等待开始")
+        XCTAssertFalse(app.buttons["继续训练"].exists)
+        XCTAssertFalse(app.buttons["关闭训练完成反馈"].exists, "放弃不算完成")
     }
 
     func testFinishingPartialWorkoutShowsSavedActualSummaryAndCanCloseIt() {
@@ -979,7 +1653,12 @@ final class TrainingExperienceUITests: XCTestCase {
         XCTAssertTrue(app.buttons["训练-日期菜单"].waitForExistence(timeout: 5))
         XCTAssertFalse(summary.exists)
         XCTAssertEqual(app.staticTexts["训练-当天状态"].label, "已记录 1/12 组",
-            "提前结束不得让周历把只有一组实际记录显示为全部完成")
+            "训练卡片保留实际记录组数")
+        let dates = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练日期-"))
+        XCTAssertTrue(dates.allElementsBoundByIndex.contains {
+            $0.isSelected && $0.label.contains("训练已结束，已记录 1/12 组")
+        })
+        attachCompletion(app, name: "completion-home-date-marker")
     }
 
     func testCompletionFireworksRecordingAndDoneReturnsToTraining() {
@@ -1031,8 +1710,9 @@ final class TrainingExperienceUITests: XCTestCase {
         reveal(completeSet, in: app)
         completeSet.tap()
         XCTAssertTrue(app.buttons["第 1 组已完成"].firstMatch.waitForExistence(timeout: 5))
-        let finish = app.buttons["完成本次训练"].firstMatch
+        let finish = app.buttons["active-workout-finish"]
         reveal(finish, in: app)
+        XCTAssertTrue(finish.isHittable, "滚到列表末尾可完成训练")
         finish.tap()
         let confirm = app.buttons["完成训练"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
@@ -1067,17 +1747,57 @@ final class TrainingExperienceUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["训练编排"].waitForExistence(timeout: 5))
     }
 
+    private func markFirstSetForPR(_ exerciseName: String, in app: XCUIApplication) {
+        let details = app.buttons["active-exercise-details-\(exerciseName)"]
+        reveal(details, in: app); details.tap()
+        let menu = app.buttons["active-pr-tests-\(exerciseName)"]
+        reveal(menu, in: app); menu.tap()
+        let set = app.buttons["pr-test-set-1"].firstMatch
+        XCTAssertTrue(set.waitForExistence(timeout: 5)); set.tap()
+        XCTAssertTrue(app.scrollViews["workout-exercise-details-scroll"].waitForNonExistence(timeout: 5))
+    }
+
+    private func closeExerciseDetails(in app: XCUIApplication) {
+        let close = app.buttons["关闭动作详情"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5)); close.tap()
+        XCTAssertTrue(app.scrollViews["workout-exercise-details-scroll"].waitForNonExistence(timeout: 5))
+    }
+
+    private func assertExerciseActionGroup(named name: String, in app: XCUIApplication) {
+        let controls = [app.buttons["active-add-set-\(name)"], app.buttons["active-reduce-set-\(name)"],
+            app.buttons["动作备注入口-\(name)"]]
+        reveal(controls[0], in: app)
+        let top = app.navigationBars.firstMatch.frame.maxY + 8
+        let bottom = app.xfitTabBar.frame.minY - 8
+        for control in controls {
+            XCTAssertTrue(control.exists && control.isHittable)
+            XCTAssertGreaterThanOrEqual(control.frame.height, 48)
+            XCTAssertGreaterThanOrEqual(control.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(control.frame.minY, top)
+            XCTAssertLessThanOrEqual(control.frame.maxY, bottom)
+            XCTAssertEqual(control.frame.midY, controls[0].frame.midY, accuracy: 2)
+            XCTAssertEqual(control.frame.height, controls[0].frame.height, accuracy: 2)
+            XCTAssertEqual(control.frame.width, controls[0].frame.width, accuracy: 2)
+        }
+        XCTAssertLessThanOrEqual(controls[0].frame.maxX, controls[1].frame.minX)
+        XCTAssertLessThanOrEqual(controls[1].frame.maxX, controls[2].frame.minX)
+    }
+
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
-        let scroll = app.scrollViews["active-workout-scroll"].firstMatch
-        for _ in 0..<10 {
-            let top = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : app.frame.minY + 60
-            if element.exists && element.isHittable && element.frame.minY >= top + 8
-                && element.frame.maxY < app.xfitTabBar.frame.minY - 8 { return }
-            let needsDown = element.exists && element.frame.minY < top + 8
+        let detailsScroll = app.scrollViews["workout-exercise-details-scroll"].firstMatch
+        let inDetails = detailsScroll.exists
+        let scroll = inDetails ? detailsScroll : app.scrollViews["active-workout-scroll"].firstMatch
+        let navigationBar = inDetails ? app.navigationBars["动作详情"] : app.navigationBars.firstMatch
+        let top = navigationBar.exists ? navigationBar.frame.maxY + 8 : app.frame.minY + 68
+        let tabBar = app.xfitTabBar
+        let bottom = (inDetails || !tabBar.exists ? app.frame.maxY : tabBar.frame.minY) - 8
+        for _ in 0..<16 {
+            if element.exists && element.isHittable && element.frame.minY >= top && element.frame.maxY < bottom { return }
+            let needsDown = element.exists && element.frame.minY < top
             if scroll.exists {
-                let bottom = min(scroll.frame.maxY, app.xfitTabBar.frame.minY) - 8
-                let middle = (max(scroll.frame.minY, top) + bottom) / 2
-                let step = min(CGFloat(90), (bottom - top) * 0.2)
+                let visibleBottom = min(scroll.frame.maxY - 8, bottom)
+                let middle = (max(scroll.frame.minY, top) + visibleBottom) / 2
+                let step = min(CGFloat(90), (visibleBottom - top) * 0.2)
                 let origin = app.coordinate(withNormalizedOffset: .zero)
                 let from = origin.withOffset(CGVector(dx: scroll.frame.midX, dy: middle + (needsDown ? -step : step)))
                 let to = origin.withOffset(CGVector(dx: scroll.frame.midX, dy: middle + (needsDown ? step : -step)))
@@ -1085,9 +1805,7 @@ final class TrainingExperienceUITests: XCTestCase {
             } else if needsDown { app.swipeDown() }
             else { app.swipeUp() }
         }
-        let top = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : app.frame.minY + 60
-        XCTAssertTrue(element.isHittable && element.frame.minY >= top + 8
-            && element.frame.maxY < app.xfitTabBar.frame.minY - 8)
+        XCTAssertTrue(element.isHittable && element.frame.minY >= top && element.frame.maxY < bottom)
     }
 
     func testForegroundHomeReturnsToTodayWithoutEndingAnUnfinishedWorkout() {
@@ -1102,11 +1820,11 @@ final class TrainingExperienceUITests: XCTestCase {
         let resume = app.buttons["继续训练"]
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
         let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练日期-"))
-        guard let today = days.allElementsBoundByIndex.first(where: { $0.isSelected }),
-              let otherDay = days.allElementsBoundByIndex.first(where: { !$0.isSelected }) else {
+        guard let todayID = days.allElementsBoundByIndex.first(where: { $0.isSelected })?.identifier,
+              let otherDay = visibleEarlierDay(app, selectedID: todayID) else {
             return XCTFail("周历必须提供当前日期和可选择的其他日期")
         }
-        let todayID = today.identifier
+        let today = app.buttons[todayID]
         let chosenID = otherDay.identifier
         otherDay.tap()
         XCTAssertTrue(otherDay.isSelected)
@@ -1150,10 +1868,11 @@ final class TrainingExperienceUITests: XCTestCase {
         app.launch()
         let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练日期-"))
         XCTAssertTrue(days.firstMatch.waitForExistence(timeout: 15))
-        guard let originalDay = days.allElementsBoundByIndex.first(where: { $0.isSelected }),
-              let otherDay = days.allElementsBoundByIndex.first(where: { !$0.isSelected }) else {
+        guard let originalID = days.allElementsBoundByIndex.first(where: { $0.isSelected })?.identifier,
+              let otherDay = visibleEarlierDay(app, selectedID: originalID) else {
             return XCTFail("周历必须提供可选择的其他日期")
         }
+        let originalDay = app.buttons[originalID]
         otherDay.tap()
         XCTAssertTrue(otherDay.isSelected)
         app.buttons["训练日程"].tap()
@@ -1167,5 +1886,17 @@ final class TrainingExperienceUITests: XCTestCase {
         attachment.name = "training-fixture-local-today-and-shared-date"
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    private func visibleEarlierDay(_ app: XCUIApplication, selectedID: String) -> XCUIElement? {
+        let strip = app.scrollViews["训练日期滚动"]
+        guard strip.exists else { return nil }
+        let rounding = max(abs(strip.frame.maxX), abs(strip.frame.maxY)).ulp * 8
+        let viewport = strip.frame.insetBy(dx: -rounding, dy: -rounding)
+        let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练日期-"))
+        guard let identifier = days.allElementsBoundByIndex.first(where: {
+            $0.identifier < selectedID && !$0.isSelected && $0.isHittable && viewport.contains($0.frame)
+        })?.identifier else { return nil }
+        return app.buttons[identifier]
     }
 }

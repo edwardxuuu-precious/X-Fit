@@ -15,6 +15,8 @@ private enum DailyBuilderMode: Equatable {
     case active
 }
 
+enum DailyBuilderIntent { case existing, append }
+
 struct DailyWorkoutBuilderView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -59,14 +61,19 @@ struct DailyWorkoutBuilderView: View {
     @State private var savedMessage: String?
     @State private var errorMessage: String?
     private let initialScheduleID: UUID?
+    private let intent: DailyBuilderIntent
+    @State private var appendedScheduleID: UUID?
+    @State private var loadedScheduleID: UUID?
 
     init(
         initialDate: Date = .now,
         initialScheduleID: UUID? = nil,
+        intent: DailyBuilderIntent = .existing,
         isEmbedded: Bool = false
     ) {
         self.isEmbedded = isEmbedded
         self.initialScheduleID = initialScheduleID
+        self.intent = intent
         _selectedDate = State(initialValue: initialDate.startOfDay)
     }
 
@@ -265,7 +272,7 @@ struct DailyWorkoutBuilderView: View {
                             .frame(width: 26, height: 26)
                             .background(AppTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 6))
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(exercise.name)
+                            Text(exercise.displayName)
                                 .font(.headline.bold())
                                 .foregroundStyle(AppTheme.ink)
                             Text(exercisePlanSummary(exercise))
@@ -313,7 +320,7 @@ struct DailyWorkoutBuilderView: View {
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
             .accessibilityElement()
-            .accessibilityLabel("\(exercise.name)排序把手")
+            .accessibilityLabel("\(exercise.displayName)排序把手")
             .accessibilityIdentifier("排序把手-\(exercise.name)")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(named: "上移") { moveExercise(exercise.id, offset: -1) }
@@ -370,7 +377,7 @@ struct DailyWorkoutBuilderView: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel("\(exercise.name)更多操作")
+        .accessibilityLabel("\(exercise.displayName)更多操作")
         .accessibilityIdentifier("动作菜单-\(exercise.name)")
     }
 
@@ -390,7 +397,7 @@ struct DailyWorkoutBuilderView: View {
                 Text("组").frame(width: showsLabels ? 50 : 26)
                 Text(exercise.volumeUnit.recordsNumericLoad ? "建议 kg × 次" : "建议值（\(exercise.volumeUnit.symbol)）")
                     .frame(maxWidth: .infinity)
-                if showsTargets { Text("目标 / 余力").frame(maxWidth: .infinity) }
+                if showsTargets { Text("目标次数").frame(maxWidth: .infinity) }
             }.font(.caption2).foregroundStyle(AppTheme.secondaryText)
             ForEach(Array(plans.enumerated()), id: \.element.id) { index, plan in
                 HStack(spacing: 8) {
@@ -415,6 +422,7 @@ struct DailyWorkoutBuilderView: View {
                     .background(AppTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 6))
             }
             DisclosureGroup("动作资料与备注") {
+                ExerciseNameSourceDetails(exerciseID: exercise.id, rawName: exercise.name)
             Text(TrainingWorkoutPresentation.loadGuidance(in: notes) ?? recordingBasis(for: exercise, target: target))
                 .font(.caption).foregroundStyle(AppTheme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -430,7 +438,7 @@ struct DailyWorkoutBuilderView: View {
             }
                 ForEach(Array(plans.enumerated()), id: \.element.id) { index, plan in
                     if let prescription = plan.prescription {
-                        Text("第 \(index + 1) 组 · \(prescription.summary)")
+                        Text("第 \(index + 1) 组 · \(prescription.trainingSummary)")
                             .font(.caption).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -456,13 +464,11 @@ struct DailyWorkoutBuilderView: View {
                         withAnimation { planningStage = .exercises }
                     }
                     .disabled(selectedMuscleGroups.isEmpty)
-                    .opacity(selectedMuscleGroups.isEmpty ? 0.45 : 1)
                 } else if planningStage == .exercises {
                     primaryBottomButton("选好动作，继续", icon: "arrow.right") {
                         withAnimation { planningStage = .review }
                     }
                     .disabled(selectedExerciseIDs.isEmpty)
-                    .opacity(selectedExerciseIDs.isEmpty ? 0.45 : 1)
                 } else {
                     primaryBottomButton("保存并开始记录", icon: "play.fill") {
                         savePlan(startAfterSaving: true)
@@ -478,13 +484,11 @@ struct DailyWorkoutBuilderView: View {
                             withAnimation { planningStage = .exercises }
                         }
                         .disabled(selectedMuscleGroups.isEmpty)
-                        .opacity(selectedMuscleGroups.isEmpty ? 0.45 : 1)
                     } else if planningStage == .exercises {
                         primaryBottomButton("选好动作，继续", icon: "arrow.right") {
                             withAnimation { planningStage = .review }
                         }
                         .disabled(selectedExerciseIDs.isEmpty)
-                        .opacity(selectedExerciseIDs.isEmpty ? 0.45 : 1)
                     } else {
                         primaryBottomButton("保存今日计划", icon: "checkmark.circle.fill") {
                             savePlan(startAfterSaving: false)
@@ -516,13 +520,11 @@ struct DailyWorkoutBuilderView: View {
                             withAnimation { planningStage = .exercises }
                         }
                         .disabled(selectedMuscleGroups.isEmpty)
-                        .opacity(selectedMuscleGroups.isEmpty ? 0.45 : 1)
                     } else if planningStage == .exercises {
                         primaryBottomButton("选好动作，继续", icon: "arrow.right") {
                             withAnimation { planningStage = .review }
                         }
                         .disabled(selectedExerciseIDs.isEmpty)
-                        .opacity(selectedExerciseIDs.isEmpty ? 0.45 : 1)
                     } else {
                         primaryBottomButton("保存当前训练", icon: "checkmark.circle.fill") {
                             if syncActiveWorkoutMenu(showConfirmation: true) {
@@ -567,8 +569,8 @@ struct DailyWorkoutBuilderView: View {
     ) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
-                .neonButtonStyle()
         }
+        .buttonStyle(SprintPrimaryButtonStyle())
         .accessibilityIdentifier(title)
     }
 
@@ -581,9 +583,14 @@ struct DailyWorkoutBuilderView: View {
 
     private var recommendations: [ExerciseRecommendation] {
         guard let trainingPreference, trainingPreference.isValid else { return [] }
+        let matchingDefinitions = exercises.filter { !$0.isArchived && selectedMuscleGroups.contains($0.muscleGroup) }
+        let eligible = ExerciseSelectionCatalog.project(
+            matchingDefinitions, in: exercises, excluding: Set(selectedExerciseIDs)
+        )
         return WorkoutRecommendationService.recommendations(
             selectedMuscleGroups: selectedMuscleGroups,
             exercises: exercises,
+            eligibleExerciseIDs: Set(eligible.map(\.id)),
             sessions: sessions,
             sessionExercises: sessionExercises,
             setLogs: setLogs,
@@ -641,14 +648,10 @@ struct DailyWorkoutBuilderView: View {
         )
     }
 
-    private var activeSession: WorkoutSession? {
-        sessions.first { $0.status == .inProgress }
-    }
-
     private var activeSessionForSelectedDate: WorkoutSession? {
         sessions.first { session in
             session.status == .inProgress && session.plannedDate.isSameDay(as: selectedDate)
-                && (initialScheduleID.map { session.scheduledWorkoutID == $0 } ?? true)
+                && (intent == .append ? appendedScheduleID.map { session.scheduledWorkoutID == $0 } ?? false : ((initialScheduleID ?? loadedScheduleID).map { session.scheduledWorkoutID == $0 } ?? true))
         }
     }
 
@@ -728,6 +731,7 @@ struct DailyWorkoutBuilderView: View {
             loadExistingPlan(for: selectedDate)
         }
         .onChange(of: selectedDate) { _, newDate in
+            if intent == .append { appendedScheduleID = nil }
             loadExistingPlan(for: newDate, force: true)
         }
         .navigationDestination(isPresented: $showWorkout) {
@@ -979,7 +983,9 @@ struct DailyWorkoutBuilderView: View {
 
     private func recommendationCard(_ recommendation: ExerciseRecommendation) -> some View {
         let isSelected = selectedExerciseIDs.contains(recommendation.exerciseID)
-        let unit = exercises.first(where: { $0.id == recommendation.exerciseID })?.volumeUnit ?? .kilogram
+        let exercise = exercises.first(where: { $0.id == recommendation.exerciseID })
+        let unit = exercise?.volumeUnit ?? .kilogram
+        let recordsMachineAssistance = exercise?.recordsMachineAssistance ?? false
 
         let isExpanded = expandedExerciseID == recommendation.exerciseID
         return VStack(alignment: .leading, spacing: 11) {
@@ -991,7 +997,7 @@ struct DailyWorkoutBuilderView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 7) {
-                                Text(recommendation.name)
+                                Text(ExerciseDisplayNames.resolve(id: recommendation.exerciseID, rawName: recommendation.name).title)
                                     .font(.headline.bold())
                                     .foregroundStyle(AppTheme.ink)
                                 if recommendation.appearedInLastMenu {
@@ -1002,6 +1008,10 @@ struct DailyWorkoutBuilderView: View {
                                         .padding(.vertical, 2)
                                         .background(Color.orange.opacity(0.12), in: Capsule())
                                 }
+                            }
+                            if let exercise = exercises.first(where: { $0.id == recommendation.exerciseID }),
+                               let distinction = ExerciseSelectionCatalog.distinction(for: exercise, in: exercises) {
+                                Text(distinction).font(.caption2).foregroundStyle(.secondary)
                             }
                             Text("\(recommendation.muscleGroup) · \(recommendation.equipment)")
                                 .font(.caption)
@@ -1045,7 +1055,7 @@ struct DailyWorkoutBuilderView: View {
                             .font(.caption)
                             .foregroundStyle(recommendation.appearedInLastMenu ? .orange : AppTheme.ink)
                         if let last = recommendation.lastPerformance {
-                            lastPerformanceView(last, unit: unit)
+                            lastPerformanceView(last, unit: unit, recordsMachineAssistance: recordsMachineAssistance)
                         }
                         Text(recommendation.progressionTitle)
                             .font(.caption.bold())
@@ -1076,19 +1086,19 @@ struct DailyWorkoutBuilderView: View {
         }
     }
 
-    private func lastPerformanceView(_ last: ExerciseLastPerformance, unit: ExerciseVolumeUnit) -> some View {
-        let best = last.bestSet
-        let rir = last.averageRIR.map {
-            $0.formatted(.number.precision(.fractionLength(0...1)))
-        } ?? "未记"
-
+    private func lastPerformanceView(
+        _ last: ExerciseLastPerformance,
+        unit: ExerciseVolumeUnit,
+        recordsMachineAssistance: Bool
+    ) -> some View {
+        let best = recordsMachineAssistance ? last.sets.max { $0.reps < $1.reps } : last.bestSet
         return VStack(alignment: .leading, spacing: 5) {
             Text("上次：\(last.date.formatted(.dateTime.month().day())) · \(last.workoutName)")
                 .font(.caption2.bold())
                 .foregroundStyle(AppTheme.ink)
             if let best {
                 Text(
-                    unit == .bodyweight
+                    unit == .bodyweight || recordsMachineAssistance
                         ? "上次：\(last.sets.count) 组 · 最多 \(best.reps) 次"
                         : "上次：\(last.sets.count) 组 · 工作均重 \(TrainingFormatters.weight(last.workingWeight)) \(unit.symbol) · 最重 \(TrainingFormatters.weight(best.weight)) \(unit.symbol) × \(best.reps)"
                 )
@@ -1098,7 +1108,6 @@ struct DailyWorkoutBuilderView: View {
                     (unit == .bodyweight && last.bodyWeightKgSnapshot == nil
                         ? "容量 暂无体重"
                         : "容量 \(Int(last.volume)) \(unit.symbol)")
-                        + " · 平均 RIR \(rir)"
                 )
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryText)
@@ -1268,17 +1277,20 @@ struct DailyWorkoutBuilderView: View {
     private func toggleExercise(_ recommendation: ExerciseRecommendation) {
         if selectedExerciseIDs.contains(recommendation.exerciseID) {
             removeExercise(recommendation.exerciseID)
-        } else {
-            selectedExerciseIDs.append(recommendation.exerciseID)
-            if let exercise = exercises.first(where: { $0.id == recommendation.exerciseID }) {
-                targets[exercise.id] = newTarget(for: exercise, count: recommendation.suggestedSets,
-                    weight: recommendation.suggestedWeight, reps: recommendation.minReps, rest: recommendation.restSeconds)
+        } else if let candidate = exercises.first(where: { $0.id == recommendation.exerciseID }),
+                  let exercise = ExerciseSelectionCatalog.selection(for: candidate, in: exercises, excluding: Set(selectedExerciseIDs)) {
+            guard exercise.id == recommendation.exerciseID else {
+                addExerciseToMenu(exercise)
+                return
             }
+            selectedExerciseIDs.append(exercise.id)
+            targets[exercise.id] = newTarget(for: exercise, count: recommendation.suggestedSets,
+                weight: recommendation.suggestedWeight, reps: recommendation.minReps, rest: recommendation.restSeconds)
         }
     }
 
-    private func addExerciseToMenu(_ exercise: Exercise) {
-        guard !selectedExerciseIDs.contains(exercise.id) else { return }
+    private func addExerciseToMenu(_ candidate: Exercise) {
+        guard let exercise = ExerciseSelectionCatalog.selection(for: candidate, in: exercises, excluding: Set(selectedExerciseIDs)) else { return }
         selectedMuscleGroups.insert(exercise.muscleGroup)
         selectedExerciseIDs.append(exercise.id)
 
@@ -1304,8 +1316,12 @@ struct DailyWorkoutBuilderView: View {
             rest: recommendation?.restSeconds ?? exercise.defaultRestSeconds)
     }
 
-    private func addExerciseToMenu(_ exercise: Exercise, draft: ExerciseSetupDraft) {
-        guard !selectedExerciseIDs.contains(exercise.id) else { return }
+    private func addExerciseToMenu(_ candidate: Exercise, draft: ExerciseSetupDraft) {
+        guard let exercise = ExerciseSelectionCatalog.selection(for: candidate, in: exercises, excluding: Set(selectedExerciseIDs)) else { return }
+        guard exercise.id == candidate.id else {
+            errorMessage = "动作定义已更新，请重新选择并设置本次训练。"
+            return
+        }
         selectedMuscleGroups.insert(exercise.muscleGroup)
         selectedExerciseIDs.append(exercise.id)
         targets[exercise.id] = DailyExerciseTarget(
@@ -1316,7 +1332,15 @@ struct DailyWorkoutBuilderView: View {
         )
     }
 
-    private func handlePickedExercise(_ exercise: Exercise, draft: ExerciseSetupDraft?) {
+    private func handlePickedExercise(_ candidate: Exercise, draft: ExerciseSetupDraft?) {
+        guard let exercise = ExerciseSelectionCatalog.selection(for: candidate, in: exercises, excluding: Set(selectedExerciseIDs)) else {
+            errorMessage = "此动作已在本次选择中。"
+            return
+        }
+        guard draft == nil || exercise.id == candidate.id else {
+            errorMessage = "动作定义已更新，请重新选择并设置本次训练。"
+            return
+        }
         if let replacingExerciseID,
            let index = selectedExerciseIDs.firstIndex(of: replacingExerciseID) {
             let oldTarget = targets[replacingExerciseID]
@@ -1426,7 +1450,7 @@ struct DailyWorkoutBuilderView: View {
         _ plan: WorkoutSetPlan,
         unit: ExerciseVolumeUnit
     ) -> String {
-        if let prescription = plan.prescription { return prescription.summary }
+        if let prescription = plan.prescription { return prescription.trainingSummary }
         if unit.recordsNumericLoad {
             return "\(TrainingFormatters.weight(plan.weight)) \(unit.symbol) × \(plan.reps)"
         }
@@ -1603,13 +1627,14 @@ struct DailyWorkoutBuilderView: View {
         targets = [:]
         frozenExerciseNotes = [:]
         loadedPlanTitle = ""
+        loadedScheduleID = nil
         hasPersistedPlan = false
         isEditingPlan = false
         planningStage = .muscles
         expandedExerciseID = nil
         dayPlanPattern = trainingPreference?.preferredSetPlanPattern ?? .fixed
 
-        if let active = activeSession,
+        if let active = activeSessionForSelectedDate,
            active.plannedDate.isSameDay(as: targetDate) {
             loadedPlanTitle = active.templateName
             let snapshots = sessionExercises
@@ -1641,6 +1666,7 @@ struct DailyWorkoutBuilderView: View {
             return
         }
 
+        if intent == .append && appendedScheduleID == nil { return }
         let cardioIDs = TrainingDateMenuService.cardioScheduleIDs(schedules: schedules, links: programLinks, revisions: programRevisions)
         let candidates = schedules
             .filter {
@@ -1655,8 +1681,8 @@ struct DailyWorkoutBuilderView: View {
                 return left.createdAt > right.createdAt
             }
         let preferredSchedule: ScheduledWorkout?
-        if let initialScheduleID {
-            preferredSchedule = candidates.first { $0.id == initialScheduleID }
+        if let scheduleID = initialScheduleID ?? appendedScheduleID {
+            preferredSchedule = candidates.first { $0.id == scheduleID }
         } else {
             preferredSchedule = candidates.first(where: { $0.status == .planned }) ?? candidates.first
         }
@@ -1668,6 +1694,7 @@ struct DailyWorkoutBuilderView: View {
         let items = templateExercises
             .filter { $0.templateID == template.id }
             .sorted { $0.order < $1.order }
+        loadedScheduleID = schedule.id
         loadedPlanTitle = schedule.templateName
         frozenExerciseNotes = Dictionary(uniqueKeysWithValues: schedule.planSnapshot.map { ($0.exerciseID, $0.exerciseNotes) })
         selectedExerciseIDs = items.map(\.exerciseID)
@@ -1771,10 +1798,16 @@ struct DailyWorkoutBuilderView: View {
     }
 
     private func persistPlanInputs(_ inputs: [DailyPlanExerciseInput]) throws -> ScheduledWorkout {
-        if let initialScheduleID {
-            return try DailyPlanService.update(scheduleID: initialScheduleID,
+        if let scheduleID = initialScheduleID ?? appendedScheduleID ?? loadedScheduleID {
+            return try DailyPlanService.update(scheduleID: scheduleID,
                 muscleGroups: selectedMuscleGroups.sorted(), defaultPlanPattern: dayPlanPattern,
                 exercises: inputs, in: modelContext)
+        }
+        if intent == .append {
+            let schedule = try DailyPlanService.append(on: selectedDate, muscleGroups: selectedMuscleGroups.sorted(),
+                defaultPlanPattern: dayPlanPattern, exercises: inputs, in: modelContext)
+            appendedScheduleID = schedule.id
+            return schedule
         }
         return try DailyPlanService.create(on: selectedDate, muscleGroups: selectedMuscleGroups.sorted(),
             defaultPlanPattern: dayPlanPattern, exercises: inputs, replaceExistingPlans: replaceExistingPlans, in: modelContext)

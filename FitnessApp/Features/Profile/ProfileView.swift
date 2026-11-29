@@ -54,22 +54,27 @@ struct ProfileView: View {
 }
 
 struct ToolsView: View {
+    private struct PendingToolCommand: Identifiable {
+        let id = UUID()
+        let command: WellnessToolCommand
+    }
+
     var isTabRoot = false
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(sort: \HydrationEntry.date, order: .reverse) private var hydrationEntries: [HydrationEntry]
     @Query(sort: \JumpRopeEntry.date, order: .reverse) private var jumpRopeEntries: [JumpRopeEntry]
     @Query(sort: \SedentarySession.startedAt, order: .reverse) private var sedentarySessions: [SedentarySession]
     @Query(sort: \BodyMeasurement.date, order: .reverse) private var bodyMeasurements: [BodyMeasurement]
 
-    @AppStorage("toolsAgentV2Expanded") private var isAgentExpanded = true
+    @State private var isAgentExpanded = false
     @AppStorage("toolsLastWaterAmountML") private var lastWaterAmount = 250
     @State private var agentInput = ""
     @State private var agentMessages: [WellnessAgentMessage] = []
     @State private var agentSource: WellnessAgentSource = .local
     @State private var isAgentThinking = false
     @State private var agentStatusNote: String?
-    @State private var pendingAgentCommand: WellnessToolCommand?
-    @State private var showsAgentConfirmation = false
+    @State private var pendingAgentCommand: PendingToolCommand?
     @State private var showsWaterEntry = false
     @State private var showsJumpRopeEntry = false
     @State private var showsSedentaryEntry = false
@@ -98,12 +103,10 @@ struct ToolsView: View {
         ScrollView(showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 18) {
                 SprintPageHeader(title: "记录工具", icon: "square.grid.2x2")
-                agentCard
+                todayCard
 
                 SprintSectionHeading(title: "快速记录", icon: "plus.circle")
                 quickToolsGrid
-
-                todayCard
 
                 if !recentActivities.isEmpty {
                     SprintSectionHeading(title: "最近操作", icon: "clock.arrow.circlepath")
@@ -113,6 +116,8 @@ struct ToolsView: View {
                 if let lastResult {
                     resultCard(lastResult)
                 }
+
+                agentCard
             }
             .padding(.horizontal, 20)
             .padding(.top, 12)
@@ -151,14 +156,10 @@ struct ToolsView: View {
                 .preferredColorScheme(.light)
                 .tint(AppTheme.ink)
         }
-        .sheet(isPresented: $showsAgentConfirmation, onDismiss: {
-            pendingAgentCommand = nil
-        }) {
-            if let pendingAgentCommand {
-                AgentToolConfirmationSheet(command: pendingAgentCommand) {
-                    execute(pendingAgentCommand, appendToConversation: true)
-                    agentInput = ""
-                }
+        .sheet(item: $pendingAgentCommand) { pending in
+            AgentToolConfirmationSheet(command: pending.command) {
+                execute(pending.command, appendToConversation: true)
+                agentInput = ""
             }
         }
         .alert("操作失败", isPresented: Binding(
@@ -177,7 +178,9 @@ struct ToolsView: View {
             Button {
                 withAnimation(.easeInOut(duration: 0.22)) { isAgentExpanded.toggle() }
             } label: {
-                HStack(spacing: 13) {
+                (dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(spacing: 13))) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 14)
                             .fill(AppTheme.accent)
@@ -188,16 +191,16 @@ struct ToolsView: View {
                     .frame(width: 46, height: 46)
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("记一笔")
+                        Text("记录助手")
                             .font(.headline.bold())
                             .foregroundStyle(AppTheme.ink)
                         Text(agentContextLine)
                             .font(.caption)
                             .foregroundStyle(AppTheme.secondaryText)
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    Spacer()
+                    if !dynamicTypeSize.isAccessibilitySize { Spacer() }
                     Text(displayedAgentSource.displayName)
                         .font(.caption2.bold())
                         .foregroundStyle(agentSourceTint)
@@ -272,8 +275,7 @@ struct ToolsView: View {
                 }
                 .padding(.top, 14)
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), alignment: .leading, spacing: 8) {
                         agentExample(label: "+250 ml", request: "喝水 250 ml")
                         agentExample(label: "跳绳 1200", request: "跳绳 1200 个")
                         agentExample(
@@ -281,7 +283,6 @@ struct ToolsView: View {
                             request: activeSedentarySession == nil ? "开始久坐" : "结束久坐"
                         )
                         agentExample(label: "查看今天", request: "今天喝水跳绳久坐各多少")
-                    }
                 }
                 .padding(.top, 10)
 
@@ -362,9 +363,9 @@ struct ToolsView: View {
         }
         .font(.caption2.bold())
         .foregroundStyle(AppTheme.ink)
-        .lineLimit(1)
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 10)
-        .frame(minHeight: 34)
+        .frame(minHeight: 44)
         .background(AppTheme.accent.opacity(0.09), in: Capsule())
         .buttonStyle(.plain)
         .accessibilityLabel(request)
@@ -391,7 +392,9 @@ struct ToolsView: View {
                 }
             }
 
-            HStack(spacing: 0) {
+            (dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+                : AnyLayout(HStackLayout(spacing: 0))) {
                 summaryMetric("\(summary.waterMilliliters)", unit: "ml", label: "喝水")
                 summaryMetric(summary.jumpRopeCount.map { String($0) } ?? "未知", unit: "个", label: "跳绳")
                 summaryMetric("\(summary.sedentaryMinutes)", unit: "分", label: "久坐")
@@ -423,16 +426,14 @@ struct ToolsView: View {
     }
 
     private var quickToolsGrid: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
                 quickToolCard(
                     icon: "drop.fill",
-                    title: "+\(lastWaterAmount) ml",
+                    title: "喝水 +\(lastWaterAmount) ml",
                     tint: AppTheme.accent,
                     identifier: "记录喝水",
                     action: {
-                        pendingAgentCommand = .recordWater(milliliters: lastWaterAmount, at: .now)
-                        showsAgentConfirmation = true
+                        pendingAgentCommand = PendingToolCommand(command: .recordWater(milliliters: lastWaterAmount, at: .now))
                     }
                 )
                 quickToolCard(
@@ -456,8 +457,6 @@ struct ToolsView: View {
                     identifier: "工具记录体重",
                     action: { showsWeightEntry = true }
                 )
-            }
-            .padding(.vertical, 2)
         }
     }
 
@@ -478,10 +477,12 @@ struct ToolsView: View {
                 Text(title)
                     .font(.subheadline.bold())
                     .foregroundStyle(AppTheme.ink)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, 12)
-            .frame(minHeight: 54)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
             .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
             .overlay {
                 RoundedRectangle(cornerRadius: 16)
@@ -536,7 +537,9 @@ struct ToolsView: View {
     private var recentActivityCard: some View {
         VStack(spacing: 0) {
             ForEach(Array(recentActivities.enumerated()), id: \.element.id) { index, item in
-                HStack(spacing: 12) {
+                (dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(spacing: 12))) {
                     Image(systemName: item.systemImage)
                         .font(.subheadline.bold())
                         .foregroundStyle(AppTheme.ink)
@@ -548,7 +551,7 @@ struct ToolsView: View {
                             .font(.caption2)
                             .foregroundStyle(AppTheme.secondaryText)
                     }
-                    Spacer()
+                    if !dynamicTypeSize.isAccessibilitySize { Spacer() }
                     Text(item.detail)
                         .font(.subheadline.bold().monospacedDigit())
                         .foregroundStyle(AppTheme.ink)
@@ -574,19 +577,22 @@ struct ToolsView: View {
     }
 
     private func resultCard(_ result: WellnessToolResult) -> some View {
-        HStack(spacing: 12) {
+        (dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))) {
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(AppTheme.ink)
             Text(result.message)
                 .font(.subheadline.bold())
                 .foregroundStyle(AppTheme.ink)
-            Spacer()
+            if !dynamicTypeSize.isAccessibilitySize { Spacer() }
             if let undoAction = result.undoAction {
-                Button("撤销") { undo(undoAction) }
+                Button { undo(undoAction) } label: {
+                    Text("撤销").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
                     .font(.caption.bold())
                     .foregroundStyle(AppTheme.ink)
                     .buttonStyle(.plain)
-                    .frame(minHeight: 44)
             }
         }
         .cardSurface(padding: 14, cornerRadius: 16)
@@ -643,8 +649,7 @@ struct ToolsView: View {
 
             guard let command = turn.command else { return }
             if command.requiresConfirmation {
-                pendingAgentCommand = command
-                showsAgentConfirmation = true
+                pendingAgentCommand = PendingToolCommand(command: command)
             } else {
                 execute(command, appendToConversation: true)
             }
@@ -712,7 +717,7 @@ private struct AgentToolConfirmationSheet: View {
                     onConfirm()
                     dismiss()
                 }
-                .neonButtonStyle()
+                .buttonStyle(SprintPrimaryButtonStyle())
                 .accessibilityIdentifier("Agent确认执行")
               }
               .padding(20)
@@ -777,7 +782,7 @@ struct WaterQuickEntrySheet: View {
                     onSave(amount, date)
                     dismiss()
                 }
-                .neonButtonStyle()
+                .buttonStyle(SprintPrimaryButtonStyle())
                 .accessibilityIdentifier("保存喝水记录")
               }
               .padding(20)

@@ -12,6 +12,86 @@ import sys
 
 ROOT=Path(__file__).resolve().parent.parent
 
+
+def execution_block_adjustments(blocks, exercises, standalone_seconds):
+    issues = []
+    timings = []
+    adjustment = 0
+    if not isinstance(blocks, list):
+        return 0, [], ['交替执行块须为列表']
+    by_id = {e.get('catalogExerciseID'): e for e in exercises}
+    used = set()
+    for number, block in enumerate(blocks, 1):
+        prefix = f'交替执行块{number}：'
+        if not isinstance(block, dict):
+            issues.append(prefix + '缺少动作及逐组时间线')
+            continue
+        ids = block.get('exerciseIDs')
+        if not isinstance(ids, list) or len(ids) != 2 or not all(isinstance(i, str) and i for i in ids) or len(set(ids)) != 2:
+            issues.append(prefix + '须绑定两个不同的准确动作身份')
+            continue
+        if any(i not in by_id or i not in standalone_seconds or by_id[i]['category'] not in ('resistance', 'core') for i in ids):
+            issues.append(prefix + '只能引用本课有完整估时的抗阻或核心动作')
+            continue
+        if used.intersection(ids):
+            issues.append(prefix + '动作不能跨交替块重复使用')
+            continue
+        used.update(ids)
+        events = block.get('events')
+        if not isinstance(events, list) or not events:
+            issues.append(prefix + '缺少逐组执行事件')
+            continue
+        expected = {(i, index) for i in ids for index in range(len(by_id[i].get('plannedSets', [])))}
+        seen = set()
+        spans = []
+        block_issues = []
+        for event in events:
+            if not isinstance(event, dict):
+                block_issues.append('执行事件须包含动作、组序号和开始秒数')
+                continue
+            exercise_id, index, start = (event.get(k) for k in ('exerciseID', 'setIndex', 'startSeconds'))
+            if not isinstance(exercise_id, str) or type(index) is not int or (exercise_id, index) not in expected:
+                block_issues.append('执行事件引用了未知动作或无效组序号')
+                continue
+            if type(start) not in (int, float) or not math.isfinite(start) or start < 0:
+                block_issues.append('开始秒数须为有限非负数')
+                continue
+            if (exercise_id, index) in seen:
+                block_issues.append('同一工作组不能重复执行')
+                continue
+            seen.add((exercise_id, index))
+            duration = by_id[exercise_id]['timeEstimate']['setSeconds']
+            spans.append((start, start + duration, exercise_id, index))
+        if seen != expected:
+            block_issues.append('须将两个动作的全部工作组各覆盖一次')
+        spans.sort()
+        if any(current[0] < previous[1] for previous, current in zip(spans, spans[1:])):
+            block_issues.append('工作组执行时间不能重叠')
+        rests = {}
+        for exercise_id in ids:
+            own = [span for span in spans if span[2] == exercise_id]
+            if [span[3] for span in own] != list(range(len(by_id[exercise_id]['plannedSets']))):
+                block_issues.append('同一动作须按原逐组顺序执行')
+            rests[exercise_id] = []
+            for previous, current in zip(own, own[1:]):
+                rest = current[0] - previous[1]
+                target = by_id[exercise_id]['plannedSets'][previous[3]].get('prescription', {})
+                lower, upper = target.get('restLowerSeconds'), target.get('restUpperSeconds')
+                if not all(type(v) in (int, float) and math.isfinite(v) for v in (lower, upper)) or not lower <= rest <= upper:
+                    block_issues.append('同一动作的实际组间休息须落在该组原定范围内')
+                rests[exercise_id].append(rest)
+        if block_issues:
+            issues.extend(prefix + issue for issue in dict.fromkeys(block_issues))
+            continue
+        preparation = sum(by_id[i]['timeEstimate']['warmupSeconds'] + by_id[i]['timeEstimate']['transitionSeconds'] for i in ids)
+        duration = max(span[1] for span in spans) + preparation
+        standalone = sum(standalone_seconds[i] for i in ids)
+        adjustment += duration - standalone
+        timings.append({'exerciseIDs': ids, 'estimatedSeconds': duration, 'standaloneSeconds': standalone,
+                        'preparationSeconds': preparation, 'restsByExercise': rests})
+    return adjustment, timings, issues
+
+
 def validate(plan, preferences):
     errors=[];sessions=[]
     if plan.get('preferenceVersion')!=preferences['version']:
@@ -36,7 +116,7 @@ def validate(plan, preferences):
         overhead=session.get('generalWarmupSeconds');buffer=session.get('bufferSeconds')
         if not isinstance(overhead,(int,float)) or not math.isfinite(overhead) or overhead<0 or not isinstance(buffer,(int,float)) or not math.isfinite(buffer) or buffer<=0:
             issues.append('缺少一般热身或正数缓冲预算');overhead=0;buffer=0
-        seconds=overhead+buffer;counts={'resistance':0,'core':0,'technical':0};timings=[]
+        seconds=overhead+buffer;counts={'resistance':0,'core':0,'technical':0};timings=[];standalone_seconds={}
         for e in formal:
             name=e.get('displayName','unknown');sets=e.get('plannedSets',[])
             minimum=preferences['prioritySetsMin'] if e.get('priority') else preferences['regularSetsMin']
@@ -61,10 +141,18 @@ def validate(plan, preferences):
             duration=len(sets)*timing['setSeconds']+sum(pauses[:-1])+timing['warmupSeconds']+timing['transitionSeconds']
             seconds+=duration;counts[e['category']]+=len(sets)
             timings.append({'exercise':name,'estimatedSeconds':duration})
+            standalone_seconds[e.get('catalogExerciseID')]=duration
+        adjustment, block_timings, block_issues = execution_block_adjustments(session.get('executionBlocks', []), formal, standalone_seconds)
+        seconds += adjustment
+        issues.extend(block_issues)
         if seconds>preferences['sessionMinutesMax']*60:issues.append(f"估时{seconds/60:.1f}分钟超过{preferences['sessionMinutesMax']}分钟")
-        sessions.append({'key':key,'formalExercises':len(formal),'primaryExercises':len(primary),'plannedGroups':counts,
+        result={'key':key,'formalExercises':len(formal),'primaryExercises':len(primary),'plannedGroups':counts,
             'estimatedMinutes':round(seconds/60,2),'timeBasis':'计划休息上限+显式每组执行/专项热身/换器械+一般热身+缓冲；未验证实际速度/等待',
-            'timings':timings,'status':'FAIL' if issues else 'PASS_STRUCTURE_ONLY','issues':issues})
+            'timings':timings,'status':'FAIL' if issues else 'PASS_STRUCTURE_ONLY','issues':issues}
+        if 'executionBlocks' in session:
+            result['executionBlocks']=block_timings
+            result['timeBasis']='独立动作按休息上限，交替块按逐组无重叠时间线及各动作实际休息；完整保留专项准备、转场、一般热身和缓冲；未验证实际速度/等待'
+        sessions.append(result)
         errors.extend(key+'：'+s for s in issues)
     return {'status':'FAIL' if errors else 'PASS_STRUCTURE_ONLY','preferenceVersion':preferences['version'],
         'phoneWriteAuthorized':False,'humanAcceptance':'NOT_RUN','sessions':sessions,'errors':errors}

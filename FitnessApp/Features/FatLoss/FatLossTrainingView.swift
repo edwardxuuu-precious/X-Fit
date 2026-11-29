@@ -211,7 +211,7 @@ struct FatLossTrainingView: View {
                             }
                             ForEach(workout.exercises) { exercise in
                                 VStack(alignment: .leading, spacing: 5) {
-                                    Text(exercise.name).font(.subheadline.weight(.semibold))
+                                    Text(exercise.displayName).font(.subheadline.weight(.semibold))
                                     Text(exerciseSummary(exercise)).font(.caption).foregroundStyle(AppTheme.secondaryText)
                                     ForEach(Array((exercise.plannedSets ?? []).enumerated()), id: \.offset) { index, plan in
                                         if let prescription = plan.prescription {
@@ -227,7 +227,7 @@ struct FatLossTrainingView: View {
                                     DisclosureGroup("计划详情与依据") {
                                         ForEach(Array((exercise.plannedSets ?? []).enumerated()), id: \.offset) { index, plan in
                                             if let prescription = plan.prescription {
-                                                Text("第 \(index + 1) 组 · \(prescription.summary)")
+                                                Text("第 \(index + 1) 组 · \(prescription.trainingSummary)")
                                                     .font(.caption).fixedSize(horizontal: false, vertical: true)
                                             }
                                         }
@@ -267,19 +267,21 @@ struct FatLossTrainingView: View {
                 }
                 Section {
                     DisclosureGroup("重量、进阶与恢复") {
-                        Text(snapshot.progressionRule).font(.subheadline)
-                        Text(snapshot.lowEnergyRule).font(.caption).foregroundStyle(AppTheme.orange)
-                        Text("重量仅参考同动作、同器械、单位明确且保留余力的完成组；缺少可靠记录时，热身后手动定重。单侧与双侧分别保留。")
+                        Text("参考同动作、同器械且计量口径明确的完成组。缺少可靠记录时，热身后手动定重。")
                             .font(.caption).foregroundStyle(AppTheme.secondaryText)
                         Text("腿日容量较多，可能超过 90 分钟；到时先停在已完成部分，记录恢复情况供下一周调整。")
                             .font(.caption).foregroundStyle(AppTheme.secondaryText)
+                        DisclosureGroup("查阅原计划说明") {
+                            Text(snapshot.progressionRule).font(.subheadline)
+                            Text(snapshot.lowEnergyRule).font(.caption).foregroundStyle(AppTheme.orange)
+                        }
                     }
                 }
                 if snapshot.confirmedImport == nil { Section(header: SprintSectionHeading(title: "导入这一周", icon: "calendar.badge.plus")) {
                     DatePicker("开始日期", selection: $startDate,
                                in: revision.effectiveDate...FatLossCalendar.adding(6, to: revision.effectiveDate), displayedComponents: .date)
                     Toggle("晨练前仅咖啡和电解质", isOn: $lowEnergyMorning)
-                    Text("开启时，有可靠历史重量的首个负重主项下调 10%；其他动作热身后按余力调整。")
+                    Text("开启后，有可靠历史重量的首个负重主项下调 10%。其他动作按热身表现调整。")
                         .font(.caption).foregroundStyle(AppTheme.secondaryText)
                     Button("预览训练日程") {
                         do {
@@ -464,7 +466,7 @@ struct FatLossTrainingView: View {
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(AppTheme.ink)
                             ForEach(item.workout.exercises) { exercise in
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(exercise.name).font(.subheadline)
+                                    Text(exercise.displayName).font(.subheadline)
                                     Text(exerciseSummary(exercise)).font(.caption)
                                     if let plan = item.loadPlans[exercise.name] {
                                         Text("起始参考 \(plan.weight.formatted()) kg · \(plan.weightSide.title)")
@@ -514,9 +516,8 @@ struct FatLossTrainingView: View {
                             .multilineTextAlignment(.center)
                     }
                     Button(actionTitle) { confirmImport(presentation) }
+                        .buttonStyle(SprintPrimaryButtonStyle())
                         .disabled(!canImport)
-                        .neonButtonStyle()
-                        .opacity(canImport ? 1 : 0.45)
                         .accessibilityIdentifier("确认导入减脂训练")
                 }
                 .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 8)

@@ -42,6 +42,72 @@ final class MealExchangeServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testCompletedCorrectionRelinksSnapshotAndPreservesRecordedSets() throws {
+        let fixture = try completedCorrectionFixture()
+        let base = fixture.base
+        let packet = fixture.packet
+        let context = base.container.mainContext
+        let otherSnapshot = HistoricalBlankSnapshotState(base.otherSnapshot)
+        let otherSet = HistoricalBlankSetState(base.otherSet)
+        let data = try JSONEncoder().encode(packet)
+
+        let result = try HistoricalExerciseCorrectionService.apply(data, in: context)
+        XCTAssertEqual(result, .init(applied: true, sessionID: packet.expectedSession.id,
+            snapshotID: packet.expectedSnapshot.id, targetExerciseID: fixture.target.id, preservedSetCount: 4))
+        var expected = packet.expectedSnapshot
+        expected.exerciseID = fixture.target.id
+        expected.exerciseName = fixture.target.name
+        expected.muscleGroup = fixture.target.muscleGroup
+        XCTAssertTrue(base.snapshot.performanceNotes.hasPrefix(packet.expectedSnapshot.performanceNotes + "\n"))
+        XCTAssertTrue(base.snapshot.performanceNotes.contains(packet.confirmationReference))
+        XCTAssertTrue(base.snapshot.performanceNotes.contains(packet.expectedSnapshot.exerciseName))
+        expected.performanceNotes = base.snapshot.performanceNotes
+        let persisted = ModelContext(base.container)
+        let persistedSnapshot = try XCTUnwrap(persisted.fetch(FetchDescriptor<SessionExercise>()).first { $0.id == expected.id })
+        XCTAssertEqual(HistoricalBlankSnapshotState(persistedSnapshot), expected)
+        let savedSets = try persisted.fetch(FetchDescriptor<SetLog>())
+            .filter { $0.sessionExerciseID == expected.id }.sorted { $0.setNumber < $1.setNumber }
+        let expectedSets = packet.expectedSets.map { old in
+            var set = old
+            set.exerciseID = fixture.target.id
+            return set
+        }
+        XCTAssertEqual(savedSets.map(HistoricalBlankSetState.init), expectedSets)
+        XCTAssertEqual(HistoricalBlankSnapshotState(base.otherSnapshot), otherSnapshot)
+        XCTAssertEqual(HistoricalBlankSetState(base.otherSet), otherSet)
+        XCTAssertEqual(HistoricalCorrectionCatalogState(fixture.target), packet.existingTarget)
+
+        XCTAssertFalse(try HistoricalExerciseCorrectionService.apply(data, in: context) { _ in
+            XCTFail("同一更正包不应再次写入")
+        }.applied)
+        XCTAssertEqual(HistoricalBlankSnapshotState(base.snapshot), expected)
+    }
+
+    @MainActor
+    func testCompletedCorrectionRollsBackAndRejectsChangedActuals() throws {
+        let fixture = try completedCorrectionFixture()
+        let base = fixture.base
+        let packet = fixture.packet
+        let context = base.container.mainContext
+        struct SaveFailure: Error {}
+        XCTAssertThrowsError(try HistoricalExerciseCorrectionService.apply(packet, in: context) { _ in
+            throw SaveFailure()
+        }) { XCTAssertTrue($0 is SaveFailure) }
+        XCTAssertEqual(HistoricalBlankSnapshotState(base.snapshot), packet.expectedSnapshot)
+        XCTAssertEqual(base.logs.map(HistoricalBlankSetState.init), packet.expectedSets)
+        XCTAssertFalse(context.hasChanges)
+
+        base.logs[0].actualReps += 1
+        try context.save()
+        let currentSets = base.logs.map(HistoricalBlankSetState.init)
+        XCTAssertThrowsError(try HistoricalExerciseCorrectionService.apply(packet, in: context)) {
+            XCTAssertEqual($0 as? HistoricalExerciseCorrectionError, .changedRecord)
+        }
+        XCTAssertEqual(base.logs.map(HistoricalBlankSetState.init), currentSets)
+        XCTAssertEqual(HistoricalBlankSnapshotState(base.snapshot), packet.expectedSnapshot)
+    }
+
+    @MainActor
     func testHistoricalCorrectionPreservesAllOtherFieldsAndRetryDoesNotWrite() throws {
         let fixture = try correctionFixture()
         let context = fixture.container.mainContext
@@ -587,6 +653,188 @@ final class MealExchangeServiceTests: XCTestCase {
         XCTAssertFalse(try HistoricalExerciseCorrectionService.apply(data, in: fixture.container.mainContext).applied)
     }
 
+    @MainActor
+    func testBatchCorrectionRelinksFourSessionsAndIsIdempotent() throws {
+        let fixture = try batchCorrectionFixture()
+        let context = fixture.base.container.mainContext
+        let packet = try JSONDecoder().decode(HistoricalExerciseBatchCorrectionPacket.self,
+            from: JSONEncoder().encode(fixture.packet))
+        let otherSnapshot = HistoricalBlankSnapshotState(fixture.base.otherSnapshot)
+        let otherSet = HistoricalBlankSetState(fixture.base.otherSet)
+        let source = HistoricalCorrectionCatalogState(fixture.base.source)
+        let extraSetFields = Dictionary(uniqueKeysWithValues: fixture.extraLogs.map {
+            ($0.id, (bandResistance: $0.actualBandResistance, isPRTest: $0.isPRTest))
+        })
+        var saves = 0
+        let result = try HistoricalExerciseCorrectionService.apply(packet, in: context) { context in
+            saves += 1
+            XCTAssertFalse(context.autosaveEnabled)
+            try context.save()
+        }
+        XCTAssertEqual(saves, 1)
+        XCTAssertEqual(result, .init(applied: true, snapshotCount: 4, preservedSetCount: 18, targetExerciseID: packet.target.id))
+
+        let fresh = ModelContext(fixture.base.container)
+        let sessions = try fresh.fetch(FetchDescriptor<WorkoutSession>())
+        let snapshots = try fresh.fetch(FetchDescriptor<SessionExercise>())
+        let logs = try fresh.fetch(FetchDescriptor<SetLog>())
+        let catalog = try fresh.fetch(FetchDescriptor<Exercise>())
+        XCTAssertEqual(sessions.count, 5)
+        XCTAssertEqual(snapshots.count, 5)
+        XCTAssertEqual(logs.count, 19)
+        XCTAssertEqual(catalog.count, 2)
+        for entry in packet.entries {
+            let session = try XCTUnwrap(sessions.first { $0.id == entry.expectedSession.id })
+            XCTAssertEqual(HistoricalCorrectionSessionState(session), entry.expectedSession)
+            var expectedSnapshot = entry.expectedSnapshot
+            expectedSnapshot.exerciseID = packet.target.id
+            expectedSnapshot.exerciseName = packet.target.name
+            expectedSnapshot.equipmentSnapshot = packet.target.equipment
+            let snapshot = try XCTUnwrap(snapshots.first { $0.id == expectedSnapshot.id })
+            XCTAssertEqual(HistoricalBlankSnapshotState(snapshot), expectedSnapshot)
+            for var expectedSet in entry.expectedSets {
+                let log = try XCTUnwrap(logs.first { $0.id == expectedSet.id })
+                expectedSet.exerciseID = packet.target.id
+                XCTAssertEqual(HistoricalBlankSetState(log), expectedSet)
+                if let original = extraSetFields[expectedSet.id] {
+                    XCTAssertEqual(log.actualBandResistance, original.bandResistance)
+                    XCTAssertEqual(log.isPRTest, original.isPRTest)
+                }
+            }
+        }
+        XCTAssertEqual(snapshots.first(where: { $0.id == otherSnapshot.id }).map(HistoricalBlankSnapshotState.init), otherSnapshot)
+        XCTAssertEqual(logs.first(where: { $0.id == otherSet.id }).map(HistoricalBlankSetState.init), otherSet)
+        XCTAssertEqual(catalog.first(where: { $0.id == source.id }).map(HistoricalCorrectionCatalogState.init), source)
+        let target = try XCTUnwrap(catalog.first(where: { $0.id == packet.target.id }))
+        XCTAssertEqual(target.name, packet.target.name)
+        XCTAssertEqual(target.equipment, packet.target.equipment)
+        XCTAssertEqual(target.notes, packet.target.notes)
+        let stagedTarget = HistoricalCorrectionCatalogState(target)
+        XCTAssertFalse(ExerciseTerminologyService.stageCandidate(for: target))
+        XCTAssertEqual(HistoricalCorrectionCatalogState(target), stagedTarget)
+        XCTAssertFalse(fresh.hasChanges)
+
+        let sourceHistory = WorkoutHistoryResolver.latest(exerciseID: source.id, unit: .kilogram,
+            equipment: source.equipment, before: .distantFuture, sessions: sessions, snapshots: snapshots, logs: logs)
+        let targetHistory = WorkoutHistoryResolver.latest(exerciseID: target.id, unit: .kilogram,
+            equipment: target.equipment, before: .distantFuture, sessions: sessions, snapshots: snapshots, logs: logs)
+        XCTAssertEqual(sourceHistory?.sets.map(\.id), [otherSet.id])
+        let lastEntry = try XCTUnwrap(packet.entries.last)
+        let warmup = try XCTUnwrap(lastEntry.expectedSets.first)
+        XCTAssertTrue(warmup.isWarmup)
+        let workingSets = lastEntry.expectedSets.dropFirst()
+        XCTAssertTrue(workingSets.allSatisfy { !$0.isWarmup })
+        XCTAssertEqual(targetHistory?.sets.map(\.id), workingSets.map(\.id))
+        XCTAssertEqual(targetHistory?.sets.map(\.weight), workingSets.map(\.actualWeight))
+
+        let retry = try HistoricalExerciseCorrectionService.apply(packet, in: fresh) { _ in
+            XCTFail("The completed batch must remain read-only on retry")
+        }
+        XCTAssertEqual(retry, .init(applied: false, snapshotCount: 4, preservedSetCount: 18, targetExerciseID: target.id))
+        XCTAssertFalse(fresh.hasChanges)
+    }
+
+    @MainActor
+    func testBatchCorrectionRejectsDriftOrMixedStateBeforeWriting() throws {
+        for mixedState in [false, true] {
+            let fixture = try batchCorrectionFixture()
+            let context = fixture.base.container.mainContext
+            let entry = try XCTUnwrap(fixture.packet.entries.last)
+            if mixedState {
+                var partialPacket = fixture.packet
+                partialPacket.entries = [entry]
+                XCTAssertTrue(try HistoricalExerciseCorrectionService.apply(partialPacket, in: context).applied)
+            } else {
+                let log = try XCTUnwrap(fixture.extraLogs.last)
+                log.actualReps += 1
+                try context.save()
+            }
+            let snapshotsBefore = try context.fetch(FetchDescriptor<SessionExercise>()).map(HistoricalBlankSnapshotState.init)
+            let setsBefore = try context.fetch(FetchDescriptor<SetLog>()).map(HistoricalBlankSetState.init)
+            XCTAssertThrowsError(try HistoricalExerciseCorrectionService.apply(fixture.packet, in: context) { _ in
+                XCTFail("Drift or a partially corrected batch must prevent any save")
+            }) { XCTAssertEqual($0 as? HistoricalExerciseCorrectionError, .changedRecord) }
+            let currentSnapshots = try context.fetch(FetchDescriptor<SessionExercise>()).map(HistoricalBlankSnapshotState.init)
+            let currentSets = try context.fetch(FetchDescriptor<SetLog>()).map(HistoricalBlankSetState.init)
+            XCTAssertEqual(currentSnapshots.sorted { $0.id.uuidString < $1.id.uuidString },
+                snapshotsBefore.sorted { $0.id.uuidString < $1.id.uuidString })
+            XCTAssertEqual(currentSets.sorted { $0.id.uuidString < $1.id.uuidString },
+                setsBefore.sorted { $0.id.uuidString < $1.id.uuidString })
+            XCTAssertFalse(context.hasChanges)
+        }
+    }
+
+    @MainActor
+    func testBatchCorrectionRollsBackEveryEntryAndNewCatalogRowOnSaveFailure() throws {
+        let fixture = try batchCorrectionFixture()
+        let context = fixture.base.container.mainContext
+        context.autosaveEnabled = true
+        XCTAssertThrowsError(try HistoricalExerciseCorrectionService.apply(fixture.packet, in: context) { context in
+            XCTAssertFalse(context.autosaveEnabled)
+            XCTAssertTrue(context.hasChanges)
+            throw InjectedSaveFailure.failed
+        }) { XCTAssertTrue($0 is InjectedSaveFailure) }
+        XCTAssertTrue(context.autosaveEnabled)
+        XCTAssertFalse(context.hasChanges)
+
+        for checkContext in [context, ModelContext(fixture.base.container)] {
+            let snapshots = try checkContext.fetch(FetchDescriptor<SessionExercise>())
+            let sets = try checkContext.fetch(FetchDescriptor<SetLog>())
+            for entry in fixture.packet.entries {
+                let snapshot = try XCTUnwrap(snapshots.first { $0.id == entry.expectedSnapshot.id })
+                XCTAssertEqual(HistoricalBlankSnapshotState(snapshot), entry.expectedSnapshot)
+                for expectedSet in entry.expectedSets {
+                    let set = try XCTUnwrap(sets.first { $0.id == expectedSet.id })
+                    XCTAssertEqual(HistoricalBlankSetState(set), expectedSet)
+                }
+            }
+            XCTAssertFalse(try checkContext.fetch(FetchDescriptor<Exercise>()).contains { $0.id == fixture.packet.target.id })
+        }
+    }
+
+    @MainActor
+    func testBatchCorrectionReusesMatchingTargetAndRejectsArchivedTarget() throws {
+        let fixture = try batchCorrectionFixture()
+        let context = fixture.base.container.mainContext
+        let target = fixture.packet.target
+        let existing = Exercise(id: target.id, name: target.name, muscleGroup: target.muscleGroup,
+            equipment: target.equipment, isArchived: true, notes: target.notes, volumeUnit: target.volumeUnit)
+        context.insert(existing)
+        try context.save()
+        XCTAssertThrowsError(try HistoricalExerciseCorrectionService.apply(fixture.packet, in: context)) {
+            XCTAssertEqual($0 as? HistoricalExerciseCorrectionError, .conflictingTarget)
+        }
+        XCTAssertFalse(context.hasChanges)
+
+        existing.isArchived = false
+        try context.save()
+        let catalogState = HistoricalCorrectionCatalogState(existing)
+        XCTAssertTrue(try HistoricalExerciseCorrectionService.apply(fixture.packet, in: context).applied)
+        let matchedTargets = try context.fetch(FetchDescriptor<Exercise>()).filter { $0.id == target.id }
+        XCTAssertEqual(matchedTargets.map(HistoricalCorrectionCatalogState.init), [catalogState])
+    }
+
+    @MainActor
+    func testBatchCorrectionRejectsDuplicateOrIncompleteEntries() throws {
+        let fixture = try batchCorrectionFixture()
+        let context = fixture.base.container.mainContext
+        let mutations: [(inout HistoricalExerciseBatchCorrectionPacket) -> Void] = [
+            { packet in packet.entries.append(packet.entries[0]) },
+            { $0.entries[1].expectedSets[0].id = $0.entries[0].expectedSets[0].id },
+            { $0.entries[1].expectedSets[0].isCompleted = false },
+            { $0.entries[1].expectedSession.statusRaw = WorkoutSessionStatus.inProgress.rawValue },
+            { $0.entries[1].expectedSnapshot.exerciseID = UUID() }
+        ]
+        for mutate in mutations {
+            var packet = fixture.packet
+            mutate(&packet)
+            XCTAssertThrowsError(try HistoricalExerciseCorrectionService.apply(packet, in: context)) {
+                XCTAssertEqual($0 as? HistoricalExerciseCorrectionError, .invalidPacket)
+            }
+            XCTAssertFalse(context.hasChanges)
+        }
+    }
+
 }
 
 private enum InjectedSaveFailure: Error { case failed }
@@ -657,6 +905,71 @@ private func correctionFixture() throws -> CorrectionFixture {
         confirmationReference: "本人确认", correctionNote: "具体机器未知。")
     return CorrectionFixture(container: container, source: source, snapshot: snapshot, logs: logs,
         otherSession: otherSession, otherSnapshot: otherSnapshot, otherSet: otherSet, packet: packet)
+}
+
+@MainActor
+private func batchCorrectionFixture() throws -> (
+    base: CorrectionFixture, packet: HistoricalExerciseBatchCorrectionPacket, extraLogs: [SetLog]
+) {
+    let base = try correctionFixture()
+    let context = base.container.mainContext
+    let source = base.source
+    let session = try XCTUnwrap(context.fetch(FetchDescriptor<WorkoutSession>()).first { $0.id == base.snapshot.sessionID })
+    var entries = [HistoricalExerciseBatchCorrectionPacket.Entry(expectedSession: HistoricalCorrectionSessionState(session),
+        expectedSnapshot: HistoricalBlankSnapshotState(base.snapshot), expectedSets: base.logs.map(HistoricalBlankSetState.init))]
+    var extraLogs: [SetLog] = []
+    for (index, count) in [5, 5, 4].enumerated() {
+        let start = session.startedAt.addingTimeInterval(Double((index + 1) * 86_400))
+        let workout = WorkoutSession(templateName: "力量训练", plannedDate: start, startedAt: start,
+            completedAt: start.addingTimeInterval(1200), status: .completed, notes: "原训练备注")
+        let snapshot = SessionExercise(sessionID: workout.id, exerciseID: source.id, exerciseName: source.name,
+            order: index + 1, targetSets: count, minReps: 8, maxReps: 12, targetWeight: 40, restSeconds: 60,
+            muscleGroup: source.muscleGroup, exerciseNotes: "原器械备注", performanceNotes: "原表现备注",
+            equipmentSnapshot: index.isMultiple(of: 2) ? source.equipment : nil)
+        snapshot.plannedSetsJSON = " [{\"weight\":40,\"reps\":12}] "
+        let logs = (1...count).map { number in
+            SetLog(sessionID: workout.id, sessionExerciseID: snapshot.id, exerciseID: source.id,
+                setNumber: number, targetWeight: 40, targetReps: 12, actualWeight: Double(35 + 5 * number),
+                actualReps: 13 - number, rir: 1, isPRTest: number == count, isWarmup: number == 1, isCompleted: true,
+                completedAt: start.addingTimeInterval(Double(number * 60)), actualBandResistance: "原阻力记录")
+        }
+        context.insert(workout)
+        context.insert(snapshot)
+        for log in logs { context.insert(log) }
+        entries.append(.init(expectedSession: HistoricalCorrectionSessionState(workout),
+            expectedSnapshot: HistoricalBlankSnapshotState(snapshot), expectedSets: logs.map(HistoricalBlankSetState.init)))
+        extraLogs.append(contentsOf: logs)
+    }
+    try context.save()
+    let target = HistoricalCorrectionTarget(id: UUID(), name: "插销配重式测试动作", muscleGroup: source.muscleGroup,
+        equipment: "插销配重器械", volumeUnit: .kilogram, notes: "使用所选配重档位")
+    return (base, .init(version: 4, confirmationReference: "本人确认器械", target: target, entries: entries), extraLogs)
+}
+
+@MainActor
+private func completedCorrectionFixture() throws -> (base: CorrectionFixture, target: Exercise, packet: HistoricalCompletedExerciseCorrectionPacket) {
+    let base = try correctionFixture()
+    let context = base.container.mainContext
+    let session = try XCTUnwrap(context.fetch(FetchDescriptor<WorkoutSession>()).first { $0.id == base.packet.sessionID })
+    session.trainingLocalDay = "2026-11-18"
+    session.trainingTimeZoneIdentifier = "Asia/Shanghai"
+    base.source.name = "绳索反向飞鸟"
+    base.source.muscleGroup = "肩部"
+    base.snapshot.exerciseName = base.source.name
+    base.snapshot.muscleGroup = base.source.muscleGroup
+    base.snapshot.equipmentSnapshot = "龙门架"
+    base.snapshot.plannedSetsJSON = " [{\"weight\":40,\"reps\":14}] "
+    let target = Exercise(name: "Cable Fly", muscleGroup: "胸部", equipment: "龙门架", isBuiltIn: false,
+        volumeUnit: .kilogram, terminologyCanonicalID: "high_cable_fly",
+        terminologyStandardNameZH: "高位绳索飞鸟", terminologyStandardNameEN: "Cable Fly",
+        terminologyDecision: .accepted)
+    context.insert(target)
+    try context.save()
+    let packet = HistoricalCompletedExerciseCorrectionPacket(version: 3,
+        expectedSession: HistoricalCorrectionSessionState(session), expectedSnapshot: HistoricalBlankSnapshotState(base.snapshot),
+        expectedSets: base.logs.map(HistoricalBlankSetState.init), existingTarget: HistoricalCorrectionCatalogState(target),
+        confirmationReference: "本人确认实际动作是高位绳索飞鸟", correctionNote: "保留已完成四组原始数值。")
+    return (base, target, packet)
 }
 
 

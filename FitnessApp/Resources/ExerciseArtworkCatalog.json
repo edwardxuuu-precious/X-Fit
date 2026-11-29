@@ -1,0 +1,2191 @@
+{
+  "schemaVersion": 1,
+  "artworks": {
+    "ankle-controlled-circles": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-ankle-controlled-circles"
+    },
+    "ankle-pogo-hop": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-ankle-pogo-hop"
+    },
+    "assisted-pull-up": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-assisted-pull-up"
+    },
+    "band-pallof-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-band-pallof-press"
+    },
+    "barbell-bench-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-barbell-bench-press"
+    },
+    "barbell-conventional-deadlift": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-barbell-conventional-deadlift"
+    },
+    "barbell-floor-calf-raise": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-barbell-floor-calf-raise"
+    },
+    "barbell-floor-clean-second-pull": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-barbell-floor-clean-second-pull"
+    },
+    "barbell-front-squat": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-barbell-front-squat"
+    },
+    "barbell-hip-thrust": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-barbell-hip-thrust"
+    },
+    "barbell-romanian-deadlift": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-barbell-romanian-deadlift"
+    },
+    "barbell-row": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-barbell-row"
+    },
+    "barbell-single-leg-rdl": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-barbell-single-leg-rdl"
+    },
+    "barbell-thruster": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-barbell-thruster"
+    },
+    "behind-neck-lat-pulldown": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-behind-neck-lat-pulldown"
+    },
+    "bilateral-45-degree-leg-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-bilateral-45-degree-leg-press"
+    },
+    "bilateral-rack-isometric-pull": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-bilateral-rack-isometric-pull"
+    },
+    "bodyweight-squat": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-bodyweight-squat"
+    },
+    "box-jump": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-box-jump"
+    },
+    "cable-arm-curl": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-cable-arm-curl"
+    },
+    "cable-pallof-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-cable-pallof-press"
+    },
+    "cable-pull-through": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-cable-pull-through"
+    },
+    "cable-straight-arm-pulldown": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-cable-straight-arm-pulldown"
+    },
+    "chest-supported-t-bar-row": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-chest-supported-t-bar-row"
+    },
+    "close-pronated-bar-lat-pulldown": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-close-pronated-bar-lat-pulldown"
+    },
+    "dead-bug": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-dead-bug"
+    },
+    "decline-chest-press-machine": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-decline-chest-press-machine"
+    },
+    "diagonal-high-row-no-chest-pad": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-diagonal-high-row-no-chest-pad"
+    },
+    "dual-handle-face-pull": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-dual-handle-face-pull"
+    },
+    "dual-pulley-low-row": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-dual-pulley-low-row"
+    },
+    "dual-pulley-pulldown": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-dual-pulley-pulldown"
+    },
+    "dumbbell-biceps-curl": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-dumbbell-biceps-curl"
+    },
+    "dumbbell-bulgarian-split-squat": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-dumbbell-bulgarian-split-squat"
+    },
+    "dumbbell-hammer-curl": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-dumbbell-hammer-curl"
+    },
+    "dumbbell-reverse-fly": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-dumbbell-reverse-fly"
+    },
+    "dumbbell-side-lunge": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-dumbbell-side-lunge"
+    },
+    "dumbbell-walking-lunge": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-dumbbell-walking-lunge"
+    },
+    "dynamic-forearm-side-plank-hip-lift": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-dynamic-forearm-side-plank-hip-lift"
+    },
+    "elevated-cable-side-bend": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-elevated-cable-side-bend"
+    },
+    "elevated-foot-overhead-plate-side-bend": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-elevated-foot-overhead-plate-side-bend"
+    },
+    "elliptical": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-elliptical"
+    },
+    "farmers-carry": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-farmers-carry"
+    },
+    "forearm-plank": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-forearm-plank"
+    },
+    "forward-back-lunge-weight-shift": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-forward-back-lunge-weight-shift"
+    },
+    "glute-bridge-heel-walkout": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-glute-bridge-heel-walkout"
+    },
+    "goblet-dumbbell-squat-deadlift": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-goblet-dumbbell-squat-deadlift"
+    },
+    "hack-squat-machine": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-hack-squat-machine"
+    },
+    "hanging-leg-raise": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-hanging-leg-raise"
+    },
+    "high-bar-barbell-back-squat": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-high-bar-barbell-back-squat"
+    },
+    "hip-thrust-machine": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-hip-thrust-machine"
+    },
+    "incline-barbell-bench-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-incline-barbell-bench-press"
+    },
+    "incline-chest-supported-dumbbell-row": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-incline-chest-supported-dumbbell-row"
+    },
+    "incline-dumbbell-bench-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-incline-dumbbell-bench-press"
+    },
+    "incline-dumbbell-curl": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-incline-dumbbell-curl"
+    },
+    "incline-treadmill-walk": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-incline-treadmill-walk"
+    },
+    "jump-rope": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-jump-rope"
+    },
+    "jumping-jack": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-jumping-jack"
+    },
+    "knee-to-wall-dorsiflexion": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-knee-to-wall-dorsiflexion"
+    },
+    "kneeling-cable-crunch": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-kneeling-cable-crunch"
+    },
+    "landmine-cossack-squat": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-landmine-cossack-squat"
+    },
+    "landmine-reverse-lunge": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-landmine-reverse-lunge"
+    },
+    "landmine-rotation": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-landmine-rotation"
+    },
+    "landmine-side-lunge": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-landmine-side-lunge"
+    },
+    "landmine-squat-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-landmine-squat-press"
+    },
+    "landmine-zercher-squat": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-landmine-zercher-squat"
+    },
+    "legacy-atlas-0": {
+      "kind": "legacyTile",
+      "tile": 0
+    },
+    "legacy-atlas-1": {
+      "kind": "legacyTile",
+      "tile": 1
+    },
+    "legacy-atlas-2": {
+      "kind": "legacyTile",
+      "tile": 2
+    },
+    "legacy-atlas-3": {
+      "kind": "legacyTile",
+      "tile": 3
+    },
+    "legacy-atlas-4": {
+      "kind": "legacyTile",
+      "tile": 4
+    },
+    "legacy-atlas-5": {
+      "kind": "legacyTile",
+      "tile": 5
+    },
+    "legacy-atlas-6": {
+      "kind": "legacyTile",
+      "tile": 6
+    },
+    "legacy-atlas-7": {
+      "kind": "legacyTile",
+      "tile": 7
+    },
+    "machine-preacher-curl": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-machine-preacher-curl"
+    },
+    "machine-reverse-fly": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-machine-reverse-fly"
+    },
+    "machine-shoulder-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-machine-shoulder-press"
+    },
+    "mts-decline-chest-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-mts-decline-chest-press"
+    },
+    "mts-horizontal-chest-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-mts-horizontal-chest-press"
+    },
+    "mts-horizontal-row-no-chest-pad": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-mts-horizontal-row-no-chest-pad"
+    },
+    "mts-seated-shoulder-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-mts-seated-shoulder-press"
+    },
+    "neutral-grip-lat-pulldown": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-neutral-grip-lat-pulldown"
+    },
+    "overhead-cable-triceps-extension": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-overhead-cable-triceps-extension"
+    },
+    "overhead-plate-knee-march": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-overhead-plate-knee-march"
+    },
+    "overhead-plate-side-bend": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-overhead-plate-side-bend"
+    },
+    "pendulum-squat": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-pendulum-squat"
+    },
+    "plate-loaded-seated-hip-abduction": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-plate-loaded-seated-hip-abduction"
+    },
+    "pronated-wide-bar-lat-pulldown": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-pronated-wide-bar-lat-pulldown"
+    },
+    "pronated-wide-grip-pull-up": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-pronated-wide-grip-pull-up"
+    },
+    "pulley-low-row": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-pulley-low-row"
+    },
+    "push-up": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-push-up"
+    },
+    "reverse-crunch": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-reverse-crunch"
+    },
+    "roman-chair-hip-extension": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-roman-chair-hip-extension"
+    },
+    "roman-chair-side-bend": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-roman-chair-side-bend"
+    },
+    "rope-triceps-pushdown": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-rope-triceps-pushdown"
+    },
+    "seated-chest-press-machine": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-seated-chest-press-machine"
+    },
+    "seated-dip-machine": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-seated-dip-machine"
+    },
+    "seated-dumbbell-shoulder-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-seated-dumbbell-shoulder-press"
+    },
+    "seated-leg-curl": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-seated-leg-curl"
+    },
+    "seated-leg-extension": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-seated-leg-extension"
+    },
+    "seated-machine-hip-adduction": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-seated-machine-hip-adduction"
+    },
+    "seated-soleus-isometric": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-seated-soleus-isometric"
+    },
+    "side-plank": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-side-plank"
+    },
+    "single-arm-cable-row-to-hip": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-single-arm-cable-row-to-hip"
+    },
+    "single-arm-dumbbell-row": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-single-arm-dumbbell-row"
+    },
+    "single-arm-ipsilateral-bulgarian-split-squat": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-single-arm-ipsilateral-bulgarian-split-squat"
+    },
+    "single-leg-45-degree-leg-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-single-leg-45-degree-leg-press"
+    },
+    "single-leg-balance-floor-reach": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-single-leg-balance-floor-reach"
+    },
+    "single-leg-pendulum-squat": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-single-leg-pendulum-squat"
+    },
+    "sit-up": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-sit-up"
+    },
+    "smith-incline-bench-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-smith-incline-bench-press"
+    },
+    "smith-single-leg-calf-raise": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-smith-single-leg-calf-raise"
+    },
+    "split-stance-rack-isometric-pull": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-split-stance-rack-isometric-pull"
+    },
+    "standing-barbell-shoulder-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-barbell-shoulder-press"
+    },
+    "standing-cable-row": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-cable-row"
+    },
+    "standing-calf-raise-machine": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-calf-raise-machine"
+    },
+    "standing-dumbbell-lateral-raise": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-dumbbell-lateral-raise"
+    },
+    "standing-dumbbell-shoulder-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-dumbbell-shoulder-press"
+    },
+    "standing-half-squat-hip-abduction": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-half-squat-hip-abduction"
+    },
+    "selectorized-hip-thrust": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-selectorized-hip-thrust"
+    },
+    "standing-hip-thrust-machine": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-hip-thrust-machine"
+    },
+    "standing-horizontal-cable-chop": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-horizontal-cable-chop"
+    },
+    "standing-kettlebell-chest-rotation": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-kettlebell-chest-rotation"
+    },
+    "standing-leg-curl": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-leg-curl"
+    },
+    "standing-machine-thigh-pad-hip-abduction": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-machine-thigh-pad-hip-abduction"
+    },
+    "standing-plate-chest-rotation": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-plate-chest-rotation"
+    },
+    "standing-rope-biceps-curl": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-rope-biceps-curl"
+    },
+    "standing-single-arm-bent-elbow-cable-pulldown": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-single-arm-bent-elbow-cable-pulldown"
+    },
+    "standing-single-arm-cable-front-raise": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-single-arm-cable-front-raise"
+    },
+    "standing-single-arm-cable-lateral-raise": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-single-arm-cable-lateral-raise"
+    },
+    "standing-single-arm-cable-reverse-fly": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-single-arm-cable-reverse-fly"
+    },
+    "standing-single-arm-diagonal-cable-rear-delt-pull": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-single-arm-diagonal-cable-rear-delt-pull"
+    },
+    "standing-two-hand-landmine-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-two-hand-landmine-press"
+    },
+    "stationary-bicycle": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-stationary-bicycle"
+    },
+    "supported-dumbbell-reverse-lunge": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-supported-dumbbell-reverse-lunge"
+    },
+    "supported-leg-raise": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-supported-leg-raise"
+    },
+    "two-dumbbell-front-raise-squat": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-two-dumbbell-front-raise-squat"
+    },
+    "two-hand-hip-hinge-kettlebell-swing": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-two-hand-hip-hinge-kettlebell-swing"
+    },
+    "two-hand-kettlebell-halo-rotational-side-pull": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-two-hand-kettlebell-halo-rotational-side-pull"
+    },
+    "unsupported-close-grip-t-bar-row": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-unsupported-close-grip-t-bar-row"
+    },
+    "unsupported-wide-grip-t-bar-row": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-unsupported-wide-grip-t-bar-row"
+    },
+    "v-squat-machine": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-v-squat-machine"
+    },
+    "vertical-lever-front-pulldown": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-vertical-lever-front-pulldown"
+    },
+    "walking": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-walking"
+    },
+    "wall-tibialis-raise": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-wall-tibialis-raise"
+    },
+    "weighted-knee-to-wall": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-weighted-knee-to-wall"
+    },
+    "weighted-roman-chair-back-extension": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-weighted-roman-chair-back-extension"
+    },
+    "weighted-sit-up": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-weighted-sit-up"
+    },
+    "weighted-supported-leg-raise": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-weighted-supported-leg-raise"
+    },
+    "worlds-greatest-stretch": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-worlds-greatest-stretch"
+    },
+    "outdoor-cycling": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-outdoor-cycling"
+    },
+    "cable-bent-over-straight-arm-pulldown": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-cable-bent-over-straight-arm-pulldown"
+    }
+  },
+  "entries": [
+    {
+      "exerciseID": "0150D49D-47CE-41E6-8E8F-27686C97280D",
+      "names": [
+        "高位下拉"
+      ],
+      "artworkID": "pronated-wide-bar-lat-pulldown"
+    },
+    {
+      "exerciseID": "02778BDE-2607-422E-90C0-74E5B01B40A6",
+      "names": [
+        "负重膝触墙踝背屈"
+      ],
+      "artworkID": "weighted-knee-to-wall"
+    },
+    {
+      "exerciseID": "03842BF4-4766-43AC-8659-576E3CA7D6D1",
+      "names": [
+        "上斜哑铃弯举"
+      ],
+      "artworkID": "incline-dumbbell-curl"
+    },
+    {
+      "exerciseID": "03BA7E43-5637-4598-967C-BA680EECF1B5",
+      "names": [
+        "挂片坐姿髋外展",
+        "Abductor"
+      ],
+      "artworkID": "plate-loaded-seated-hip-abduction"
+    },
+    {
+      "exerciseID": "08D277E0-AC9D-4B72-96FF-31B90EBA38AA",
+      "names": [
+        "严格深蹲"
+      ],
+      "artworkID": "high-bar-barbell-back-squat"
+    },
+    {
+      "exerciseID": "08F996C2-F996-40FD-B69C-6BDD064EA720",
+      "names": [
+        "杠铃罗马尼亚硬拉",
+        "罗马尼亚硬拉"
+      ],
+      "artworkID": "barbell-romanian-deadlift"
+    },
+    {
+      "exerciseID": "0CF14BFA-29C7-4154-9BC4-74FB4AD3F1EB",
+      "names": [
+        "跳绳",
+        "跳绳间歇"
+      ],
+      "artworkID": "jump-rope"
+    },
+    {
+      "exerciseID": "0D4E4D3A-5FFE-4CB3-9935-756D9D737AC8",
+      "names": [
+        "地雷杆转向"
+      ],
+      "artworkID": "landmine-rotation"
+    },
+    {
+      "exerciseID": "0F1897A1-68A2-4A02-A9AD-43908F5F2099",
+      "names": [
+        "中立握高位下拉"
+      ],
+      "artworkID": "neutral-grip-lat-pulldown"
+    },
+    {
+      "exerciseID": "0F843F55-D5D8-417A-B884-13D133D4CD27",
+      "names": [
+        "哑铃弯举"
+      ],
+      "artworkID": "dumbbell-biceps-curl"
+    },
+    {
+      "exerciseID": "0FCD2A94-FEB5-4433-ABEE-50750A249BB4",
+      "names": [
+        "Hip and glute machine",
+        "器械侧抬腿／髋外展"
+      ],
+      "artworkID": "standing-machine-thigh-pad-hip-abduction"
+    },
+    {
+      "exerciseID": "10184913-892F-4544-96AD-E400AC2FE5BE",
+      "names": [
+        "cable 前束平举"
+      ],
+      "artworkID": "standing-single-arm-cable-front-raise"
+    },
+    {
+      "exerciseID": "10D84391-E881-4190-BF55-A837FDF54853",
+      "names": [
+        "坐姿推举"
+      ],
+      "artworkID": "seated-dumbbell-shoulder-press"
+    },
+    {
+      "exerciseID": "127E006F-F93E-5BD0-AD26-BE083009E305",
+      "names": [
+        "杠铃片过头提膝行进"
+      ],
+      "artworkID": "overhead-plate-knee-march"
+    },
+    {
+      "exerciseID": "12A303D7-282C-45CB-B892-8B4025D6C097",
+      "names": [
+        "器械推胸"
+      ],
+      "artworkID": "seated-chest-press-machine"
+    },
+    {
+      "exerciseID": "149213A9-C5E6-47AD-B567-03A15CFDA802",
+      "names": [
+        "杠铃平地提踵",
+        "杠铃地面提踵（待核对）"
+      ],
+      "artworkID": "barbell-floor-calf-raise"
+    },
+    {
+      "exerciseID": "1537F70D-A56F-4D1B-87BE-5A4732B58FF6",
+      "names": [
+        "保加利亚深蹲"
+      ],
+      "artworkID": "single-arm-ipsilateral-bulgarian-split-squat"
+    },
+    {
+      "exerciseID": "16728907-7B07-4967-9A8D-E5734EB41532",
+      "names": [
+        "前平举深蹲"
+      ],
+      "artworkID": "two-dumbbell-front-raise-squat"
+    },
+    {
+      "exerciseID": "16BF0855-8FD6-42AB-9218-068DEAA3AE00",
+      "names": [
+        "三角肌训练机"
+      ],
+      "artworkID": "machine-shoulder-press"
+    },
+    {
+      "exerciseID": "16E43212-DD0F-4881-B769-457688FA6BA9",
+      "names": [
+        "declined bench press"
+      ],
+      "artworkID": "decline-chest-press-machine"
+    },
+    {
+      "exerciseID": "195BA3AF-2C3E-43B2-84F5-89849FDA1009",
+      "names": [
+        "站姿水平伐木",
+        "站姿水平伐木，侧腹与旋转"
+      ],
+      "artworkID": "standing-horizontal-cable-chop"
+    },
+    {
+      "exerciseID": "1E4CDEDF-268C-4095-AE38-BD0897036124",
+      "names": [
+        "单腿推举"
+      ],
+      "artworkID": "single-leg-45-degree-leg-press"
+    },
+    {
+      "exerciseID": "1E914ED8-C643-4EB0-8BB8-35B674B141E4",
+      "names": [
+        "椭圆机长间歇"
+      ],
+      "artworkID": "elliptical"
+    },
+    {
+      "exerciseID": "1EBEFA22-ED39-450D-9CDE-4BFA81E25165",
+      "names": [
+        "负重罗马椅背伸"
+      ],
+      "artworkID": "weighted-roman-chair-back-extension"
+    },
+    {
+      "exerciseID": "20681EA9-73A6-4EE3-8DC8-4E157ACEB1D7",
+      "names": [
+        "举腿"
+      ],
+      "artworkID": "supported-leg-raise"
+    },
+    {
+      "exerciseID": "20815E67-A76D-42D9-9BC4-5E0CC9759C01",
+      "names": [
+        "坐姿上斜推胸机"
+      ],
+      "artworkID": "legacy-atlas-1"
+    },
+    {
+      "exerciseID": "22A76B09-D7F7-59E4-B23A-406B7F0ECC4D",
+      "names": [
+        "垫高绳索站姿侧屈",
+        "垫高绳索站姿侧屈，侧腹"
+      ],
+      "artworkID": "elevated-cable-side-bend"
+    },
+    {
+      "exerciseID": "26C93380-60D2-4D84-A85C-7D4F67031886",
+      "names": [
+        "分腿上拉"
+      ],
+      "artworkID": "split-stance-rack-isometric-pull"
+    },
+    {
+      "exerciseID": "270D5AE7-50F8-41ED-8A7E-8AE62576A607",
+      "names": [
+        "杠铃卧推"
+      ],
+      "artworkID": "barbell-bench-press"
+    },
+    {
+      "exerciseID": "29B59AAE-D9FF-4304-B54A-033C17CFE408",
+      "names": [
+        "shoulder press"
+      ],
+      "artworkID": "machine-shoulder-press"
+    },
+    {
+      "exerciseID": "2A16796A-2220-4D7D-9D1F-187F58CCF734",
+      "names": [
+        "Cable Fly"
+      ],
+      "artworkID": "legacy-atlas-3"
+    },
+    {
+      "exerciseID": "2A537663-8911-4EE7-A6DB-FA65878C9DAC",
+      "names": [
+        "胸托划船"
+      ],
+      "artworkID": "incline-chest-supported-dumbbell-row"
+    },
+    {
+      "exerciseID": "2B1A7323-2D50-4BD2-A988-0C12EA6E43DE",
+      "names": [
+        "地雷管推举"
+      ],
+      "artworkID": "standing-two-hand-landmine-press"
+    },
+    {
+      "exerciseID": "2B5D1FC5-6C8C-4204-A11A-85B53BE45AD0",
+      "names": [
+        "箱跳"
+      ],
+      "artworkID": "box-jump"
+    },
+    {
+      "exerciseID": "2BA64B34-714E-4CFA-BD37-990E75696B4E",
+      "names": [
+        "直臂下压",
+        "绳索直臂下压"
+      ],
+      "artworkID": "cable-straight-arm-pulldown"
+    },
+    {
+      "exerciseID": "2BE81C2A-CF25-427D-80AA-C1D6639B072D",
+      "names": [
+        "站姿抬腿侧弯"
+      ],
+      "artworkID": "elevated-foot-overhead-plate-side-bend"
+    },
+    {
+      "exerciseID": "2C163375-94CB-44DB-9341-668F3AE7430F",
+      "names": [
+        "绳索躯干旋转"
+      ],
+      "artworkID": "standing-horizontal-cable-chop"
+    },
+    {
+      "exerciseID": "2C26FC30-2765-45A5-B9D0-38BC6C3780B8",
+      "names": [
+        "杠铃火箭推",
+        "火箭推"
+      ],
+      "artworkID": "barbell-thruster"
+    },
+    {
+      "exerciseID": "2CAEEDE2-C25B-453B-9565-F89E59224B96",
+      "names": [
+        "Cable 中束平举"
+      ],
+      "artworkID": "standing-single-arm-cable-lateral-raise"
+    },
+    {
+      "exerciseID": "2FE381CD-3D18-4A02-9D69-48E9F2679010",
+      "names": [
+        "仰卧起坐"
+      ],
+      "artworkID": "sit-up"
+    },
+    {
+      "exerciseID": "2FFA02FD-85F0-4938-A9C9-59A3561C241E",
+      "names": [
+        "坐姿飞鸟",
+        "坐姿飞鸟，胸部夹胸"
+      ],
+      "artworkID": "legacy-atlas-2"
+    },
+    {
+      "exerciseID": "3063D520-06B1-4408-9EED-5D3297CC8A76",
+      "names": [
+        "器械肩推"
+      ],
+      "artworkID": "machine-shoulder-press"
+    },
+    {
+      "exerciseID": "32A4B251-B931-49DB-9891-F72ADDCF87D2",
+      "names": [
+        "负重仰卧起坐",
+        "负重仰卧起坐，腹部"
+      ],
+      "artworkID": "weighted-sit-up"
+    },
+    {
+      "exerciseID": "335CAF55-9728-409F-8ED8-C274969E04DD",
+      "names": [
+        "杠铃片胸前转体",
+        "杠铃片胸前转体，腹部旋转"
+      ],
+      "artworkID": "standing-plate-chest-rotation"
+    },
+    {
+      "exerciseID": "3648E1B5-4BFF-4D87-940C-0E0B87EDC1BC",
+      "names": [
+        "哑铃侧边蹲"
+      ],
+      "artworkID": "dumbbell-side-lunge"
+    },
+    {
+      "exerciseID": "419F076E-F9D7-44C2-A6F0-31452FEC7F7A",
+      "names": [
+        "面拉"
+      ],
+      "artworkID": "dual-handle-face-pull"
+    },
+    {
+      "exerciseID": "41AF5BAD-C418-4D76-A5D7-B3CECC9D8363",
+      "names": [
+        "半蹲上推"
+      ],
+      "artworkID": "barbell-thruster"
+    },
+    {
+      "exerciseID": "43FC80BE-3D3B-409C-A041-099FDC65EA8F",
+      "names": [
+        "上背下拉机"
+      ],
+      "artworkID": "vertical-lever-front-pulldown"
+    },
+    {
+      "exerciseID": "4533EB5C-8ADF-4DA3-A04F-37856A49D903",
+      "names": [
+        "rear dealt"
+      ],
+      "artworkID": "machine-reverse-fly"
+    },
+    {
+      "exerciseID": "45E9FB98-22C0-42EC-A9F4-FF848B786F2C",
+      "names": [
+        "坐姿划船"
+      ],
+      "artworkID": "pulley-low-row"
+    },
+    {
+      "exerciseID": "46EE66C4-50FA-5DD0-9020-CF6FFD9F2EDA",
+      "names": [
+        "站姿绳索下拉"
+      ],
+      "artworkID": "standing-single-arm-bent-elbow-cable-pulldown"
+    },
+    {
+      "exerciseID": "475360FC-A3B3-420A-8890-19B79A224064",
+      "names": [
+        "步行"
+      ],
+      "artworkID": "walking"
+    },
+    {
+      "exerciseID": "4BF17F67-AF34-47C0-AD8B-4EE8AEF3A4DD",
+      "names": [
+        "臀推"
+      ],
+      "artworkID": "barbell-hip-thrust"
+    },
+    {
+      "exerciseID": "4C85BA54-D137-4C8E-9141-A4FD10CD8779",
+      "names": [
+        "Pulley Low Row"
+      ],
+      "artworkID": "pulley-low-row"
+    },
+    {
+      "exerciseID": "4DD4C8BA-E507-4D5E-9BF9-BD9EF1524B8A",
+      "names": [
+        "MTS 划船"
+      ],
+      "artworkID": "mts-horizontal-row-no-chest-pad"
+    },
+    {
+      "exerciseID": "4E62F4D9-56F5-4103-89FF-7BF150686533",
+      "names": [
+        "地雷杠泽奇蹲"
+      ],
+      "artworkID": "landmine-zercher-squat"
+    },
+    {
+      "exerciseID": "4F3D5BFA-76EC-45B5-9FF3-F906AD58B945",
+      "names": [
+        "保加利亚单腿蹲"
+      ],
+      "artworkID": "dumbbell-bulgarian-split-squat"
+    },
+    {
+      "exerciseID": "4FD39257-55EB-4EB4-BA00-0A1244776784",
+      "names": [
+        "引体向上"
+      ],
+      "artworkID": "pronated-wide-grip-pull-up"
+    },
+    {
+      "exerciseID": "5075F284-4392-4060-AABE-463A5AF68BDE",
+      "names": [
+        "臀推"
+      ],
+      "artworkID": "barbell-hip-thrust"
+    },
+    {
+      "exerciseID": "50C9263B-213D-45D9-9DF3-47F3298E9685",
+      "names": [
+        "颈后下拉"
+      ],
+      "artworkID": "behind-neck-lat-pulldown"
+    },
+    {
+      "exerciseID": "56A219E5-1719-428A-B4BC-FE565C0A7B52",
+      "names": [
+        "悬垂举腿"
+      ],
+      "artworkID": "hanging-leg-raise"
+    },
+    {
+      "exerciseID": "5760CBA4-93C5-445C-996D-6433B284ECDF",
+      "names": [
+        "靠墙胫骨前肌提拉"
+      ],
+      "artworkID": "wall-tibialis-raise"
+    },
+    {
+      "exerciseID": "57E855E6-E0AB-46FB-AE88-AED4ABF9144B",
+      "names": [
+        "Smith shoulder press",
+        "史密斯肩推，肩前束"
+      ],
+      "artworkID": "legacy-atlas-4"
+    },
+    {
+      "exerciseID": "58423F6E-00B5-4C82-AA6C-664BA58C0077",
+      "names": [
+        "颈前深蹲"
+      ],
+      "artworkID": "barbell-front-squat"
+    },
+    {
+      "exerciseID": "5AFD51D7-B8CB-4FC4-8ABC-E87101636FAD",
+      "names": [
+        "膝触墙踝背屈"
+      ],
+      "artworkID": "knee-to-wall-dorsiflexion"
+    },
+    {
+      "exerciseID": "5B956969-98D7-48F3-9AB5-A92CB46F1E04",
+      "names": [
+        "杠铃划船"
+      ],
+      "artworkID": "barbell-row"
+    },
+    {
+      "exerciseID": "5C90B598-3E9D-41DB-A698-598FFD10CFC9",
+      "names": [
+        "绳索弯举",
+        "绳索弯举，舒适握法"
+      ],
+      "artworkID": "cable-arm-curl"
+    },
+    {
+      "exerciseID": "5D2CF1BA-8064-4190-AB06-9E5264D26646",
+      "names": [
+        "侧边提髋"
+      ],
+      "artworkID": "dynamic-forearm-side-plank-hip-lift"
+    },
+    {
+      "exerciseID": "5D749DD6-3353-4E6A-BCD8-2D071DC3BB23",
+      "names": [
+        "哑铃站姿侧平举"
+      ],
+      "artworkID": "standing-dumbbell-lateral-raise"
+    },
+    {
+      "exerciseID": "5DA4A7D8-322F-494B-9F69-4736A4509CBE",
+      "names": [
+        "双腿上拉"
+      ],
+      "artworkID": "bilateral-rack-isometric-pull"
+    },
+    {
+      "exerciseID": "5E1CEC70-A19C-4DA8-ABF1-75C41E489943",
+      "names": [
+        "史密斯卧推",
+        "史密斯平板卧推"
+      ],
+      "artworkID": "legacy-atlas-0"
+    },
+    {
+      "exerciseID": "5EF86DF6-9F82-45D8-8592-2DD4FB9BB8A1",
+      "names": [
+        "三头下压机",
+        "坐姿器械臂屈伸",
+        "坐姿器械臂屈伸 / Seated Dip"
+      ],
+      "artworkID": "seated-dip-machine"
+    },
+    {
+      "exerciseID": "5F2651A1-C333-4FC9-997B-22A507733072",
+      "names": [
+        "地面杠铃高翻",
+        "高翻"
+      ],
+      "artworkID": "barbell-floor-clean-second-pull"
+    },
+    {
+      "exerciseID": "60607190-12C3-4612-A8D4-24C0CA363586",
+      "names": [
+        "器械坐姿反向飞鸟"
+      ],
+      "artworkID": "machine-reverse-fly"
+    },
+    {
+      "exerciseID": "62B46047-BCE1-45F0-B53E-73A58771C9F9",
+      "names": [
+        "Leg Curl"
+      ],
+      "artworkID": "standing-leg-curl"
+    },
+    {
+      "exerciseID": "62B7E172-C76F-4502-8643-87249F7199E3",
+      "names": [
+        "器械上斜卧推",
+        "器械上斜卧推，上胸推举"
+      ],
+      "artworkID": "legacy-atlas-1"
+    },
+    {
+      "exerciseID": "634F2176-1479-4058-B436-3EFE90DFED0A",
+      "names": [
+        "双滑轮高位下拉",
+        "双滑轮高位下拉，舒适握法",
+        "双滑轮高位下拉，选舒适握法"
+      ],
+      "artworkID": "dual-pulley-pulldown"
+    },
+    {
+      "exerciseID": "63B78B46-BEC4-4710-8590-66A0E22C963D",
+      "names": [
+        "上斜哑铃卧推",
+        "低上斜哑铃卧推"
+      ],
+      "artworkID": "incline-dumbbell-bench-press"
+    },
+    {
+      "exerciseID": "64236F01-C07D-4F19-8909-02EA60EBF99B",
+      "names": [
+        "保加利亚分腿蹲"
+      ],
+      "artworkID": "dumbbell-bulgarian-split-squat"
+    },
+    {
+      "exerciseID": "642D1319-0296-4AA1-90BC-E9EF608C31A4",
+      "names": [
+        "椭圆机间歇"
+      ],
+      "artworkID": "elliptical"
+    },
+    {
+      "exerciseID": "65704F9B-E3C3-4EA8-A368-E9C85D19F70E",
+      "names": [
+        "宽握 T 杠划船"
+      ],
+      "artworkID": "unsupported-wide-grip-t-bar-row"
+    },
+    {
+      "exerciseID": "669796A9-560D-40FB-B1FD-3F6A304257A8",
+      "names": [
+        "Push up"
+      ],
+      "artworkID": "push-up"
+    },
+    {
+      "exerciseID": "66D97AC7-9F30-51F7-8437-247D67C29679",
+      "names": [
+        "坐姿腿屈伸（10/26 器械待确认）"
+      ],
+      "artworkID": "seated-leg-extension"
+    },
+    {
+      "exerciseID": "67518BD0-1C2E-464C-8753-EB48E62581DB",
+      "names": [
+        "绳索反向飞鸟",
+        "绳索反向飞鸟，肩后束"
+      ],
+      "artworkID": "legacy-atlas-6"
+    },
+    {
+      "exerciseID": "68C24268-080D-47D4-9AE6-6516400EC387",
+      "names": [
+        "Dumbbell Reverse Fly"
+      ],
+      "artworkID": "dumbbell-reverse-fly"
+    },
+    {
+      "exerciseID": "6A5DE4E7-D1EA-4FD3-8EA5-D50941A73878",
+      "names": [
+        "weighted leg raise"
+      ],
+      "artworkID": "weighted-supported-leg-raise"
+    },
+    {
+      "exerciseID": "6DFF1F37-7A3D-4BC6-9E71-59E5D4A514E1",
+      "names": [
+        "地雷管转体"
+      ],
+      "artworkID": "landmine-rotation"
+    },
+    {
+      "exerciseID": "6E5744EC-D08F-4316-B3B9-DC4B36E179C9",
+      "names": [
+        "哑铃反向飞鸟"
+      ],
+      "artworkID": "dumbbell-reverse-fly"
+    },
+    {
+      "exerciseID": "6F42C91A-7FC8-4A5D-916A-411B2E6DB17D",
+      "names": [
+        "坐姿比目鱼肌等长"
+      ],
+      "artworkID": "seated-soleus-isometric"
+    },
+    {
+      "exerciseID": "7042E2C4-51B1-468C-ABAD-EB66364F32BE",
+      "names": [
+        "牧师凳弯举"
+      ],
+      "artworkID": "machine-preacher-curl"
+    },
+    {
+      "exerciseID": "705F6E53-01E6-4C3E-8081-737310668DCB",
+      "names": [
+        "钟摆深蹲"
+      ],
+      "artworkID": "pendulum-squat"
+    },
+    {
+      "exerciseID": "70FFEDF7-AF60-481F-ABC2-0992A988F2FF",
+      "names": [
+        "地雷杠哥萨克蹲"
+      ],
+      "artworkID": "landmine-cossack-squat"
+    },
+    {
+      "exerciseID": "71420DFC-1E4A-4BA0-8DAA-ED86CDF7191C",
+      "names": [
+        "单脚平衡触地"
+      ],
+      "artworkID": "single-leg-balance-floor-reach"
+    },
+    {
+      "exerciseID": "71A7A6D4-50DB-42A8-9B75-872DB40C1691",
+      "names": [
+        "绳索髋后拉"
+      ],
+      "artworkID": "cable-pull-through"
+    },
+    {
+      "exerciseID": "743CCB5A-BAA3-4EB9-A759-F0916AA6D4A6",
+      "names": [
+        "上背划船机"
+      ],
+      "artworkID": "diagonal-high-row-no-chest-pad"
+    },
+    {
+      "exerciseID": "746282A2-CA0D-4DAD-8589-205559567D22",
+      "names": [
+        "反向箭步蹲",
+        "扶架单手哑铃反向箭步蹲",
+        "扶架反向箭步蹲"
+      ],
+      "artworkID": "supported-dumbbell-reverse-lunge"
+    },
+    {
+      "exerciseID": "747A5A8A-E424-4BF3-9A75-6CCAC6AB5912",
+      "names": [
+        "传统硬拉"
+      ],
+      "artworkID": "barbell-conventional-deadlift"
+    },
+    {
+      "exerciseID": "747E76E2-2ABC-532A-A68F-9DA6448CC547",
+      "names": [
+        "平板支撑"
+      ],
+      "artworkID": "forearm-plank"
+    },
+    {
+      "exerciseID": "74EB322C-65BD-43CD-8DEA-29C2AF0D1858",
+      "names": [
+        "臀桥脚跟走步"
+      ],
+      "artworkID": "glute-bridge-heel-walkout"
+    },
+    {
+      "exerciseID": "7560BE2B-E477-426E-86FC-CD309B2EFC2C",
+      "names": [
+        "MTS 卧推"
+      ],
+      "artworkID": "mts-horizontal-chest-press"
+    },
+    {
+      "exerciseID": "778D1B94-A59E-4EAF-9A26-063E2490C9DF",
+      "names": [
+        "斯密斯单腿提踵"
+      ],
+      "artworkID": "smith-single-leg-calf-raise"
+    },
+    {
+      "exerciseID": "7833AE55-45B9-445C-8234-F780E5C82D3C",
+      "names": [
+        "跳绳"
+      ],
+      "artworkID": "jump-rope"
+    },
+    {
+      "exerciseID": "78395A64-B293-4E9C-91BA-69A127F9DCAF",
+      "names": [
+        "胸前单哑铃深蹲硬拉",
+        "哑铃深蹲硬拉"
+      ],
+      "artworkID": "goblet-dumbbell-squat-deadlift"
+    },
+    {
+      "exerciseID": "785412EA-AC6A-4910-9942-8C3B2E380CB8",
+      "names": [
+        "坐姿哑铃侧平举",
+        "坐姿哑铃侧平举，肩中束"
+      ],
+      "artworkID": "legacy-atlas-5"
+    },
+    {
+      "exerciseID": "7A1D53AE-AB5E-5575-95F2-68272D574DDB",
+      "names": [
+        "站姿绳索划船"
+      ],
+      "artworkID": "standing-cable-row"
+    },
+    {
+      "exerciseID": "7BA6E768-A39E-4320-9940-D3F0C9D16A42",
+      "names": [
+        "坐姿哑铃肩推",
+        "坐姿肩推"
+      ],
+      "artworkID": "seated-dumbbell-shoulder-press"
+    },
+    {
+      "exerciseID": "7BF38382-DB2C-5564-BD4C-843F642AF0A8",
+      "names": [
+        "最伟大拉伸"
+      ],
+      "artworkID": "worlds-greatest-stretch"
+    },
+    {
+      "exerciseID": "7D5EC7DC-2959-4119-938A-15891521FDAF",
+      "names": [
+        "哑铃锤式弯举",
+        "锤式弯举"
+      ],
+      "artworkID": "dumbbell-hammer-curl"
+    },
+    {
+      "exerciseID": "7DEF3925-CD46-4959-986A-7701342C58F6",
+      "names": [
+        "双手绳索过顶臂屈伸",
+        "绳索过顶臂屈伸"
+      ],
+      "artworkID": "overhead-cable-triceps-extension"
+    },
+    {
+      "exerciseID": "7E0AA555-3DC7-4B85-AC39-658B8C8785FB",
+      "names": [
+        "Cable arm curl"
+      ],
+      "artworkID": "standing-rope-biceps-curl"
+    },
+    {
+      "exerciseID": "7ECFB763-BEDB-4D13-B6F5-0572098CF874",
+      "names": [
+        "绳索卷腹"
+      ],
+      "artworkID": "kneeling-cable-crunch"
+    },
+    {
+      "exerciseID": "7F2F1FDB-51E3-4EBB-B3FE-8000FE476F96",
+      "names": [
+        "杠铃臀推",
+        "顶髋"
+      ],
+      "artworkID": "barbell-hip-thrust"
+    },
+    {
+      "exerciseID": "7F7A2EC4-07CE-4597-B25B-2069C5D3954A",
+      "names": [
+        "单腿钟摆推举"
+      ],
+      "artworkID": "single-leg-pendulum-squat"
+    },
+    {
+      "exerciseID": "8206C980-D4B9-48E3-8A1B-A0ADFBD74571",
+      "names": [
+        "地雷杆侧边蹲",
+        "地雷杠侧边蹲"
+      ],
+      "artworkID": "landmine-side-lunge"
+    },
+    {
+      "exerciseID": "834F58DC-E878-4CA9-B14C-7378DC3E010B",
+      "names": [
+        "跳箱"
+      ],
+      "artworkID": "box-jump"
+    },
+    {
+      "exerciseID": "8554260F-9766-4375-A3D4-993C5AA5EF83",
+      "names": [
+        "fly"
+      ],
+      "artworkID": "legacy-atlas-2"
+    },
+    {
+      "exerciseID": "87270BEA-2C8B-5B64-B02E-C1C01759A0A9",
+      "names": [
+        "绳索跪姿卷腹"
+      ],
+      "artworkID": "kneeling-cable-crunch"
+    },
+    {
+      "exerciseID": "87C20684-F42E-4B45-A593-EB6938A83970",
+      "names": [
+        "Inclined Bench Press"
+      ],
+      "artworkID": "incline-barbell-bench-press"
+    },
+    {
+      "exerciseID": "8B9C5C85-8433-404A-BE08-49A90AC199D6",
+      "names": [
+        "地雷杆后弓步蹲"
+      ],
+      "artworkID": "landmine-reverse-lunge"
+    },
+    {
+      "exerciseID": "8C2B39A3-8F47-413E-BC5F-93EC3CB313DA",
+      "names": [
+        "Smith Bench Press",
+        "史密斯卧推，胸部主项"
+      ],
+      "artworkID": "legacy-atlas-0"
+    },
+    {
+      "exerciseID": "8C4DEA25-94F9-4880-8381-CD0EB4EB5039",
+      "names": [
+        "坐姿推胸机"
+      ],
+      "artworkID": "seated-chest-press-machine"
+    },
+    {
+      "exerciseID": "8C5966D1-7D94-4129-9905-EB026E83A4ED",
+      "names": [
+        "单臂哑铃划船"
+      ],
+      "artworkID": "single-arm-dumbbell-row"
+    },
+    {
+      "exerciseID": "8D516441-940A-4D6E-B340-13618516DA34",
+      "names": [
+        "地雷杆转体"
+      ],
+      "artworkID": "landmine-rotation"
+    },
+    {
+      "exerciseID": "8DE3EE03-A5A3-4767-954B-333D4BD17332",
+      "names": [
+        "站姿绳索夹胸",
+        "站姿绳索夹胸，胸部夹胸",
+        "绳索夹胸"
+      ],
+      "artworkID": "legacy-atlas-3"
+    },
+    {
+      "exerciseID": "8F3E774F-DFEB-43CA-8755-E12CBC23BEFA",
+      "names": [
+        "哈克深蹲"
+      ],
+      "artworkID": "hack-squat-machine"
+    },
+    {
+      "exerciseID": "902E0160-CB02-4D16-867E-EC9DEF995EAE",
+      "names": [
+        "器械下斜卧推"
+      ],
+      "artworkID": "decline-chest-press-machine"
+    },
+    {
+      "exerciseID": "906A3E8D-E6FF-4AD1-8BFC-E33B4F471675",
+      "names": [
+        "45° 腿举",
+        "同机腿举",
+        "腿举"
+      ],
+      "artworkID": "bilateral-45-degree-leg-press"
+    },
+    {
+      "exerciseID": "90B84A9D-9432-42DD-B9A2-235C41E08EE3",
+      "names": [
+        "绳索夹胸"
+      ],
+      "artworkID": "legacy-atlas-3"
+    },
+    {
+      "exerciseID": "924A8CA5-75A0-4A58-9137-2F38C9E478AA",
+      "names": [
+        "硬拉"
+      ],
+      "artworkID": "barbell-conventional-deadlift"
+    },
+    {
+      "exerciseID": "92E3CD02-1BA5-485B-97B2-7B72062BAD49",
+      "names": [
+        "seated dip"
+      ],
+      "artworkID": "seated-dip-machine"
+    },
+    {
+      "exerciseID": "9324DF5F-ADFF-4E7E-ADF9-338E78CCBE9E",
+      "names": [
+        "站姿提踵"
+      ],
+      "artworkID": "standing-calf-raise-machine"
+    },
+    {
+      "exerciseID": "94E86C02-21FC-40A7-BD87-8F5D33B8908F",
+      "names": [
+        "双腿钟摆深蹲"
+      ],
+      "artworkID": "pendulum-squat"
+    },
+    {
+      "exerciseID": "96A9EB0F-2A26-4EFF-8FCD-0241B9CC37A8",
+      "names": [
+        "哑铃站姿反向飞鸟"
+      ],
+      "artworkID": "dumbbell-reverse-fly"
+    },
+    {
+      "exerciseID": "96CEEEA6-01FF-49CF-8B5C-4DB411207B19",
+      "names": [
+        "哑铃侧平举"
+      ],
+      "artworkID": "standing-dumbbell-lateral-raise"
+    },
+    {
+      "exerciseID": "9BB12534-10A3-435D-BE9A-10A70ED0616F",
+      "names": [
+        "器械侧平举",
+        "器械坐姿侧平举",
+        "器械坐姿侧平举，肩中束"
+      ],
+      "artworkID": "legacy-atlas-7"
+    },
+    {
+      "exerciseID": "9C6BB826-7A76-4395-B60F-7AD561EF05EB",
+      "names": [
+        "坐姿下斜推胸机"
+      ],
+      "artworkID": "decline-chest-press-machine"
+    },
+    {
+      "exerciseID": "9DFE0E16-0618-4F8F-9305-3A0CBFC3513F",
+      "names": [
+        "前后向箭步重心转移"
+      ],
+      "artworkID": "forward-back-lunge-weight-shift"
+    },
+    {
+      "exerciseID": "9ED395EF-4E55-4542-84EF-744E0278472E",
+      "names": [
+        "地雷杆深蹲爆推"
+      ],
+      "artworkID": "landmine-squat-press"
+    },
+    {
+      "exerciseID": "A4D214DB-F767-43C7-A520-9A8B869AE6E6",
+      "names": [
+        "cable 后束下拉"
+      ],
+      "artworkID": "standing-single-arm-diagonal-cable-rear-delt-pull"
+    },
+    {
+      "exerciseID": "A526BB3F-8C75-4EED-B39F-75B2391D66FD",
+      "names": [
+        "弹力带抗旋转推"
+      ],
+      "artworkID": "band-pallof-press"
+    },
+    {
+      "exerciseID": "A556E14C-502A-4867-959D-72E9369126AB",
+      "names": [
+        "罗马椅髋伸",
+        "罗马椅髋伸与后侧控制"
+      ],
+      "artworkID": "roman-chair-hip-extension"
+    },
+    {
+      "exerciseID": "A5C2FC39-AF50-5B53-881D-F57155843020",
+      "names": [
+        "侧平板支撑"
+      ],
+      "artworkID": "side-plank"
+    },
+    {
+      "exerciseID": "A6E38C67-E9F6-4B0A-84DE-1F9281AA64E7",
+      "names": [
+        "胸托T-Bar划船"
+      ],
+      "artworkID": "chest-supported-t-bar-row"
+    },
+    {
+      "exerciseID": "A76C1F88-D931-4116-9D48-A5CEBCB3F678",
+      "names": [
+        "Seated Leg Extension/Technogym"
+      ],
+      "artworkID": "seated-leg-extension"
+    },
+    {
+      "exerciseID": "A91FDC88-7A54-4BD4-B88F-CDDB75B9A97D",
+      "names": [
+        "MTS machine declined bench press"
+      ],
+      "artworkID": "mts-decline-chest-press"
+    },
+    {
+      "exerciseID": "A9C027F7-35D5-42A3-A5F8-B5CBE7EECF80",
+      "names": [
+        "上斜卧推"
+      ],
+      "artworkID": "incline-barbell-bench-press"
+    },
+    {
+      "exerciseID": "A9E991CD-E820-43AC-8B74-797073B06FA4",
+      "names": [
+        "站姿髋推"
+      ],
+      "artworkID": "standing-hip-thrust-machine"
+    },
+    {
+      "exerciseID": "AA5AA8CC-C73A-4B88-93EF-128E06EBE10A",
+      "names": [
+        "壶铃绕颈侧拉",
+        "壶铃饶颈侧拉"
+      ],
+      "artworkID": "two-hand-kettlebell-halo-rotational-side-pull"
+    },
+    {
+      "exerciseID": "ABCD6A23-4009-491A-A1D4-CEDF7066C873",
+      "names": [
+        "死虫式"
+      ],
+      "artworkID": "dead-bug"
+    },
+    {
+      "exerciseID": "AC3D466D-64FC-49B3-B311-CABBD4F2A6DA",
+      "names": [
+        "Cable shoulder reverse pull"
+      ],
+      "artworkID": "standing-single-arm-cable-reverse-fly"
+    },
+    {
+      "exerciseID": "ACAEBB4D-1F9A-41AB-A5B0-1235E2AA4E5B",
+      "names": [
+        "抗旋转推"
+      ],
+      "artworkID": "cable-pallof-press"
+    },
+    {
+      "exerciseID": "AD1E49BC-925E-48E0-83B8-ABEDF982443C",
+      "names": [
+        "原地踝弹跳"
+      ],
+      "artworkID": "ankle-pogo-hop"
+    },
+    {
+      "exerciseID": "ADC52101-7055-49EC-A867-7D4BEEE94492",
+      "names": [
+        "蝴蝶机夹胸"
+      ],
+      "artworkID": "legacy-atlas-2"
+    },
+    {
+      "exerciseID": "AE10AB14-3CF0-4356-924B-2C29D3F5EAD4",
+      "names": [
+        "Reverse Fly",
+        "器械反向飞鸟"
+      ],
+      "artworkID": "machine-reverse-fly"
+    },
+    {
+      "exerciseID": "AEA8FD37-B329-4A3F-AA8E-422FE2730730",
+      "names": [
+        "窄握下拉"
+      ],
+      "artworkID": "close-pronated-bar-lat-pulldown"
+    },
+    {
+      "exerciseID": "B00FBA1B-7875-4567-B594-782000ED61AD",
+      "names": [
+        "T bar row"
+      ],
+      "artworkID": "unsupported-close-grip-t-bar-row"
+    },
+    {
+      "exerciseID": "B14AEC6E-5425-444A-A00E-82DFE44C54EA",
+      "names": [
+        "椭圆机 · 稳定有氧40分钟"
+      ],
+      "artworkID": "elliptical"
+    },
+    {
+      "exerciseID": "B14AEC6E-5425-444A-A00E-82DFE44C54EA",
+      "names": [
+        "固定单车 · 稳定有氧35分钟"
+      ],
+      "artworkID": "stationary-bicycle"
+    },
+    {
+      "exerciseID": "B2F8BA15-7634-4E12-94D3-EB207A72CDB2",
+      "names": [
+        "自重深蹲"
+      ],
+      "artworkID": "bodyweight-squat"
+    },
+    {
+      "exerciseID": "B7020078-0C2F-4F05-ACD5-905A21C90BC6",
+      "names": [
+        "站姿哑铃肩推"
+      ],
+      "artworkID": "standing-dumbbell-shoulder-press"
+    },
+    {
+      "exerciseID": "B97E40E5-A135-4A5F-A4B4-088EC05F8829",
+      "names": [
+        "MTS 下斜卧推"
+      ],
+      "artworkID": "mts-decline-chest-press"
+    },
+    {
+      "exerciseID": "B98610F5-AEC3-4869-8164-33ED0ECB0BAE",
+      "names": [
+        "Assisted Pull-up"
+      ],
+      "artworkID": "assisted-pull-up"
+    },
+    {
+      "exerciseID": "BA327B41-55AD-49F7-BFB2-B948135635B2",
+      "names": [
+        "Cable shoulder Front pull"
+      ],
+      "artworkID": "standing-single-arm-cable-front-raise"
+    },
+    {
+      "exerciseID": "BAB930E4-0B11-4D8E-82B8-71028A634443",
+      "names": [
+        "胫骨前肌抬脚"
+      ],
+      "artworkID": "wall-tibialis-raise"
+    },
+    {
+      "exerciseID": "BBEDB20F-F74D-5F69-BD79-34B1E49EB1CE",
+      "names": [
+        "开合跳"
+      ],
+      "artworkID": "jumping-jack"
+    },
+    {
+      "exerciseID": "BD2601D3-A32C-4D29-8C41-CB9152E2533A",
+      "names": [
+        "MTS器械下斜推胸"
+      ],
+      "artworkID": "mts-decline-chest-press"
+    },
+    {
+      "exerciseID": "BD28555C-EFC5-49A6-B267-5BF091C103FC",
+      "names": [
+        "绳索三头下压",
+        "绳索下压"
+      ],
+      "artworkID": "rope-triceps-pushdown"
+    },
+    {
+      "exerciseID": "BD5C2D02-F0F5-4D42-B109-879EE8A5A6AD",
+      "names": [
+        "上斜凳胸托哑铃划船"
+      ],
+      "artworkID": "incline-chest-supported-dumbbell-row"
+    },
+    {
+      "exerciseID": "BED023F2-C4D6-4B0B-82D8-6A163644AB4E",
+      "names": [
+        "同机坐姿腿弯举",
+        "坐姿腿弯举"
+      ],
+      "artworkID": "seated-leg-curl"
+    },
+    {
+      "exerciseID": "C1BB8E6C-AF6C-421A-8001-51F2CA873587",
+      "names": [
+        "腿弯举"
+      ],
+      "artworkID": "standing-leg-curl"
+    },
+    {
+      "exerciseID": "C21DCE94-C560-4C25-A969-397B7D807446",
+      "names": [
+        "脚踝主动环绕 CAR"
+      ],
+      "artworkID": "ankle-controlled-circles"
+    },
+    {
+      "exerciseID": "C2EF18BD-7647-40AE-BD03-A8750E88CEC2",
+      "names": [
+        "臀推"
+      ],
+      "artworkID": "barbell-hip-thrust"
+    },
+    {
+      "exerciseID": "C3416BB2-3263-4530-84A0-5B186CB34D62",
+      "names": [
+        "Bench press"
+      ],
+      "artworkID": "barbell-bench-press"
+    },
+    {
+      "exerciseID": "C44D568A-491F-40F7-9724-59777773CF6B",
+      "names": [
+        "seated fly"
+      ],
+      "artworkID": "legacy-atlas-2"
+    },
+    {
+      "exerciseID": "C49D988B-D665-4CD8-B7A2-7F317577A59C",
+      "names": [
+        "Barbell Row",
+        "杠铃划船，背部辅助复合"
+      ],
+      "artworkID": "barbell-row"
+    },
+    {
+      "exerciseID": "C633E59A-ACD5-457E-A043-F04D44B3589F",
+      "names": [
+        "引体向上"
+      ],
+      "artworkID": "pronated-wide-grip-pull-up"
+    },
+    {
+      "exerciseID": "C79CFAC1-F36F-48B4-9414-CFD5DDBA36F5",
+      "names": [
+        "Dual Pulley Low Row",
+        "双滑轮低位划船，背部主项"
+      ],
+      "artworkID": "dual-pulley-low-row"
+    },
+    {
+      "exerciseID": "C7A8C101-5D38-4D2D-8BBF-3A7995E37815",
+      "names": [
+        "绳索直臂下压",
+        "绳索直臂下压，背部孤立",
+        "站姿俯身绳索直臂下拉"
+      ],
+      "artworkID": "cable-bent-over-straight-arm-pulldown"
+    },
+    {
+      "exerciseID": "C896A8F9-8EDE-4351-AD7B-BF83EA8FF7B1",
+      "names": [
+        "Cable shoulder Side pull"
+      ],
+      "artworkID": "standing-single-arm-cable-lateral-raise"
+    },
+    {
+      "exerciseID": "CA4EE739-7FAB-4647-8060-713E36D261A5",
+      "names": [
+        "前蹲"
+      ],
+      "artworkID": "barbell-front-squat"
+    },
+    {
+      "exerciseID": "CC35AC20-95A0-4F3C-AFF8-2092AF0775A8",
+      "names": [
+        "绳索伸展转体"
+      ],
+      "artworkID": "standing-horizontal-cable-chop"
+    },
+    {
+      "exerciseID": "CE2F1127-F67E-4149-BC2A-2FB5E3DEB600",
+      "names": [
+        "摇壶铃"
+      ],
+      "artworkID": "two-hand-hip-hinge-kettlebell-swing"
+    },
+    {
+      "exerciseID": "CE329637-D35D-4D32-BA3C-295C37C9F1E1",
+      "names": [
+        "杠铃单腿RDL"
+      ],
+      "artworkID": "barbell-single-leg-rdl"
+    },
+    {
+      "exerciseID": "CE84178F-7CD1-4036-B9E0-B278AE19E71B",
+      "names": [
+        "MTS 坐姿肩推"
+      ],
+      "artworkID": "mts-seated-shoulder-press"
+    },
+    {
+      "exerciseID": "D3AA3F5F-264A-4C09-8CEA-18F626E0FA64",
+      "names": [
+        "农夫走"
+      ],
+      "artworkID": "farmers-carry"
+    },
+    {
+      "exerciseID": "D48CA954-3859-4ABE-8D49-32CAC3A6C0A9",
+      "names": [
+        "壶铃转体"
+      ],
+      "artworkID": "standing-kettlebell-chest-rotation"
+    },
+    {
+      "exerciseID": "D4E29910-1279-4168-9874-D320084EA21E",
+      "names": [
+        "同机腿屈伸",
+        "器械腿屈伸",
+        "腿屈伸"
+      ],
+      "artworkID": "seated-leg-extension"
+    },
+    {
+      "exerciseID": "D500EAB2-975C-490E-8D9E-748ACC80005A",
+      "names": [
+        "Dual Pulley Pulldown",
+        "双滑轮高位下拉，背阔肌"
+      ],
+      "artworkID": "dual-pulley-pulldown"
+    },
+    {
+      "exerciseID": "D79C539A-623B-4B86-BAD6-3272C0DD1C0A",
+      "names": [
+        "哑铃行走弓步"
+      ],
+      "artworkID": "dumbbell-walking-lunge"
+    },
+    {
+      "exerciseID": "DCD3D3DD-E3AD-4A4F-AECF-211793F25409",
+      "names": [
+        "提踵中段等长"
+      ],
+      "artworkID": "seated-soleus-isometric"
+    },
+    {
+      "exerciseID": "DCDACE72-55BF-4E5C-A701-319FC7D057F4",
+      "names": [
+        "三头下压"
+      ],
+      "artworkID": "rope-triceps-pushdown"
+    },
+    {
+      "exerciseID": "DE549771-E9BB-40C6-B975-C2C32D62BFBF",
+      "names": [
+        "RDL / 硬拉"
+      ],
+      "artworkID": "barbell-romanian-deadlift"
+    },
+    {
+      "exerciseID": "E00C9518-FC57-4543-B390-10B577B034A5",
+      "names": [
+        "器械臀推"
+      ],
+      "artworkID": "hip-thrust-machine"
+    },
+    {
+      "exerciseID": "1B7909D0-369F-4971-BC98-23CF51D83835",
+      "names": [
+        "插销配重式臀推"
+      ],
+      "artworkID": "selectorized-hip-thrust"
+    },
+    {
+      "exerciseID": "E0234C19-749C-4E15-BBFC-3F0696E62BA9",
+      "names": [
+        "双手壶铃摆动",
+        "双手髋铰链壶铃摆动"
+      ],
+      "artworkID": "two-hand-hip-hinge-kettlebell-swing"
+    },
+    {
+      "exerciseID": "E2E25B0E-FF79-5645-A14B-C2786E494305",
+      "names": [
+        "杠铃片过头侧屈（单边）"
+      ],
+      "artworkID": "overhead-plate-side-bend"
+    },
+    {
+      "exerciseID": "E4AF4741-65C2-4B1B-8A4A-3618D0969EA6",
+      "names": [
+        "单臂绳索划船至髋",
+        "单臂绳索划船，向髋方向"
+      ],
+      "artworkID": "single-arm-cable-row-to-hip"
+    },
+    {
+      "exerciseID": "E80688B3-3640-4BAB-9042-EC439BA9D690",
+      "names": [
+        "双滑轮低位划船",
+        "双滑轮低位坐姿划船",
+        "双滑轮坐姿划船",
+        "坐姿划船"
+      ],
+      "artworkID": "dual-pulley-low-row"
+    },
+    {
+      "exerciseID": "E82568CD-70F2-44DE-9C55-702E30434D18",
+      "names": [
+        "史密斯肩推"
+      ],
+      "artworkID": "legacy-atlas-4"
+    },
+    {
+      "exerciseID": "E914D0E3-85B1-405B-842B-17C8113C9CA3",
+      "names": [
+        "史密斯上斜卧推"
+      ],
+      "artworkID": "smith-incline-bench-press"
+    },
+    {
+      "exerciseID": "EB2F5316-9514-4D9B-A434-518AC9409099",
+      "names": [
+        "地雷杆泽奇蹲"
+      ],
+      "artworkID": "landmine-zercher-squat"
+    },
+    {
+      "exerciseID": "F049DC2F-0CDC-4777-8FFC-BF2316C65EAC",
+      "names": [
+        "side press"
+      ],
+      "artworkID": "machine-shoulder-press"
+    },
+    {
+      "exerciseID": "F16408B6-8C53-581D-AA5E-D461E5381A42",
+      "names": [
+        "跑步机坡度走"
+      ],
+      "artworkID": "incline-treadmill-walk"
+    },
+    {
+      "exerciseID": "F4482A1D-94A6-4EF1-95E8-208537F63424",
+      "names": [
+        "V 型深蹲"
+      ],
+      "artworkID": "v-squat-machine"
+    },
+    {
+      "exerciseID": "F44FAE99-8B86-4AE9-8AD9-F26C60B0B2B3",
+      "names": [
+        "站姿杠铃肩推"
+      ],
+      "artworkID": "standing-barbell-shoulder-press"
+    },
+    {
+      "exerciseID": "F4BEA1AD-7CE9-490F-B333-6928F25C417D",
+      "names": [
+        "Leg Curl（本次变式待确认）"
+      ],
+      "artworkID": "standing-leg-curl"
+    },
+    {
+      "exerciseID": "F4C94F20-989D-4249-A62B-2BCA09F1127E",
+      "names": [
+        "哑铃侧弓步"
+      ],
+      "artworkID": "dumbbell-side-lunge"
+    },
+    {
+      "exerciseID": "F4EDE59A-9061-48B9-97E1-C7F3677615F5",
+      "names": [
+        "Dumbbell Side Pull"
+      ],
+      "artworkID": "standing-dumbbell-lateral-raise"
+    },
+    {
+      "exerciseID": "F9C538A3-5740-4740-99EB-87BBB50DDA97",
+      "names": [
+        "杠铃深蹲",
+        "严格深蹲",
+        "深蹲"
+      ],
+      "artworkID": "high-bar-barbell-back-squat"
+    },
+    {
+      "exerciseID": "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30",
+      "names": [
+        "绳索侧平举"
+      ],
+      "artworkID": "standing-single-arm-cable-lateral-raise"
+    },
+    {
+      "exerciseID": "FC230B90-0405-492D-BF30-4C391C803578",
+      "names": [
+        "坐姿髋内收",
+        "Abductor machine",
+        "器械向内夹／髋内收（原Notes名Abductor）"
+      ],
+      "artworkID": "seated-machine-hip-adduction"
+    },
+    {
+      "exerciseID": "FCCA4400-F1C0-42D7-B0CC-D6870560EE56",
+      "names": [
+        "行走箭步蹲"
+      ],
+      "artworkID": "dumbbell-walking-lunge"
+    },
+    {
+      "exerciseID": "FE385368-CC8C-49A5-A4A5-C65978C5B6B8",
+      "names": [
+        "反向蝴蝶机"
+      ],
+      "artworkID": "machine-reverse-fly"
+    },
+    {
+      "exerciseID": "FFCC3333-ECEF-48F3-9900-2283D7ED64D9",
+      "names": [
+        "仰卧反向卷腹"
+      ],
+      "artworkID": "reverse-crunch"
+    },
+    {
+      "exerciseID": "48E3C897-727D-4ACC-BE9E-FFE8F96FD5AC",
+      "names": [
+        "山羊凳侧屈",
+        "侧屈山羊挺身"
+      ],
+      "artworkID": "roman-chair-side-bend"
+    },
+    {
+      "exerciseID": "6286093F-FED4-44C2-974D-F10862BADA3C",
+      "names": [
+        "半蹲髋外展"
+      ],
+      "artworkID": "standing-half-squat-hip-abduction"
+    },
+    {
+      "exerciseID": "8DE57B18-75AA-44C1-BD14-4E602F6BAA37",
+      "names": [
+        "户外骑行"
+      ],
+      "artworkID": "outdoor-cycling"
+    }
+  ]
+}

@@ -639,7 +639,7 @@ final class ExerciseTerminologyTests: XCTestCase {
         var object = try XCTUnwrap(
             JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
         )
-        object["schemaVersion"] = 8
+        object = BackupTestWire.legacy(object,version: 8)
         var exercises = try XCTUnwrap(object["exercises"] as? [[String: Any]])
         let terminologyKeys = [
             "terminologyCanonicalID",

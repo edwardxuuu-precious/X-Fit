@@ -21,6 +21,23 @@ struct RootView: View {
     @State private var notificationSoundsEnabled = false
     @State private var notificationScheduledDeliveryEnabled = false
     @State private var workoutSaveIssues = WorkoutSaveIssueState()
+    @State private var cycling = RootView.makeCyclingSync()
+
+    @MainActor private static func makeCyclingSync() -> AppleWatchCyclingSync {
+        let testing = CloudSyncRuntime.isUITesting || CloudSyncRuntime.usesPersistentUITestStore || CloudSyncRuntime.isTesting
+        if testing {
+            #if DEBUG
+            if AppleWatchCyclingUITestFixture.isActive {
+                let fixture = AppleWatchCyclingUITestFixture()
+                return AppleWatchCyclingSync(reader: fixture, file: nil, now: fixture.clock)
+            }
+            #endif
+            return AppleWatchCyclingSync(reader: DisabledAppleWatchCyclingReader(), file: nil)
+        }
+        let directory = URL.applicationSupportDirectory.appendingPathComponent("AppleWatchCycling", isDirectory: true)
+        return AppleWatchCyclingSync(reader: AppleWatchCyclingHealthKit(),
+            file: AppleWatchCyclingFile(directory: directory))
+    }
 
     init() {
         let appearance = UITabBarAppearance()
@@ -65,7 +82,7 @@ struct RootView: View {
                             NavigationStack { EditorialProfileHomeView() }.tag(4)
                                 .tabItem { Label("我的", systemImage: "person") }.toolbar(.hidden, for: .tabBar)
                         }
-                        EditorialTabBar(selection: $editorialTab)
+                        KeyboardAwareEditorialTabBar(selection: $editorialTab)
                     }.background(EditorialTheme.paper).tint(EditorialTheme.ink)
                         .environment(\.locale, Locale(identifier: "zh_Hans_CN"))
                 }
@@ -122,6 +139,7 @@ struct RootView: View {
                 .background(AppTheme.elevatedSurface)
             }
             appContent.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .environment(cycling)
         }
         .sprintPage()
         .environment(workoutSaveIssues)
@@ -235,6 +253,7 @@ struct RootView: View {
                 try prepareUITestManualScheduleIfNeeded()
                 try prepareUITestHistoricalBackfillScheduleIfRequested()
                 try prepareUITestTerminologyFixtureIfRequested()
+                try prepareUITestDisplayNamesFixtureIfRequested()
                 try prepareUITestSeatedDipFixtureIfRequested()
                 try prepareUITestShortRestFixtureIfRequested()
                 try prepareUITestLongExerciseNotesFixtureIfRequested()
@@ -243,11 +262,17 @@ struct RootView: View {
                 try prepareUITestHistoryPrefillFixtureIfRequested()
                 try prepareUITestIsometricSecondsFixtureIfRequested()
                 try prepareUITestProgressFixtureIfRequested()
+                try ProgressUITestFixture.prepare(in: modelContext)
                 try prepareUITestHomeFixtureIfRequested()
+                try AppleWatchCyclingUITestFixture.prepare(in: modelContext)
                 try prepareRedesignPreviewIfRequested()
                 try prepareUITestRecordedDayIfRequested()
                 try ConfirmedTrainingPlanUITestFixture.prepare(in: modelContext)
                 try TrainingCoachUITestFixture.prepare(in: modelContext)
+                if CloudSyncRuntime.isTesting && CommandLine.arguments.contains("--ui-testing"),
+                   CommandLine.arguments.contains("--ui-testing-meal-week-fixture") {
+                    try MealRecordingUITestFixture.prepare(in: modelContext)
+                }
                 #endif
                 do {
                     launchImportMessage = try MealExchangeService.processLaunchRequest(arguments: CommandLine.arguments, in: modelContext)
@@ -300,6 +325,10 @@ struct RootView: View {
                 await refreshDeliveredRestNotificationCount()
                 try? await Task.sleep(for: .milliseconds(200))
             }
+        }
+        .onChange(of: isPrepared && scenePhase == .active, initial: true) { _, readyAndActive in
+            guard readyAndActive else { return }
+            Task { await cycling.refreshIfEnabled() }
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
@@ -409,6 +438,7 @@ struct RootView: View {
         guard CommandLine.arguments.contains("--ui-testing"),
               !CommandLine.arguments.contains("--ui-testing-confirmed-plan-import"),
               !CommandLine.arguments.contains("--ui-testing-daily-prefill"),
+              !CommandLine.arguments.contains("--ui-testing-band-resistance"),
               !CommandLine.arguments.contains("--ui-testing-lower-body-week") else { return }
         let today = Date.now.startOfDay
         let sessions = try modelContext.fetch(FetchDescriptor<WorkoutSession>())
@@ -450,6 +480,18 @@ struct RootView: View {
             modelContext.insert(BodyMeasurement(date: Date.now.startOfDay.addingDays(-offset),
                 weightKg: 85 + Double(offset) * 0.1, waistCm: offset == 0 ? 96 : nil,
                 notes: "仅交互原型演示，不是真实测量"))
+        }
+        if CommandLine.arguments.contains("--ui-testing-daily-recording") {
+            modelContext.insert(BodyMeasurement(id: UUID(uuidString: "D9110900-0000-4000-8000-000000000001")!,
+                date: Date.now.startOfDay.addingDays(-8), weightKg: 86.2,
+                notes: "UI健康来源原文，完整尾部证据", source: .healthKit))
+            let rows = try modelContext.fetch(FetchDescriptor<BodyMeasurement>(sortBy: [SortDescriptor(\.date, order: .reverse)]))
+            rows.first?.notes = "UI身体来源完整备注：" + String(repeating: "保留原始测量说明。", count: 20) + "完整尾部证据"
+            var preference = TrainingPreferenceSnapshot.weekdayFocused
+            preference.revisionCode = "TP-DAILY-RECORDING-UI"
+            preference.constraints += ["UI重复约束原文", "UI重复约束原文", "UI新增未知约束，必须保留原文"]
+            _ = try TrainingPreferenceService.append(snapshot: preference, effectiveAt: .now,
+                reason: "隔离界面验证", in: modelContext)
         }
         try modelContext.save()
     }
@@ -621,6 +663,120 @@ struct RootView: View {
     }
 
     #if DEBUG
+    @MainActor
+    private func prepareUITestDisplayNamesFixtureIfRequested() throws {
+        let artwork = CommandLine.arguments.contains("--ui-testing-exercise-artwork")
+        guard CloudSyncRuntime.isUITesting, CloudSyncRuntime.isTesting,
+              (CommandLine.arguments.contains("--ui-testing-personal-display-names")
+               || CommandLine.arguments.contains("--ui-testing-exercise-detail-cards")
+               || CommandLine.arguments.contains("--ui-testing-exercise-selection")
+               || artwork) else { return }
+        let detailed = CommandLine.arguments.contains("--ui-testing-exercise-detail-cards")
+        let catalog = try modelContext.fetch(FetchDescriptor<Exercise>())
+        let abductor = ("03BA7E43-5637-4598-967C-BA680EECF1B5", "Abductor", "挂片器械")
+        let pairs = artwork ? [
+            ("C1BB8E6C-AF6C-421A-8001-51F2CA873587", "腿弯举", "器械"),
+            abductor
+        ] : [
+            ("62B46047-BCE1-45F0-B53E-73A58771C9F9", "Leg Curl", "站姿腿弯举器械"),
+            ("F4BEA1AD-7CE9-490F-B333-6928F25C417D", "Leg Curl（本次变式待确认）", "站姿腿弯举器械"),
+            abductor,
+            ("FC230B90-0405-492D-BF30-4C391C803578", "Abductor machine", "器械")
+        ]
+        var items: [Exercise] = []
+        for (idText, rawName, equipment) in pairs {
+            let id = UUID(uuidString: idText)!
+            let exercise = catalog.first(where: { $0.id == id })
+                ?? Exercise(id: id, name: rawName, muscleGroup: "腿部", equipment: equipment, isBuiltIn: false,
+                    terminologyStandardNameZH: artwork ? "" : "旧坐姿候选待核对", terminologyDecision: .pending)
+            if !catalog.contains(where: { $0.id == id }) { modelContext.insert(exercise) }
+            items.append(exercise)
+        }
+        if artwork || CommandLine.arguments.contains("--ui-testing-exercise-selection") {
+            let selectionItems: [(String, String, String, String, ExerciseVolumeUnit)] = artwork ? [
+                ("BED023F2-C4D6-4B0B-82D8-6A163644AB4E", "坐姿腿弯举", "器械", "腿部", .kilogram),
+                ("67518BD0-1C2E-464C-8753-EB48E62581DB", "绳索反向飞鸟", "龙门架", "肩部", .kilogram),
+                ("98AD681B-65D1-4C08-A11F-F4461FF70134", "图示验证缺图动作", "器械", "腿部", .kilogram)
+            ] : [
+                ("96CEEEA6-01FF-49CF-8B5C-4DB411207B19", "哑铃侧平举", "哑铃", "肩部", .kilogram),
+                ("F4EDE59A-9061-48B9-97E1-C7F3677615F5", "Dumbbell Side Pull", "哑铃", "肩部", .kilogram),
+                ("5D749DD6-3353-4E6A-BCD8-2D071DC3BB23", "哑铃站姿侧平举", "哑铃", "肩部", .kilogram),
+                ("6E5744EC-D08F-4316-B3B9-DC4B36E179C9", "哑铃反向飞鸟", "哑铃", "肩部", .kilogram),
+                ("68C24268-080D-47D4-9AE6-6516400EC387", "Dumbbell Reverse Fly", "哑铃", "肩部", .kilogram),
+                ("4FD39257-55EB-4EB4-BA00-0A1244776784", "引体向上", "自重", "背部", .bodyweight),
+                ("C633E59A-ACD5-457E-A043-F04D44B3589F", "引体向上", "自重", "背部", .bodyweight),
+                ("7833AE55-45B9-445C-8234-F780E5C82D3C", "跳绳", "跳绳", "其他", .count),
+                ("0CF14BFA-29C7-4154-9BC4-74FB4AD3F1EB", "跳绳", "跳绳", "心肺", .second)
+            ]
+            for (idText, name, equipment, group, unit) in selectionItems {
+                let id = UUID(uuidString: idText)!
+                if !catalog.contains(where: { $0.id == id }) {
+                    modelContext.insert(Exercise(id: id, name: name, muscleGroup: group,
+                        equipment: equipment, isBuiltIn: false, volumeUnit: unit))
+                }
+            }
+        }
+        let today = Date.now.startOfDay
+        for schedule in try modelContext.fetch(FetchDescriptor<ScheduledWorkout>()) where schedule.plannedDate.startOfDay == today {
+            modelContext.delete(schedule)
+        }
+        let template = WorkoutTemplate(name: "个人名称验证", weekday: today.weekdayNumber,
+            isActive: false, isOneOff: true, plannedForDate: today)
+        modelContext.insert(template)
+        var scheduledItems = artwork ? Array(items.suffix(1)) : Array(items.prefix(2))
+        if detailed && CommandLine.arguments.contains("--ui-testing-exercise-technique") {
+            let rearFlyID = UUID(uuidString: "67518BD0-1C2E-464C-8753-EB48E62581DB")!
+            let exercise = catalog.first(where: { $0.id == rearFlyID })
+                ?? Exercise(id: rearFlyID, name: "绳索反向飞鸟", muscleGroup: "肩部", equipment: "龙门架", isBuiltIn: false)
+            if !catalog.contains(where: { $0.id == rearFlyID }) { modelContext.insert(exercise) }
+            scheduledItems.append(exercise)
+        }
+        let planned = scheduledItems.enumerated().map { order, exercise in
+            let count = detailed && order == 0 ? 4 : 1
+            let weight = detailed && order == 0 ? 20.0 : (order == 0 ? 12.5 : 20)
+            let row = TemplateExercise(templateID: template.id, exerciseID: exercise.id, order: order,
+                targetSets: count, minReps: 8, maxReps: detailed ? 14 : 8, targetWeight: weight, restSeconds: 90)
+            let plans = detailed && order == 0 ? [(20.0, 14), (25.0, 12), (30.0, 10), (30.0, 8)].enumerated().map { index, pair in
+                WorkoutSetPlan(weight: pair.0, reps: pair.1, weightSide: .unknown, repsSide: .single,
+                    prescription: WorkoutSetPrescription(label: "工作组\(index + 1)", repsLower: pair.1,
+                        repsUpper: pair.1, rirLower: index == 0 ? 2 : 1, rirUpper: 2,
+                        restLowerSeconds: 60, restUpperSeconds: 90))
+            } : row.plannedSets
+            row.plannedSets = plans
+            modelContext.insert(row)
+            let notes = detailed && order == 0
+                ? "站姿原机原kg数值，不迁移坐姿机重量；旧两种侧别仍unknown。本周前瞻性定义每侧次数，左右完成算1组，不将原机数字换算为左右总和。\n专项准备：站姿原机轻一档每侧5–6次，含换边。\n最后一条：真实余力不从目标复制。"
+                : "原始动作备注"
+            return ScheduledWorkoutExerciseSnapshot(exerciseID: exercise.id, exerciseName: exercise.name,
+                muscleGroup: exercise.muscleGroup, equipment: exercise.equipment, exerciseNotes: notes,
+                referenceURL: "", volumeUnit: .kilogram, order: order, targetSets: count, minReps: 8, maxReps: detailed ? 14 : 8,
+                targetWeight: weight, restSeconds: 90, plannedSets: plans,
+                planPattern: .fixed, patternSource: .exerciseOverride)
+        }
+        modelContext.insert(ScheduledWorkout(templateID: template.id, templateName: template.name,
+            plannedDate: today, isManuallyScheduled: true, planSnapshot: planned))
+        let past = Calendar.current.date(byAdding: .day, value: -1, to: today)!
+        let history = WorkoutSession(templateName: "个人名称历史", plannedDate: past, startedAt: past,
+            completedAt: past.addingTimeInterval(600), status: .completed)
+        modelContext.insert(history)
+        let original = items[0]
+        let snapshot = SessionExercise(sessionID: history.id, exerciseID: original.id, exerciseName: original.name,
+            order: 0, targetSets: 1, minReps: 8, maxReps: 8, targetWeight: 12.5, restSeconds: 90,
+            muscleGroup: original.muscleGroup, exerciseNotes: "原始历史备注", volumeUnit: .kilogram,
+            equipmentSnapshot: original.equipment)
+        modelContext.insert(snapshot)
+        let actuals = detailed ? [(20.0, 14), (25.0, 12), (30.0, 10), (35.0, 6)] : [(12.5, 8)]
+        for (index, actual) in actuals.enumerated() {
+            let log = SetLog(sessionID: history.id, sessionExerciseID: snapshot.id, exerciseID: original.id,
+                setNumber: index + 1, targetWeight: actual.0, targetReps: actual.1,
+                actualWeight: actual.0, actualReps: actual.1, rir: nil, isCompleted: true,
+                completedAt: past.addingTimeInterval(600))
+            if detailed { log.actualWeightSide = .unknown; log.actualRepsSide = .unknown }
+            modelContext.insert(log)
+        }
+        try modelContext.save()
+    }
+
     @MainActor
     private func prepareUITestTerminologyFixtureIfRequested() throws {
         guard CommandLine.arguments.contains("--ui-testing-terminology") else { return }
@@ -917,6 +1073,7 @@ struct RootView: View {
     @MainActor
     private func prepareUITestHistoryPrefillFixtureIfRequested() throws {
         guard CloudSyncRuntime.isUITesting, CloudSyncRuntime.isTesting,
+              !CloudSyncRuntime.usesPersistentUITestStore,
               CommandLine.arguments.contains("--ui-testing-history-prefill") else { return }
         let sessions = try modelContext.fetch(FetchDescriptor<WorkoutSession>())
         guard !sessions.contains(where: { $0.importIdentifier == "ui-test-history-prefill" }),
@@ -925,6 +1082,7 @@ struct RootView: View {
 
         // Only an explicitly requested, isolated in-memory UI test gets this
         // compatible completed history. Production and persistent stores never do.
+        let unknownBasis = CommandLine.arguments.contains("--ui-testing-history-unknown-basis")
         let completedAt = Date.now.addingDays(-60)
         let startedAt = completedAt.addingTimeInterval(-3_600)
         let session = WorkoutSession(
@@ -947,7 +1105,7 @@ struct RootView: View {
             restSeconds: 90,
             muscleGroup: exercise.muscleGroup,
             volumeUnit: exercise.volumeUnit,
-            equipmentSnapshot: exercise.equipment
+            equipmentSnapshot: unknownBasis ? "未记录" : exercise.equipment
         )
         modelContext.insert(session)
         modelContext.insert(snapshot)
@@ -966,9 +1124,23 @@ struct RootView: View {
                 completedAt: completedAt,
                 targetWeightSide: .bilateral,
                 targetRepsSide: .bilateral,
-                actualWeightSide: .bilateral,
-                actualRepsSide: .bilateral
+                actualWeightSide: unknownBasis ? .unknown : .bilateral,
+                actualRepsSide: unknownBasis ? .unknown : .bilateral
             ))
+        }
+        if CommandLine.arguments.contains("--ui-testing-history-newer-unknown") {
+            let date = Date.now.addingDays(-1)
+            let recent = WorkoutSession(templateName: "较新原始记录", plannedDate: date,
+                startedAt: date, completedAt: date.addingTimeInterval(600), status: .completed)
+            let recentExercise = SessionExercise(sessionID: recent.id, exerciseID: exercise.id,
+                exerciseName: exercise.name, order: 0, targetSets: 1, minReps: 6, maxReps: 6,
+                targetWeight: 31.25, restSeconds: 90, volumeUnit: exercise.volumeUnit,
+                equipmentSnapshot: "未记录")
+            modelContext.insert(recent); modelContext.insert(recentExercise)
+            modelContext.insert(SetLog(sessionID: recent.id, sessionExerciseID: recentExercise.id,
+                exerciseID: exercise.id, setNumber: 1, targetWeight: 31.25, targetReps: 6,
+                actualWeight: 31.25, actualReps: 6, isCompleted: true, completedAt: recent.completedAt,
+                actualWeightSide: .unknown, actualRepsSide: .unknown))
         }
         try modelContext.save()
     }
@@ -1282,6 +1454,25 @@ struct RootView: View {
         try modelContext.save()
     }
     #endif
+}
+
+private struct KeyboardAwareEditorialTabBar: View {
+    @Binding var selection: Int
+    @State private var isKeyboardVisible = false
+
+    var body: some View {
+        Group {
+            if !isKeyboardVisible {
+                EditorialTabBar(selection: $selection)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            isKeyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            isKeyboardVisible = false
+        }
+    }
 }
 
 private struct LaunchImportReceipt: Codable {

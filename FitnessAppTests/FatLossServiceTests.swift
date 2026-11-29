@@ -326,6 +326,66 @@ final class FatLossServiceTests: XCTestCase {
         return (store, program)
     }
 
+    func testDailyMenuReplacementPreservesLinkedProgramPlan() throws {
+        let store = try container(), context = store.mainContext
+        let program = try FatLossService.createProgram(in: context)
+        _ = try FatLossService.importWorkouts(program: program, from: FatLossCalendar.date(2026, 9, 8), days: 7, in: context)
+        let original = try XCTUnwrap(context.fetch(FetchDescriptor<ScheduledWorkout>()).first)
+        let originalID = original.id, templateID = original.templateID
+        let link = try XCTUnwrap(context.fetch(FetchDescriptor<ProgramWorkoutLink>()).first { $0.scheduledWorkoutID == originalID })
+        let itemIDs = Set(try context.fetch(FetchDescriptor<TemplateExercise>()).filter { $0.templateID == templateID }.map(\.id))
+        let exercise = try XCTUnwrap(context.fetch(FetchDescriptor<Exercise>()).first)
+        _ = try DailyPlanService.create(on: original.plannedDate, muscleGroups: ["腿部"], exercises: [
+            DailyPlanExerciseInput(exerciseID: exercise.id, plannedSets: [WorkoutSetPlan(weight: 10, reps: 8)], planPattern: .fixed, restSeconds: 90)
+        ], replaceExistingPlans: true, in: context)
+        let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
+        let retained = try XCTUnwrap(schedules.first { $0.id == originalID })
+        XCTAssertEqual(retained.templateID, templateID)
+        XCTAssertEqual(retained.status, .skipped)
+        XCTAssertEqual(retained.skipReason, "已用当天自选菜单替代")
+        XCTAssertEqual(try context.fetch(FetchDescriptor<ProgramWorkoutLink>()).first { $0.id == link.id }?.scheduledWorkoutID, originalID)
+        XCTAssertTrue(itemIDs.isSubset(of: Set(try context.fetch(FetchDescriptor<TemplateExercise>()).map(\.id))))
+        let backup = try Data(contentsOf: DataExportService.createBackup(in: context))
+        let target = try container()
+        XCTAssertGreaterThan(try DataExportService.importBackup(backup, into: target.mainContext).imported, 0)
+        XCTAssertTrue(try context.fetch(FetchDescriptor<WorkoutSession>()).isEmpty)
+        XCTAssertTrue(try context.fetch(FetchDescriptor<SetLog>()).isEmpty)
+    }
+
+    func testDailyMenuReplacementRetainsSharedTemplatesAndPreviouslySkippedReasons() throws {
+        let store = try container(), context = store.mainContext
+        let date = FatLossCalendar.date(2026, 9, 14)
+        let exercise = Exercise(name: "菜单动作", muscleGroup: "腿部", equipment: "其他")
+        let template = WorkoutTemplate(name: "共享模板", weekday: 2, isActive: false, isOneOff: true, plannedForDate: date)
+        let item = TemplateExercise(templateID: template.id, exerciseID: exercise.id, order: 0, targetSets: 1, minReps: 8, maxReps: 8, targetWeight: 10, restSeconds: 90)
+        let removed = ScheduledWorkout(templateID: template.id, templateName: template.name, plannedDate: date)
+        let other = ScheduledWorkout(templateID: template.id, templateName: template.name, plannedDate: date.addingTimeInterval(86400))
+        let skipped = ScheduledWorkout(templateID: template.id, templateName: template.name, plannedDate: date, status: .skipped,
+            createdAt: date, skipReason: "原取消原因", reminderDate: date.addingTimeInterval(3600))
+        let link = ProgramWorkoutLink(programID: UUID(), scheduledWorkoutID: skipped.id, templateCode: "original", originalDate: date)
+        context.insert(exercise); context.insert(template); context.insert(item)
+        context.insert(removed); context.insert(other); context.insert(skipped); context.insert(link); try context.save()
+        let before = ScheduleManagementState(skipped)
+        let input = DailyPlanExerciseInput(exerciseID: exercise.id, plannedSets: [WorkoutSetPlan(weight: 10, reps: 8)], planPattern: .fixed, restSeconds: 90)
+        let firstMenu = try DailyPlanService.create(on: date, muscleGroups: ["腿部"], exercises: [input], replaceExistingPlans: true, in: context)
+        XCTAssertFalse(try context.fetch(FetchDescriptor<ScheduledWorkout>()).contains { $0.id == removed.id })
+        XCTAssertTrue(try context.fetch(FetchDescriptor<ScheduledWorkout>()).contains { $0.id == other.id })
+        XCTAssertTrue(try context.fetch(FetchDescriptor<WorkoutTemplate>()).contains { $0.id == template.id })
+        XCTAssertTrue(try context.fetch(FetchDescriptor<TemplateExercise>()).contains { $0.id == item.id })
+        XCTAssertEqual(ScheduleManagementState(skipped), before)
+        _ = try DailyPlanService.create(on: date, muscleGroups: ["腿部"], exercises: [input], replaceExistingPlans: true, in: context)
+        XCTAssertFalse(try context.fetch(FetchDescriptor<ScheduledWorkout>()).contains { $0.id == firstMenu.id })
+        XCTAssertFalse(try context.fetch(FetchDescriptor<WorkoutTemplate>()).contains { $0.id == firstMenu.templateID })
+        XCTAssertEqual(ScheduleManagementState(skipped), before)
+        for status in [ScheduleStatus.completed, .inProgress] {
+            skipped.status = status; try context.save()
+            let count = try context.fetchCount(FetchDescriptor<ScheduledWorkout>())
+            XCTAssertThrowsError(try DailyPlanService.create(on: date, muscleGroups: ["腿部"], exercises: [input], replaceExistingPlans: true, in: context))
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), count)
+            XCTAssertEqual(skipped.status, status)
+        }
+    }
+
     func testImportedPlansSurviveRefreshAndRescheduleDoesNotRecreateOriginal() throws {
         let store = try container(), context = store.mainContext
         let program = try FatLossService.createProgram(in: context)

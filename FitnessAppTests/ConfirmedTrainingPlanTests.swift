@@ -136,18 +136,18 @@ final class ConfirmedTrainingPlanTests: XCTestCase {
             context.insert(Exercise(name: item.name, muscleGroup: item.muscle, equipment: item.equipment, volumeUnit: item.unit))
         }
         try context.save()
-        let input = try CoachWeekService.capture(start: start, exception: nil, ruleMethod: CoachWeekService.alternatingMethodVersion, in: context)
+        let input = try CoachWeekService.capture(start: start, exception: nil, now: start, ruleMethod: CoachWeekService.alternatingMethodVersion, in: context)
         let goals = CoachWeekService.defaultGoals(start: start, zone: zone, ruleMethod: CoachWeekService.alternatingMethodVersion)
-        let draft = try CoachWeekService.generate(input: input, goals: goals)
+        let draft = try CoachWeekService.generate(input: input, goals: goals, now: start)
         XCTAssertTrue(draft.days.allSatisfy { $0.blockers.isEmpty }, "\(draft.days.flatMap(\.blockers))")
         XCTAssertTrue(draft.weeklyShortfall?.isEmpty == true, "\(draft.weeklyShortfall ?? [])")
         try CoachWeekService.save(draft, in: context)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), 0)
-        let request = try CoachWeekService.prepareConfirmation(draft, in: context)
+        let request = try CoachWeekService.prepareConfirmation(draft, now: start, in: context)
         try CoachWeekService.validateConfirmation(request, rowID: request.id, rootID: draft.rootID)
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), 5)
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), 5)
         for member in request.members {
             let readback = try XCTUnwrap(ConfirmedDailyTrainingPlanService.readback(id: member.packet.id, in: ModelContext(store)))
@@ -232,7 +232,7 @@ final class ConfirmedTrainingPlanTests: XCTestCase {
         let now = FatLossCalendar.date(2026, 10, 28).addingTimeInterval(12 * 3600)
         let exerciseID = UUID()
         let session = WorkoutSession(templateName: "已完成", plannedDate: FatLossCalendar.date(2026, 10, 27),
-                                     completedAt: FatLossCalendar.date(2026, 10, 27).addingTimeInterval(36000), status: .completed)
+                                     startedAt: FatLossCalendar.date(2026, 10, 27).addingTimeInterval(8 * 3600), completedAt: FatLossCalendar.date(2026, 10, 27).addingTimeInterval(36000), status: .completed)
         let exercise = SessionExercise(sessionID: session.id, exerciseID: exerciseID, exerciseName: "坐姿腿弯举",
             order: 0, targetSets: 1, minReps: 8, maxReps: 10, targetWeight: 30, restSeconds: 90, equipmentSnapshot: "器械")
         let log = SetLog(sessionID: session.id, sessionExerciseID: exercise.id, exerciseID: exerciseID, setNumber: 1,
@@ -343,7 +343,7 @@ final class ConfirmedTrainingPlanTests: XCTestCase {
         bike.volumeUnit = .second
         exercises.forEach(context.insert); context.insert(bike); try context.save()
         let start = FatLossCalendar.date(2026, 11, 2)
-        let baseline = try CoachWeekService.capture(start: start, exception: nil, in: context)
+        let baseline = try CoachWeekService.capture(start: start, exception: nil, now: start, in: context)
         let dates = baseline.preferences.map(\.localDay)
         let goals = dates.enumerated().map { index, day in
             CoachWeekGoal(localDay: day, kind: index == 0 ? .strength : index == 1 ? .cardio : .rest,
@@ -353,7 +353,7 @@ final class ConfirmedTrainingPlanTests: XCTestCase {
             reason: "本人明确确认首日力量加独立Zone2、次日跳绳、其余五日休息；不是默认同日分课",
             goals: goals, confirmation: "隔离测试本人完整确认七日例外及首日独立Zone2")
         let coreException = CoachWeekCoreException(startDay: dates[0], endDay: dates[6], reason: "隔离测试本人确认腹部例外", confirmation: CoachWeekService.coreExceptionConsent, goals: goals)
-        let input = try CoachWeekService.capture(start: start, exception: exception, coreException: coreException, in: context)
+        let input = try CoachWeekService.capture(start: start, exception: exception, coreException: coreException, now: start, in: context)
         let moves = exercises.enumerated().map { index, row -> CoachWeekMovement in
             let sets = (0..<(index == 0 ? 4 : 3)).map { _ in
                 WorkoutSetPlan(weight: 0, reps: 8, weightSide: .unknown, repsSide: .unknown,
@@ -376,18 +376,18 @@ final class ConfirmedTrainingPlanTests: XCTestCase {
         let checkedDays = CoachWeekService.revalidateWeek(days, input: input)
         XCTAssertTrue(checkedDays.allSatisfy { $0.blockers.isEmpty }, checkedDays.flatMap(\.blockers).joined(separator: "；"))
         XCTAssertTrue(CoachWeekService.weeklyShortfalls(checkedDays, input: input).isEmpty)
-        let draft = CoachWeekDraft(id: UUID(), rootID: UUID(), revision: 1, createdAt: .now,
+        let draft = CoachWeekDraft(id: UUID(), rootID: UUID(), revision: 1, createdAt: start,
             sourceFingerprint: try CoachWeekService.fingerprint(input), input: input, days: checkedDays, edits: [], ruleCandidates: [],
             weeklyShortfall: CoachWeekService.weeklyShortfalls(checkedDays, input: input))
         try CoachWeekService.save(draft, in: context)
-        let request = try CoachWeekService.prepareConfirmation(draft, in: context)
+        let request = try CoachWeekService.prepareConfirmation(draft, now: start, in: context)
         let before = try context.fetch(FetchDescriptor<ScheduledWorkout>()).count
-        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, commit: { _ in throw Injected.failure }))
+        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt, commit: { _ in throw Injected.failure }))
         XCTAssertEqual(try context.fetch(FetchDescriptor<ScheduledWorkout>()).count, before)
         XCTAssertFalse(try context.fetch(FetchDescriptor<TrainingCoachRecord>()).contains { $0.id == request.id })
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
         XCTAssertEqual(try context.fetch(FetchDescriptor<ScheduledWorkout>()).count, before + 3)
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
         XCTAssertEqual(try context.fetch(FetchDescriptor<ScheduledWorkout>()).count, before + 3)
         let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
         XCTAssertNotNil(schedules.first { $0.id == request.ropes[0].id }?.jumpRopePlan)
@@ -894,7 +894,8 @@ final class ConfirmedTrainingPlanTests: XCTestCase {
         for number in 1...4 {
             let log = SetLog(sessionID: history.id, sessionExerciseID: historicalExercise.id,
                 exerciseID: exerciseID, setNumber: number, targetWeight: 25, targetReps: 12,
-                actualWeight: 25, actualReps: 12, isCompleted: true, completedAt: history.completedAt)
+                actualWeight: 25, actualReps: 12, rir: number == 1 ? 3 : (number == 2 ? 2 : nil),
+                isPRTest: number == 2 ? true : nil, isCompleted: true, completedAt: history.completedAt)
             context.insert(log)
             historicalSetIDs.append(log.id)
         }
@@ -931,6 +932,7 @@ final class ConfirmedTrainingPlanTests: XCTestCase {
             Set(historicalSetIDs.map { $0.uuidString.lowercased() }))
         XCTAssertTrue(oldLogs.allSatisfy { ($0["actualWeight"] as? Double) == 25 && ($0["actualReps"] as? Int) == 12
             && ($0["isCompleted"] as? Bool) == true })
+        XCTAssertEqual(oldLogs.filter { $0["isPRTest"] as? Bool == true }.compactMap { $0["setNumber"] as? Int }, [2])
 
         let restoredStore = try container(), restored = restoredStore.mainContext
         _ = try DataExportService.importBackup(data, into: restored)
@@ -943,6 +945,11 @@ final class ConfirmedTrainingPlanTests: XCTestCase {
         XCTAssertTrue(restoredLogs.allSatisfy { $0.targetWeight == 0 && $0.actualWeight == 25 && $0.actualReps == 12
             && $0.actualEntrySource == .history && !$0.isActualWeightBlank && !$0.isCompleted && $0.rir == nil })
         XCTAssertEqual(restoredLogs.compactMap(\.sourceHistorySetID), Array(historicalSetIDs.prefix(2)))
+        XCTAssertTrue(restoredLogs.allSatisfy { $0.isPRTest == nil })
+        let restoredHistory = try restored.fetch(FetchDescriptor<SetLog>()).filter { $0.sessionID == history.id }
+            .sorted { $0.setNumber < $1.setNumber }
+        XCTAssertEqual(restoredHistory.map(\.rir), [3, 2, nil, nil])
+        XCTAssertEqual(restoredHistory.map(\.prTestRIR), [nil, 2, nil, nil])
         XCTAssertEqual(try DataExportService.importBackup(data, into: restored).imported, 0)
         XCTAssertEqual(try DataExportService.preview(data).sessions, 2)
     }
@@ -962,8 +969,15 @@ final class ConfirmedTrainingPlanTests: XCTestCase {
         let restored = try XCTUnwrap(JSONSerialization.jsonObject(with: DataExportService.loadBackupData(from: restoredURL)) as? [String: Any])
         let sourceSchedules = try XCTUnwrap(original["schedules"] as? [[String: Any]])
         let restoredSchedules = try XCTUnwrap(restored["schedules"] as? [[String: Any]])
-        XCTAssertEqual(sourceSchedules.first?["plannedDate"] as? String, "2026-10-12T04:00:00Z")
-        XCTAssertEqual(restoredSchedules.first?["plannedDate"] as? String, "2026-10-12T04:00:00Z", "恢复不是一次新的日期选择，不能重新取当天零点")
+        func exactDate(_ encoded: Any?) throws -> Date {
+            let value = try XCTUnwrap(encoded as? String)
+            let decoder = JSONDecoder();decoder.dateDecodingStrategy = BackupDateCoding.decoding
+            return try decoder.decode(Date.self,from: JSONSerialization.data(withJSONObject: value,options: [.fragmentsAllowed]))
+        }
+        let expected = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-10-12T04:00:00Z"))
+        XCTAssertEqual(try exactDate(sourceSchedules.first?["plannedDate"]),expected)
+        XCTAssertEqual(try exactDate(restoredSchedules.first?["plannedDate"]),expected,"恢复不是一次新的日期选择，不能重新取当天零点")
+        XCTAssertEqual(sourceSchedules.first?["plannedDate"] as? String,restoredSchedules.first?["plannedDate"] as? String)
         XCTAssertEqual(restoredSchedules.first?["plannedLocalDay"] as? String, "2026-10-12")
         XCTAssertEqual(restoredSchedules.first?["planSnapshotJSON"] as? String, sourceSchedules.first?["planSnapshotJSON"] as? String)
     }
@@ -1484,7 +1498,7 @@ extension ConfirmedTrainingPlanTests {
         let start = TrainingLocalDate.date(startDay)!
         let zone = TimeZone.current
         let keys = CoachWeekService.dateKeys(start: start, zone: zone)
-        let retainedDay = try CoachWeekService.capture(start: start, exception: nil, in: context).existing.first { $0.id == reviewExistingID }?.localDay
+        let retainedDay = try CoachWeekService.capture(start: start, exception: nil, now: start, in: context).existing.first { $0.id == reviewExistingID }?.localDay
         let goals = keys.enumerated().map { index, key in
             CoachWeekGoal(localDay: key, kind: key == retainedDay ? .strength : includeRope && index == 0 ? .cardio : .rest,
                 focus: key == retainedDay ? reviewFocus : includeRope && index == 0 ? "跳绳" : "", reason: "本人明确恢复周及保留安排")
@@ -1492,7 +1506,7 @@ extension ConfirmedTrainingPlanTests {
         let exception = CoachWeekException(id: UUID(), startDay: keys[0], endDay: keys[6], reason: "恢复周",
             goals: goals, confirmation: "测试本人完整确认恢复周")
         let coreException = CoachWeekCoreException(startDay: keys[0], endDay: keys[6], reason: "测试本人确认恢复周腹部例外", confirmation: CoachWeekService.coreExceptionConsent, goals: goals)
-        let input = try CoachWeekService.capture(start: start, exception: exception, coreException: coreException, in: context)
+        let input = try CoachWeekService.capture(start: start, exception: exception, coreException: coreException, now: start, in: context)
         let plan = JumpRopeMenuPlan(targetCount: 300, activeSeconds: 180, elapsedSeconds: 360, notes: "按实际完成记录")
         let days = goals.enumerated().map { index, goal in
             CoachWeekDay(localDay: goal.localDay,
@@ -1503,15 +1517,15 @@ extension ConfirmedTrainingPlanTests {
                 existing: input.existing.filter { $0.localDay == goal.localDay })
         }
         let checkedDays = CoachWeekService.revalidateWeek(days, input: input)
-        var draft = CoachWeekDraft(id: UUID(), rootID: UUID(), revision: 1, createdAt: .now,
+        var draft = CoachWeekDraft(id: UUID(), rootID: UUID(), revision: 1, createdAt: start,
             sourceFingerprint: try CoachWeekService.fingerprint(input), input: input, days: checkedDays,
             edits: [], ruleCandidates: [], weeklyShortfall: CoachWeekService.weeklyShortfalls(checkedDays, input: input))
         try CoachWeekService.save(draft, in: context)
         if let reviewExistingID {
             draft = try CoachWeekService.reviewPreservedArrangement(draft, existingID: reviewExistingID,
-                kind: .strength, focus: reviewFocus, reason: "本人核对该具体保留安排为\(reviewFocus)部任务；不补写原实际或恢复", in: context)
+                kind: .strength, focus: reviewFocus, reason: "本人核对该具体保留安排为\(reviewFocus)部任务；不补写原实际或恢复", now: start, in: context)
         }
-        return try CoachWeekService.prepareConfirmation(draft, in: context)
+        return try CoachWeekService.prepareConfirmation(draft, now: start, in: context)
     }
 
     func testCoachStrengthAndZone2AreIndependentSameDaySchedules() throws {
@@ -1531,20 +1545,20 @@ extension ConfirmedTrainingPlanTests {
         }
         let exception = CoachWeekException(id: UUID(), startDay: keys[0], endDay: keys[6], reason: "本人完整确认例外周", goals: goals, confirmation: "测试确认")
         let coreException = CoachWeekCoreException(startDay: keys[0], endDay: keys[6], reason: "测试本人确认腹部例外", confirmation: CoachWeekService.coreExceptionConsent, goals: goals)
-        let input = try CoachWeekService.capture(start: start, exception: exception, coreException: coreException, in: context)
-        let generated = try CoachWeekService.generate(input: input, goals: goals)
+        let input = try CoachWeekService.capture(start: start, exception: exception, coreException: coreException, now: start, in: context)
+        let generated = try CoachWeekService.generate(input: input, goals: goals, now: start)
         var days = generated.days
         days[0].zone2 = CoachZone2Plan(mode: cycle.name, durationSeconds: 1800, guidance: "独立时段轻松交谈强度", exerciseID: cycle.id)
         XCTAssertTrue(days[0].blockers.isEmpty, days[0].blockers.joined(separator: "；"))
         let draft = CoachWeekDraft(id: generated.id, rootID: generated.rootID, revision: 1, createdAt: generated.createdAt,
             sourceFingerprint: generated.sourceFingerprint, input: input, days: days, edits: [], ruleCandidates: [], weeklyShortfall: [])
         try CoachWeekService.save(draft, in: context)
-        let request = try CoachWeekService.prepareConfirmation(draft, in: context)
+        let request = try CoachWeekService.prepareConfirmation(draft, now: start, in: context)
         XCTAssertEqual(request.members.count, 2)
         XCTAssertEqual(Set(request.members.map { $0.packet.localDay }).count, 1)
         XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyWeek(expectedPreviews: request.members, in: context))
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
         let schedules = try ModelContext(store).fetch(FetchDescriptor<ScheduledWorkout>())
         XCTAssertEqual(schedules.count, 2)
         XCTAssertEqual(schedules.filter { CardioWorkoutPresentation.plan($0) != nil }.count, 1)
@@ -1554,7 +1568,7 @@ extension ConfirmedTrainingPlanTests {
         let store = try container(), context = store.mainContext
         let request = try ropeWeekRequest(in: context)
         XCTAssertTrue(request.members.isEmpty)
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
         let schedule = try XCTUnwrap(context.fetch(FetchDescriptor<ScheduledWorkout>()).first { $0.id == request.ropes[0].id })
         let originalDate = schedule.plannedDate
         let expectedCivilDate = try XCTUnwrap(MealLocalDay.date(request.ropes[0].localDay,
@@ -1566,7 +1580,7 @@ extension ConfirmedTrainingPlanTests {
         let undo = try ScheduleService.rescheduleManaged(schedule, to: originalDate.addingDays(8), in: context)
         XCTAssertEqual(undo.originalDate, originalDate)
         XCTAssertEqual(try ConfirmedDailyTrainingPlanService.verifiedRopeSchedule(schedule, in: context)?.plannedDate, schedule.plannedDate)
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), 1)
         let backup = try DataExportService.createBackup(in: context)
         defer { try? FileManager.default.removeItem(at: backup) }
@@ -1579,31 +1593,31 @@ extension ConfirmedTrainingPlanTests {
         schedule.plannedDate = schedule.plannedDate.addingDays(1)
         schedule.plannedLocalDay = TrainingLocalDate.key(schedule.plannedDate)
         try context.save()
-        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context))
+        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt))
     }
 
     func testCoachRopeWeekRollsBackAllStagedRecordsAndReportsSaveThenThrow() throws {
         let store = try container(), context = store.mainContext
         let request = try ropeWeekRequest(in: context)
         let count = try context.fetchCount(FetchDescriptor<TrainingCoachRecord>())
-        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, commit: { _ in
+        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt, commit: { _ in
             throw CocoaError(.fileWriteNoPermission)
         }))
         XCTAssertFalse(context.hasChanges)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), 0)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<TrainingCoachRecord>()), count)
-        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, commit: {
+        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt, commit: {
             try $0.save()
             throw CocoaError(.fileWriteNoPermission)
         })) { error in XCTAssertTrue(error.localizedDescription.contains("已提交")) }
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), 1)
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
     }
 
     func testCoachWeekReportsCommittedWhenConcurrentScheduleAppearsAfterPrecommitCheck() throws {
         let store = try container(), context = store.mainContext
         let request = try ropeWeekRequest(in: context, includeRope: false)
-        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, commit: { staging in
+        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt, commit: { staging in
             let other = ModelContext(store)
             let date = TrainingLocalDate.date(request.draft.days[3].localDay)!
             other.insert(ScheduledWorkout(templateID: UUID(), templateName: "并发新增安排", plannedDate: date))
@@ -1617,11 +1631,11 @@ extension ConfirmedTrainingPlanTests {
     func testCoachRopeWeekRejectsUnrecordedTargetMutation() throws {
         let store = try container(), context = store.mainContext
         let request = try ropeWeekRequest(in: context)
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
         let schedule = try XCTUnwrap(context.fetch(FetchDescriptor<ScheduledWorkout>()).first)
         schedule.jumpRopePlan = JumpRopeMenuPlan(targetCount: 999, activeSeconds: nil, elapsedSeconds: nil, notes: "未确认")
         try context.save()
-        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context))
+        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt))
     }
 
     func testCoachPreservedDailyScheduleKeepsOriginalPacketIdentityThroughLegalMove() throws {
@@ -1632,16 +1646,16 @@ extension ConfirmedTrainingPlanTests {
         _ = try ConfirmedDailyTrainingPlanService.apply(expectedPreview: preview, in: context)
         let request = try ropeWeekRequest(in: context, includeRope: false, reviewExistingID: packet.id, reviewFocus: "腿")
         XCTAssertEqual(request.draft.input.existing.first { $0.id == packet.id }?.confirmedPacketDigest, preview.packetSHA256)
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
         let schedule = try XCTUnwrap(context.fetch(FetchDescriptor<ScheduledWorkout>()).first { $0.id == packet.id })
         _ = try ScheduleService.rescheduleManaged(schedule, to: schedule.plannedDate.addingDays(8), in: context)
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), 1)
         var changed = schedule.planSnapshot
         changed[0].plannedSets[0].weight += 1
         schedule.planSnapshot = changed
         try context.save()
-        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context))
+        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt))
     }
 
     func testCoachInProgressBaselineAllowsAppendAndCompletionButProtectsCompletedActuals() throws {
@@ -1658,19 +1672,82 @@ extension ConfirmedTrainingPlanTests {
         let unfinished = SetLog(sessionID: session.id, sessionExerciseID: item.id, exerciseID: exerciseID,
             setNumber: 2, targetWeight: 10, targetReps: 8, actualWeight: 0, actualReps: 0, isCompleted: false)
         context.insert(session); context.insert(item); context.insert(completed); context.insert(unfinished); try context.save()
+        let originalExercise = Exercise(name: "封存计划动作", muscleGroup: "胸部", equipment: "哑铃")
+        let temporaryExercise = Exercise(name: "临时添加动作", muscleGroup: "胸部", equipment: "哑铃")
+        context.insert(originalExercise)
+        context.insert(temporaryExercise)
+        try context.save()
+        let original = try WorkoutService.addExercise(originalExercise, to: session, in: context)
+        let originalID = original.id
         let request = try ropeWeekRequest(in: context, includeRope: false, startDay: TrainingLocalDate.key(date), reviewExistingID: session.id)
         XCTAssertNotNil(request.draft.input.existing.first { $0.id == session.id }?.actualBaselineJSON)
         XCTAssertTrue(request.draft.input.retainedReviews?.contains { $0.existingID == session.id } == true)
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
+        XCTAssertThrowsError(try WorkoutService.removeExercise(original, from: session, confirmingDraftRemoval: true, in: context))
+        XCTAssertTrue(try context.fetch(FetchDescriptor<SessionExercise>()).contains { $0.id == originalID })
+        let temporary = try WorkoutService.addExercise(temporaryExercise, to: session, in: context)
+        let temporaryID = temporary.id
+        try WorkoutService.removeExercise(temporary, from: session, confirmingDraftRemoval: true, in: context)
+        XCTAssertFalse(try context.fetch(FetchDescriptor<SessionExercise>()).contains { $0.id == temporaryID })
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
         unfinished.actualWeight = 10; unfinished.actualReps = 9; unfinished.isCompleted = true
         let additional = SetLog(sessionID: session.id, sessionExerciseID: item.id, exerciseID: exerciseID,
             setNumber: 3, targetWeight: 10, targetReps: 8, actualWeight: 10, actualReps: 8, isCompleted: true)
         context.insert(additional)
         session.status = .completed; session.completedAt = .now
         try context.save()
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
         completed.actualReps += 1; try context.save()
-        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context))
+        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt))
+    }
+
+    func testCoachInProgressBaselineReplaysOwnerTargetsAndReplacement() throws {
+        let store = try container(), context = store.mainContext
+        let date = Date.now.startOfDay
+        let session = WorkoutSession(templateName: "进行中训练", plannedDate: date)
+        session.trainingLocalDay = TrainingLocalDate.key(date)
+        session.trainingTimeZoneIdentifier = TimeZone.current.identifier
+        let exerciseID = UUID()
+        let item = SessionExercise(sessionID: session.id, exerciseID: exerciseID, exerciseName: "测试动作", order: 0,
+            targetSets: 3, minReps: 8, maxReps: 8, targetWeight: 10, restSeconds: 90, equipmentSnapshot: "哑铃")
+        let completed = SetLog(sessionID: session.id, sessionExerciseID: item.id, exerciseID: exerciseID,
+            setNumber: 1, targetWeight: 10, targetReps: 8, actualWeight: 10, actualReps: 8, isCompleted: true,
+            actualEntrySource: .manual)
+        let pending = [2, 3].map { number in
+            SetLog(sessionID: session.id, sessionExerciseID: item.id, exerciseID: exerciseID,
+                setNumber: number, targetWeight: 10, targetReps: 8, actualWeight: 10, actualReps: 8, actualEntrySource: .plan)
+        }
+        context.insert(session)
+        context.insert(item)
+        context.insert(completed)
+        pending.forEach(context.insert)
+        try context.save()
+        let request = try ropeWeekRequest(in: context, includeRope: false, startDay: TrainingLocalDate.key(date), reviewExistingID: session.id)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
+
+        let targetEdit = try WorkoutService.reviewRemainingPlan(sessionID: session.id, in: context)
+        try WorkoutService.saveRemainingPlan(.init(order: [item.id], targets: [pending[0].id: .init(weight: 12, reps: 9)],
+            replacement: nil), expected: targetEdit, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
+        pending[0].isCompleted = true
+        let alternate = Exercise(name: "测试替换动作", muscleGroup: "胸部", equipment: "哑铃")
+        context.insert(alternate)
+        try context.save()
+        let replacement = try WorkoutService.reviewRemainingPlan(sessionID: session.id, in: context)
+        try WorkoutService.saveRemainingPlan(.init(order: [item.id], targets: [:],
+            replacement: .init(movementID: item.id, exerciseID: alternate.id,
+                configuration: .init(pattern: .fixed, plannedSets: [.init(weight: 6, reps: 10)],
+                    restSeconds: 90, previousDate: nil))), expected: replacement, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
+        let receipts = try context.fetch(FetchDescriptor<TrainingCoachRecord>()).filter { $0.kind == "active_plan_remaining_edit" }
+        XCTAssertEqual(receipts.map(\.sequence).sorted(), [1, 2])
+        XCTAssertEqual(completed.actualReps, 8)
+        XCTAssertTrue(pending[0].isCompleted)
+        XCTAssertNotNil(pending[1].reductionOrder)
+
+        completed.actualReps += 1
+        try context.save()
+        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt))
     }
 
     func testCoachBackupRestoresValidActivationAndRollbackChain() throws {
@@ -1816,7 +1893,7 @@ extension ConfirmedTrainingPlanTests {
         XCTAssertEqual(ConfirmedDailyTrainingPlanService.auditCoachWeekRequest(request, in: context), .unknown)
         context.delete(malformed); try context.save()
         XCTAssertEqual(ConfirmedDailyTrainingPlanService.auditCoachWeekRequest(request, in: context), .safelyAbsent)
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
         XCTAssertEqual(ConfirmedDailyTrainingPlanService.auditCoachWeekRequest(request, in: context), .committed)
     }
 
@@ -1824,11 +1901,11 @@ extension ConfirmedTrainingPlanTests {
         let store = try container(), context = store.mainContext
         let request = try ropeWeekRequest(in: context, includeRope: false)
         XCTAssertTrue(request.members.isEmpty && request.ropes.isEmpty)
-        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, commit: { _ in }))
+        XCTAssertThrowsError(try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt, commit: { _ in }))
         XCTAssertFalse(context.hasChanges)
         XCTAssertFalse(try context.fetch(FetchDescriptor<TrainingCoachRecord>()).contains { $0.id == request.id })
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
+        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: request.draft.createdAt)
         XCTAssertEqual(try context.fetch(FetchDescriptor<TrainingCoachRecord>()).filter { $0.id == request.id }.count, 1)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), 0)
     }
@@ -1892,7 +1969,7 @@ extension ConfirmedTrainingPlanTests {
         XCTAssertFalse(context.hasChanges)
     }
 
-    func testSingleDayPreservesTwentySetPrescriptionsOtherDatesAndBlankActuals() throws {
+    func testSingleDayPreservesPrescriptionsAndPrefillsPlanRepsWhileLoadStaysBlank() throws {
         let store = try container(), context = store.mainContext
         let input = try dailyPacket(in: context)
         let other = ScheduledWorkout(templateID: UUID(), templateName: "其他日保留", plannedDate: FatLossCalendar.date(2026, 10, 18))
@@ -1933,11 +2010,11 @@ extension ConfirmedTrainingPlanTests {
         _ = try WorkoutService.start(schedule: schedule, in: context)
         let logs = try context.fetch(FetchDescriptor<SetLog>())
         XCTAssertEqual(logs.count, 20)
-        XCTAssertTrue(logs.allSatisfy { !$0.isCompleted && $0.actualEntrySource == .blank && $0.isActualWeightBlank && $0.actualReps == 0 && $0.rir == nil })
+        XCTAssertTrue(logs.allSatisfy { !$0.isCompleted && $0.actualReps == $0.targetReps && ($0.targetWeight == 0 ? $0.isActualWeightBlank : $0.actualWeight == $0.targetWeight) && $0.rir == nil })
         XCTAssertEqual(logs.filter { $0.targetWeight == 15 }.count, 7)
         let activeExercise = try XCTUnwrap(context.fetch(FetchDescriptor<SessionExercise>()).first)
         try WorkoutService.restorePlanDefaults(for: activeExercise, in: context)
-        XCTAssertTrue(logs.allSatisfy { $0.actualReps == 0 && !$0.isCompleted && $0.actualEntrySource == .blank })
+        XCTAssertTrue(logs.allSatisfy { $0.actualReps == $0.targetReps && !$0.isCompleted && $0.sourceHistorySetID == nil })
     }
 
     func testSingleDayConflictsAndChangedPreviewDoNotOverwrite() throws {
@@ -2075,6 +2152,33 @@ extension ConfirmedTrainingPlanTests {
         schedule.planSnapshot = changed
         try context.save()
         XCTAssertThrowsError(try ConfirmedTrainingPlanService.readback(code: input.snapshot.code, in: context))
+    }
+
+    func testEditedWeeklyExerciseNotesReachTrainingWithoutChangingTheConfirmedPlan() throws {
+        let store = try container(), context = store.mainContext
+        let input = try packet(in: context)
+        let preview = try ConfirmedTrainingPlanService.preview(input, in: context)
+        let original = try ConfirmedTrainingPlanService.apply(expectedPreview: preview, in: context).readback
+        let id = try XCTUnwrap(original.scheduleIDs.first)
+        let oldExercise = try XCTUnwrap(original.schedules.first?.exercises.first)
+        let baseline = try ScheduledPlanEditService.begin(scheduleID: id, in: context)
+        guard case .strength(var draft)? = baseline.draft else { return XCTFail("已确认力量课应可编辑") }
+        let opening = "一般热身后穿插核心稳定练习，主项工作组按原休息。"
+        draft.exercises[0].exerciseNotes = oldExercise.exerciseNotes + "\n" + opening
+        let edited = try ScheduledPlanEditService.save(.strength(draft), expected: baseline, in: context)
+        let readback = try XCTUnwrap(ConfirmedTrainingPlanService.readback(code: input.snapshot.code, in: context))
+        let current = try XCTUnwrap(readback.schedules.first?.exercises.first)
+        XCTAssertEqual(readback.scheduleIDs, original.scheduleIDs)
+        XCTAssertEqual(readback.snapshot.confirmedImport?.packetSHA256, original.snapshot.confirmedImport?.packetSHA256)
+        XCTAssertEqual(readback.snapshot.strengthWorkouts, original.snapshot.strengthWorkouts)
+        XCTAssertEqual(current.exerciseID, oldExercise.exerciseID)
+        XCTAssertEqual(current.plannedSets, oldExercise.plannedSets)
+        XCTAssertEqual(current.restSeconds, oldExercise.restSeconds)
+        XCTAssertTrue(current.exerciseNotes.hasSuffix(opening))
+        let sessionID = try WorkoutService.start(schedule: edited, in: context)
+        let started = try XCTUnwrap(context.fetch(FetchDescriptor<SessionExercise>()).first { $0.sessionID == sessionID })
+        XCTAssertEqual(started.exerciseNotes, current.exerciseNotes)
+        XCTAssertThrowsError(try ScheduledPlanEditService.begin(scheduleID: id, in: context))
     }
 
     func testConfirmedRescheduleUsesSelectedCivilDayAndZoneAcrossDSTAndUndo() throws {
@@ -2444,6 +2548,13 @@ extension ConfirmedTrainingPlanTests {
         let schedule = try XCTUnwrap(context.fetch(FetchDescriptor<ScheduledWorkout>()).first)
         let sessionID = try WorkoutService.start(schedule: schedule, in: context)
         let session = try XCTUnwrap(context.fetch(FetchDescriptor<WorkoutSession>()).first { $0.id == sessionID })
+        for log in try context.fetch(FetchDescriptor<SetLog>()) where log.sessionID == sessionID {
+            log.actualWeight = 0
+            log.actualReps = 0
+            log.actualEntrySource = .blank
+            log.actualWeightIsBlank = true
+            log.sourceHistorySetID = nil
+        }
         try WorkoutService.discard(session: session, schedules: [schedule], in: context)
         session.startTimeKnownRaw = nil
         session.restModeRaw = nil

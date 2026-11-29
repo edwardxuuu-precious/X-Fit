@@ -86,7 +86,8 @@ def model_snapshot(store, baseline=None):
                 if table not in baseline or not set(baseline[table]['columns']) <= set(columns):
                     raise RuntimeError('A source model or field is missing: ' + table)
                 extra = set(columns) - set(baseline[table]['columns'])
-                allowed = {'ZSCHEDULEDWORKOUT': {'ZJUMPROPEPLANJSON'},
+                allowed = {'ZEXERCISE': {'ZTECHNIQUEGUIDEJSON'},
+                           'ZSCHEDULEDWORKOUT': {'ZJUMPROPEPLANJSON'},
                            'ZJUMPROPEENTRY': {'ZSCHEDULEDWORKOUTID'},
                            'ZWORKOUTSESSION': {'ZCARDIORESISTANCELEVEL'}}.get(table, set())
                 if not extra <= allowed:

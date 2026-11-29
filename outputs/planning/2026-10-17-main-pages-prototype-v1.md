@@ -2,11 +2,11 @@
 
 **当前状态补注（2026-10-18）：本人已明确确认按A V3开始开发。原生实现、历史保护和验证结果统一维护在[正式需求REQ-20261017-235901](../../docs/requirements/2026-10-17/235901_editorial-v3-training-loop.md)。下文“原型未修改App/等待确认”等文字保留形成当时的边界，不代表当前开发状态。**
 
-**原生视觉返修（2026-10-18）：本人否定首轮原生视觉；本地已按原选A修正版式与导航，视觉仍待本人审阅。[实际四页与修改前后对照](../prototypes/2026-10-17-main-pages-v1/visual-review.html)展示模拟器隔离数据，当前验证统一回写上述正式需求。**
+**原生视觉返修（2026-10-18）：本人否定首轮原生视觉；本地已按原选A修正版式与导航，视觉仍待本人审阅。[实际四页与修改前后对照](../design/prototypes/2026-10-17-main-pages-v1/visual-review.html)展示模拟器隔离数据，当前验证统一回写上述正式需求。**
 
 日期：2026-10-17。交付范围：优化方案、可点击独立原型及本轮试走结论。**等待本人审阅确认后再开发App**；本轮没有修改生产Swift代码、配置、模型、训练档案或手机数据，也没有创建已确认开发需求、安装、提交或发布。
 
-- [打开单文件原型](../prototypes/2026-10-17-main-pages-v1/index.html)：双击即可运行，不依赖服务器或网络；状态只在内存，刷新重置。
+- [打开单文件原型](../design/prototypes/2026-10-17-main-pages-v1/index.html)：双击即可运行，不依赖服务器或网络；状态只在内存，刷新重置。
 - 本机预览地址：`http://127.0.0.1:55853/`，只在当前Mac可用，预览进程停止后改用HTML文件。
 - [上一轮对标报告](2026-10-17-app-entry-benchmarks.md)保留为来源；本文负责本版方案及确认范围，避免重复维护两份方案正文。
 
@@ -24,7 +24,7 @@
 | 复盘 | 一句结论和三个调整重点；依据、已知反馈默认折叠；动作详情返回原来的复盘或计划 | 首屏可见三个重点，底部下一步可达 |
 | 恢复与计划 | 一次一题，增加返回上一题并保留答案；完整计划直接显示重量、记重口径、组次、余力/技术目标和休息；热身/依据/调整点开看 | 缺恢复先补恢复；已补但未选日期/核对或有日期冲突时禁用确认；旧确认版本保留入口 |
 
-入口：[A优化版四页](http://127.0.0.1:55853/?variant=A&view=overview)、[A交互预览](http://127.0.0.1:55853/?variant=A&view=single)。也可双击[HTML文件](../prototypes/2026-10-17-main-pages-v1/index.html)。图片已内嵌，刷新/重置清空演示状态。
+入口：[A优化版四页](http://127.0.0.1:55853/?variant=A&view=overview)、[A交互预览](http://127.0.0.1:55853/?variant=A&view=single)。也可双击[HTML文件](../design/prototypes/2026-10-17-main-pages-v1/index.html)。图片已内嵌，刷新/重置清空演示状态。
 
 原型目录沿用V1路径；方案和原型均在同一文件持续更新。训练剂量仍引用既有10/17复盘02候选，本轮没有创建新处方或改动训练档案。
 
@@ -172,7 +172,7 @@ App先取得场次、实际组、原处方、动作质量/感受及已有身体/
 - 手机宽度实际390 CSS像素时，页面、内容和内容滚动宽度均390，切换栏331；底部主按钮位于可视区域。已恢复默认视口并重置为A四页概览。
 - 内嵌脚本`node --check`通过，本轮观察控制台无error。一次性原型没有新增自动化测试，不代表App回归或真人接受。
 
-V3截图：[四页优化](../prototypes/2026-10-17-main-pages-v1/screenshots-v3/A-overview.jpg)、[复盘首屏](../prototypes/2026-10-17-main-pages-v1/screenshots-v3/review.jpg)、[计划](../prototypes/2026-10-17-main-pages-v1/screenshots-v3/plan.jpg)、[单题反馈](../prototypes/2026-10-17-main-pages-v1/screenshots-v3/feedback.jpg)、[已安排首页](../prototypes/2026-10-17-main-pages-v1/screenshots-v3/training-confirmed.jpg)、[原确认完整快照](../prototypes/2026-10-17-main-pages-v1/screenshots-v3/saved-version.jpg)、[窄屏复盘](../prototypes/2026-10-17-main-pages-v1/screenshots-v3/narrow-review.jpg)。均为浏览器内存原型，截图中的餐食、恢复填写和新安排是演示。
+旧浏览器原型的22份静态截图已按[本次清理记录](../storage-retirement/20261103-aggressive-cleanup.json)退役；A/B/C取舍、V3确认、方案正文、可运行HTML和原生对照仍保留。原型不是手机或效果验收。
 
 范围仍为可点击优化原型。本人对A的偏好已取得，V3可用性和后续开发范围仍待审阅；未新增正式开发需求、生产代码修改、安装或发布。
 
@@ -181,7 +181,6 @@ V3截图：[四页优化](../prototypes/2026-10-17-main-pages-v1/screenshots-v3/
 
 V2形成时实际点击：三种视觉的四页概览、复盘默认折叠/手动展开、单题恢复反馈、六项紧凑处方、日期与完整计划勾选确认。390 CSS像素下页面与内容总宽均为390，切换栏331像素，无横向溢出；主操作固定可达，默认视口已恢复。确认结果显示本页演示安排，原始17/20仍保留；未把排版精简当作App开发或真人接受。
 
-V2截图：[A四页](../prototypes/2026-10-17-main-pages-v1/screenshots-v2/A-overview.jpg)、[B四页](../prototypes/2026-10-17-main-pages-v1/screenshots-v2/B-overview.jpg)、[C四页](../prototypes/2026-10-17-main-pages-v1/screenshots-v2/C-overview.jpg)、[单题反馈](../prototypes/2026-10-17-main-pages-v1/screenshots-v2/feedback.jpg)、[精简复盘](../prototypes/2026-10-17-main-pages-v1/screenshots-v2/review.jpg)、[窄屏复盘](../prototypes/2026-10-17-main-pages-v1/screenshots-v2/narrow-review.jpg)。
 
 ### V1形成时的记录（历史，不代表当前视觉）
 
@@ -189,7 +188,6 @@ V2截图：[A四页](../prototypes/2026-10-17-main-pages-v1/screenshots-v2/A-ove
 
 观察结果：关键恢复未知时确认保持0条安排；日期冲突时保持0条且原项不改；另选日期后形成1条已安排；新增有变化的恢复后显示V2未确认、原V1安排仍1条；回执未取得时显示0条已安排/1条待核对，核对后变为1条，没有新增第二条。窄屏实际布局390 CSS像素，页面总宽390、手机内容宽363/滚动内容宽363，无横向溢出；大字模式的计划可滚动阅读。默认视口已恢复。
 
-原型截图：[训练](../prototypes/2026-10-17-main-pages-v1/screenshots/01-training.jpg)、[饮食](../prototypes/2026-10-17-main-pages-v1/screenshots/02-food.jpg)、[进展](../prototypes/2026-10-17-main-pages-v1/screenshots/03-progress.jpg)、[我的](../prototypes/2026-10-17-main-pages-v1/screenshots/04-profile.jpg)、[复盘](../prototypes/2026-10-17-main-pages-v1/screenshots/05-review.jpg)、[完整计划入口](../prototypes/2026-10-17-main-pages-v1/screenshots/06-plan.jpg)、[确认结果](../prototypes/2026-10-17-main-pages-v1/screenshots/07-confirmed.jpg)、[窄屏大字](../prototypes/2026-10-17-main-pages-v1/screenshots/narrow-large-plan.jpg)。截图均为本地原型，包含演示反馈/安排，不是App真机截图。
 
 目前支持的结论仅是：原型中的状态和导航可以按所列情景操作；尚未取得本人的可用性反馈，也没有App代码、持久化、计划分析服务、真实导入、设备、通知或医学有效性验证。原型结构若让本人感觉反馈过重或草案入口仍不清楚，优先简化层级与提问，未确认前不进入App开发。
 

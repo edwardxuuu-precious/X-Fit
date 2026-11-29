@@ -16,7 +16,7 @@ final class MealPhotoBackupTests: XCTestCase {
         try source.mainContext.save()
         let data = try Data(contentsOf: DataExportService.createBackup(in: source.mainContext))
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        json["schemaVersion"] = 14
+        json = BackupTestWire.legacy(json, version: 14)
         json.removeValue(forKey: "mealPhotoAssets")
         _ = try DataExportService.importBackup(JSONSerialization.data(withJSONObject: json), into: destination.mainContext)
         let restored = try XCTUnwrap(destination.mainContext.fetch(FetchDescriptor<MealEntry>()).first)

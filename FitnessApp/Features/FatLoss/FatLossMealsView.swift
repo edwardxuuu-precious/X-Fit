@@ -140,15 +140,21 @@ struct FatLossMenuPreview: View {
         }.scrollContentBackground(.hidden).sprintPage().fatLossCalendar().navigationTitle("14 天餐单预览")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("导入") {
-                        do {
-                            _ = try FatLossService.importMeals(program: program, from: startDate, days: allRemaining ? program.executionDays : 14, in: context)
-                            dismiss()
-                        } catch { errorMessage = error.localizedDescription }
-                    }.accessibilityIdentifier("确认导入餐单")
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button("导入") {
+                    do {
+                        _ = try FatLossService.importMeals(program: program, from: startDate, days: allRemaining ? program.executionDays : 14, in: context)
+                        dismiss()
+                    } catch { errorMessage = error.localizedDescription }
                 }
-            }.fatLossError($errorMessage)
+                .buttonStyle(SprintPrimaryButtonStyle())
+                .accessibilityIdentifier("确认导入餐单")
+                .padding(.horizontal, AppTheme.pageMargin)
+                .padding(.vertical, 8)
+                .background(AppTheme.background)
+            }
+            .fatLossError($errorMessage)
     }
 }
 
@@ -209,8 +215,9 @@ struct FatLossRecipeView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Button { showsSteps.toggle() } label: {
                     Label(showsSteps ? "查看食材" : "查看做法", systemImage: showsSteps ? "carrot" : "list.number")
-                        .neonButtonStyle()
-                }.accessibilityIdentifier("食谱-切换内容")
+                }
+                    .buttonStyle(SprintPrimaryButtonStyle())
+                    .accessibilityIdentifier("食谱-切换内容")
                     .padding(.horizontal, 20).padding(.vertical, 12).background(AppTheme.background)
             }
     }
@@ -307,8 +314,9 @@ struct FatLossPrepView: View {
                 if !meals.isEmpty {
                     ShareLink(item: FatLossService.prepText(program: program, date: date, meals: meals)) {
                         Label(typeSize.isAccessibilitySize ? "分享备餐单" : "分享给备餐人", systemImage: "square.and.arrow.up")
-                            .neonButtonStyle()
-                    }.accessibilityIdentifier("备餐-底部分享")
+                    }
+                        .buttonStyle(SprintPrimaryButtonStyle())
+                        .accessibilityIdentifier("备餐-底部分享")
                         .padding(.horizontal, 20).padding(.vertical, 12)
                         .background(AppTheme.background)
                 }

@@ -15,6 +15,7 @@ struct AppSettingsView: View {
         _selectedMode = State(initialValue: initialMode)
     }
 
+    @Environment(AppleWatchCyclingSync.self) private var cycling
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query private var schedules: [ScheduledWorkout]
@@ -67,16 +68,33 @@ struct AppSettingsView: View {
                         SprintPageHeader(title: "设置", icon: "slider.horizontal.3")
                         reminderCard
                         healthCard
-                        terminologyCard
                     } else {
                         dataCard
                     }
-                    DisclosureGroup("关于 X-Fit") {
+                    DisclosureGroup {
                         VStack(alignment: .leading, spacing: 8) {
+                            Image("BrandMark").resizable().scaledToFit()
+                                .frame(width: 56, height: 56).accessibilityHidden(true)
                             Text(appVersionText).font(.subheadline.weight(.semibold))
                             Text(dataStorageDescription)
                                 .font(.caption).foregroundStyle(AppTheme.secondaryText)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Link("动作感受表情：OpenMoji", destination: URL(string: "https://openmoji.org/")!)
+                                    .frame(minHeight: AppTheme.minimumTouchTarget, alignment: .leading)
+                                    .accessibilityIdentifier("设置-OpenMoji")
+                                Link("许可：CC BY-SA 4.0", destination: URL(string: "https://creativecommons.org/licenses/by-sa/4.0/")!)
+                                    .frame(minHeight: AppTheme.minimumTouchTarget, alignment: .leading)
+                                    .accessibilityIdentifier("设置-表情许可")
+                                Text("线稿已裁切并随主题着色。")
+                            }
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.secondaryText)
+                            .tint(AppTheme.secondaryText)
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
+                    } label: {
+                        Text("关于渐强")
+                            .frame(minHeight: AppTheme.minimumTouchTarget, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
                     .font(.subheadline).tint(AppTheme.secondaryText)
                     .padding(.vertical, 6)
@@ -103,7 +121,7 @@ struct AppSettingsView: View {
             handleImportSelection(result)
         }
         .confirmationDialog(
-            "导入 X-Fit 备份？",
+            "导入渐强备份？",
             isPresented: $showImportConfirmation,
             titleVisibility: .visible
         ) {
@@ -166,7 +184,7 @@ struct AppSettingsView: View {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "未知"
         let build = info?["CFBundleVersion"] as? String ?? "未知"
-        return "X-Fit \(version) (\(build))"
+        return "渐强 \(version) (\(build))"
     }
 
     private var reminderCard: some View {
@@ -213,6 +231,27 @@ struct AppSettingsView: View {
             }
             .font(.caption).tint(AppTheme.secondaryText)
             .accessibilityIdentifier("设置-健康数据说明")
+            Divider()
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle("同步 Apple Watch 骑行", isOn: Binding(
+                    get: { cycling.isEnabled }, set: { enabled in
+                        Task {
+                            do { try await cycling.setEnabled(enabled) }
+                            catch { errorMessage = "未能更改骑行同步。\(error.localizedDescription)" }
+                        }
+                    }
+                ))
+                .tint(AppTheme.ink)
+                .disabled(cycling.isRequestingAuthorization)
+                .accessibilityIdentifier("设置-同步 Apple Watch 骑行")
+                Text("开启后，打开渐强时读取新完成的骑行摘要。已读取的摘要仅保存在这台设备。")
+                    .font(.caption).foregroundStyle(AppTheme.secondaryText)
+                if cycling.isEnabled || cycling.status == .storageUnavailable || cycling.isRequestingAuthorization {
+                    Text(cycling.isRequestingAuthorization ? "正在请求读取权限" : cycling.status.label)
+                        .font(.caption).foregroundStyle(AppTheme.secondaryText)
+                        .accessibilityIdentifier("设置-骑行同步状态")
+                }
+            }
         }.cardSurface()
     }
 
@@ -232,9 +271,8 @@ struct AppSettingsView: View {
                 SprintPageHeader(title: "数据", icon: "externaldrive")
                 Button { prepareBackup() } label: {
                     Label("生成 JSON 备份", systemImage: "arrow.up.doc")
-                        .frame(maxWidth: .infinity)
                 }
-                .neonButtonStyle()
+                .buttonStyle(SprintPrimaryButtonStyle())
                 .accessibilityIdentifier("设置-生成备份")
                 if let backupURL {
                     ShareLink(item: backupURL) {
@@ -268,6 +306,14 @@ struct AppSettingsView: View {
                 }
             }.buttonStyle(.plain).cardSurface(padding: 0)
 
+            VStack(alignment: .leading, spacing: 10) {
+                SprintSectionHeading(title: "动作库维护", icon: "character.book.closed")
+                Text("确认动作名称、别名与动作身份。未唯一解析的动作属于待审核的一部分；请逐项核对后决定。")
+                    .font(.caption).foregroundStyle(AppTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                terminologyCard
+            }
+
             DisclosureGroup("备份与恢复说明") {
                 Text("完整 JSON 用于恢复本地数据；训练 CSV 用于查看逐组记录。导入前会先预检，相同 UUID 的现有记录会跳过。")
                     .font(.caption).foregroundStyle(AppTheme.secondaryText).padding(.top, 8)
@@ -297,7 +343,7 @@ struct AppSettingsView: View {
             ExerciseTerminologyReviewView()
         } label: {
             if dynamicTypeSize.isAccessibilitySize {
-                settingsLabel("动作名称审核", detail: "待审核 \(pending) 个 · 未唯一解析 \(unresolved) 个", icon: "character.book.closed")
+                settingsLabel("动作名称审核", detail: "待审核 \(pending) 个，其中 \(unresolved) 个未唯一解析", icon: "character.book.closed")
             } else {
               HStack(spacing: 12) {
                 SprintIcon(systemName: "character.book.closed", size: 40)
@@ -305,7 +351,7 @@ struct AppSettingsView: View {
                     Text("动作名称审核")
                         .font(.subheadline.bold())
                         .foregroundStyle(AppTheme.ink)
-                    Text("待审核 \(pending) 个 · 未唯一解析 \(unresolved) 个")
+                    Text("待审核 \(pending) 个，其中 \(unresolved) 个未唯一解析")
                         .font(.caption2)
                         .foregroundStyle(AppTheme.secondaryText)
                 }

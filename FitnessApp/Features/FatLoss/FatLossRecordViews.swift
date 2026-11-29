@@ -319,7 +319,8 @@ struct FatLossReviewView: View {
             }.padding(20)
         }.sprintPage().fatLossCalendar().fatLossInput().navigationTitle("每周复盘").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                Button(action: saveReview) { Text("保存本周复盘").neonButtonStyle() }
+                Button("保存本周复盘", action: saveReview)
+                    .buttonStyle(SprintPrimaryButtonStyle())
                     .disabled(FatLossCalendar.day(endDate) > FatLossCalendar.day(.now))
                     .accessibilityIdentifier("复盘-底部保存")
                     .padding(.horizontal, 20).padding(.vertical, 12).background(AppTheme.background)

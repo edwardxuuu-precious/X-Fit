@@ -269,11 +269,277 @@ final class ScheduleAndDataTests: XCTestCase {
         session.status = .completed
         snapshot.equipmentSnapshot = nil
         XCTAssertEqual(resolve()?.equipmentVerified, false)
+        XCTAssertEqual(resolve()?.equipmentMatch, .unknown)
+        XCTAssertEqual(resolve()?.prefillableSet(at: 0, unit: .kilogram)?.id, first.id)
         snapshot.equipmentSnapshot = "哑铃"
         first.actualRepsSideRaw = nil
         XCTAssertEqual(resolve()?.sets.first?.repsSide, .unknown)
-        XCTAssertEqual(resolve()?.sets.first?.canPrefill(unit: .kilogram), false)
+        XCTAssertEqual(resolve()?.sets.first?.canPrefill(unit: .kilogram), true)
         XCTAssertEqual(first.actualWeight, 25)
+    }
+
+    private func insertInitialBlankWorkout(plans: [WorkoutSetPlan] = [
+        WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank)
+    ], in context: ModelContext) -> (session: WorkoutSession, exercise: SessionExercise, logs: [SetLog]) {
+        let session = WorkoutSession(templateName: "旧初始空组", plannedDate: .now, notes: "保留会话备注")
+        let exercise = SessionExercise(sessionID: session.id, exerciseID: UUID(), exerciseName: "待录入动作",
+            order: 0, targetSets: plans.count, minReps: plans.map(\.reps).min() ?? 1,
+            maxReps: plans.map(\.reps).max() ?? 1, targetWeight: plans.first?.weight ?? 0,
+            restSeconds: 120, exerciseNotes: "保留原说明", plannedSets: plans,
+            exerciseStartedAt: session.startedAt, equipmentSnapshot: "器械A")
+        context.insert(session)
+        context.insert(exercise)
+        let logs = plans.enumerated().map { index, plan in
+            SetLog(sessionID: session.id, sessionExerciseID: exercise.id, exerciseID: exercise.exerciseID,
+                setNumber: index + 1, targetWeight: plan.weight, targetReps: plan.reps,
+                actualWeight: 0, actualReps: 0, targetWeightSide: plan.weightSide, targetRepsSide: plan.repsSide,
+                actualEntrySource: .blank, actualWeightIsBlank: true)
+        }
+        for log in logs { context.insert(log) }
+        return (session, exercise, logs)
+    }
+
+    private func initialBlankRowState(_ row: SetLog) -> [String: String] {
+        ["id": row.id.uuidString, "sessionID": row.sessionID.uuidString,
+         "sessionExerciseID": row.sessionExerciseID.uuidString, "exerciseID": row.exerciseID.uuidString,
+         "setNumber": String(row.setNumber), "reductionOrder": String(describing: row.reductionOrder),
+         "targetWeight": String(row.targetWeight), "targetReps": String(row.targetReps),
+         "actualWeight": String(row.actualWeight), "actualReps": String(row.actualReps),
+         "rir": String(describing: row.rir), "isWarmup": String(row.isWarmup), "isCompleted": String(row.isCompleted),
+         "startedAt": String(describing: row.startedAt), "completedAt": String(describing: row.completedAt),
+         "restStartedAt": String(describing: row.restStartedAt), "restEndedAt": String(describing: row.restEndedAt),
+         "restDurationSeconds": String(describing: row.restDurationSeconds),
+         "targetWeightSideRaw": String(describing: row.targetWeightSideRaw),
+         "targetRepsSideRaw": String(describing: row.targetRepsSideRaw),
+         "actualWeightSideRaw": String(describing: row.actualWeightSideRaw),
+         "actualRepsSideRaw": String(describing: row.actualRepsSideRaw),
+         "actualEntrySourceRaw": String(describing: row.actualEntrySourceRaw),
+         "sourceHistorySetID": String(describing: row.sourceHistorySetID),
+         "actualWeightIsBlank": String(describing: row.actualWeightIsBlank)]
+    }
+
+    func testInitialBlankBackfillPersistsRawHistoryAndPlanFallbackOnceAcrossStoreReopen() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("xfit-blank-backfill-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("backfill.store")
+        let plans = [WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank),
+                     WorkoutSetPlan(weight: 0, reps: 10, actualDefaultPolicy: .blank)]
+        var sessionID = UUID(), historySetID = UUID(), exerciseID = UUID()
+        var historyState: [String: String] = [:]
+        var firstStore: ModelContainer? = try makePersistentContainer(at: url)
+        do {
+            let context = try XCTUnwrap(firstStore).mainContext
+            context.autosaveEnabled = false
+            let f = insertInitialBlankWorkout(plans: plans, in: context)
+            sessionID = f.session.id
+            exerciseID = f.exercise.id
+            let date = f.session.startedAt.addingTimeInterval(-86400)
+            let previous = WorkoutSession(templateName: "原始已完成", plannedDate: date, startedAt: date,
+                completedAt: date.addingTimeInterval(1800), status: .completed, notes: "历史说明")
+            let snapshot = SessionExercise(sessionID: previous.id, exerciseID: f.exercise.exerciseID,
+                exerciseName: "历史原名称", order: 0, targetSets: 1, minReps: 12, maxReps: 12,
+                targetWeight: 25.125, restSeconds: 90, equipmentSnapshot: nil)
+            let previousSet = SetLog(sessionID: previous.id, sessionExerciseID: snapshot.id,
+                exerciseID: f.exercise.exerciseID, setNumber: 1, targetWeight: 25, targetReps: 10,
+                actualWeight: 25.125, actualReps: 12, rir: 3, isCompleted: true,
+                completedAt: previous.completedAt, actualWeightSide: .unknown, actualRepsSide: .single)
+            previousSet.actualWeightSideRaw = nil
+            historySetID = previousSet.id
+            context.insert(previous)
+            context.insert(snapshot)
+            context.insert(previousSet)
+            let other = insertInitialBlankWorkout(in: context)
+            try context.save()
+            let otherState = initialBlankRowState(other.logs[0])
+            historyState = initialBlankRowState(previousSet)
+            let targets = f.logs.map { initialBlankRowState($0).filter { ![
+                "actualWeight", "actualReps", "actualWeightSideRaw", "actualRepsSideRaw",
+                "actualEntrySourceRaw", "sourceHistorySetID", "actualWeightIsBlank"
+            ].contains($0.key) } }
+            let originalPlan = f.exercise.plannedSetsJSON
+            let startedAt = f.exercise.exerciseStartedAt
+            XCTAssertNotNil(startedAt)
+            XCTAssertEqual(try WorkoutService.backfillInitialBlankActuals(sessionID: sessionID, in: context), 2)
+            XCTAssertEqual(f.logs.map(\.actualWeight), [25.125, 0])
+            XCTAssertEqual(f.logs.map(\.actualReps), [12, 10])
+            XCTAssertEqual(f.logs.map(\.actualEntrySource), [.history, .blank])
+            XCTAssertEqual(f.logs.map(\.sourceHistorySetID), [historySetID, nil])
+            XCTAssertEqual(f.logs[0].actualWeightSideRaw, MeasurementSide.unknown.rawValue)
+            XCTAssertEqual(f.logs[0].actualRepsSide, .single)
+            XCTAssertFalse(f.logs[0].isActualWeightBlank)
+            XCTAssertTrue(f.logs[1].isActualWeightBlank)
+            XCTAssertEqual(f.exercise.plannedSetsJSON, originalPlan)
+            XCTAssertEqual(f.exercise.exerciseStartedAt, startedAt)
+            XCTAssertEqual(f.exercise.targetSets, 2)
+            XCTAssertEqual(f.exercise.restSeconds, 120)
+            XCTAssertEqual(f.session.notes, "保留会话备注")
+            XCTAssertEqual(initialBlankRowState(previousSet), historyState)
+            XCTAssertEqual(initialBlankRowState(other.logs[0]), otherState)
+            for (row, expected) in zip(f.logs, targets) {
+                XCTAssertEqual(initialBlankRowState(row).filter { expected[$0.key] != nil }, expected)
+            }
+            let filled = f.logs.map(initialBlankRowState)
+            XCTAssertEqual(try WorkoutService.backfillInitialBlankActuals(sessionID: sessionID, in: context), 0)
+            XCTAssertEqual(f.logs.map(initialBlankRowState), filled)
+            XCTAssertFalse(context.hasChanges)
+        }
+        firstStore = nil
+        let reopened = try makePersistentContainer(at: url)
+        let context = reopened.mainContext
+        context.autosaveEnabled = false
+        let restored = try context.fetch(FetchDescriptor<SetLog>()).filter { $0.sessionID == sessionID }
+            .sorted { $0.setNumber < $1.setNumber }
+        XCTAssertEqual(restored.map(\.actualWeight), [25.125, 0])
+        XCTAssertEqual(restored.map(\.actualReps), [12, 10])
+        XCTAssertEqual(restored.map(\.sourceHistorySetID), [historySetID, nil])
+        XCTAssertEqual(restored[0].actualWeightSide, .unknown)
+        XCTAssertEqual(restored[0].actualRepsSide, .single)
+        XCTAssertTrue(restored[1].isActualWeightBlank)
+        let snapshot = try XCTUnwrap(context.fetch(FetchDescriptor<SessionExercise>()).first { $0.id == exerciseID })
+        XCTAssertEqual(snapshot.plannedSets, plans)
+        XCTAssertEqual(initialBlankRowState(try XCTUnwrap(context.fetch(FetchDescriptor<SetLog>()).first { $0.id == historySetID })), historyState)
+        let before = restored.map(initialBlankRowState)
+        XCTAssertEqual(try WorkoutService.backfillInitialBlankActuals(sessionID: sessionID, in: context), 0)
+        XCTAssertEqual(restored.map(initialBlankRowState), before)
+        restored[0].actualWeight = 31.25
+        restored[0].actualReps = 7
+        restored[0].rir = 2
+        restored[0].markActualEntryEdited()
+        try context.save()
+        XCTAssertEqual(try WorkoutService.backfillInitialBlankActuals(sessionID: sessionID, in: context), 0)
+        let edited = try XCTUnwrap(ModelContext(reopened).fetch(FetchDescriptor<SetLog>()).first { $0.id == restored[0].id })
+        XCTAssertEqual(edited.actualWeight, 31.25)
+        XCTAssertEqual(edited.actualReps, 7)
+        XCTAssertEqual(edited.rir, 2)
+        XCTAssertEqual(edited.actualEntrySource, .manual)
+        XCTAssertFalse(edited.isCompleted)
+    }
+
+    func testInitialBlankBackfillUsesGivenPlanLoadWhenNoHistoryExists() throws {
+        let store = try makeContainer(), context = store.mainContext
+        let plan = WorkoutSetPlan(weight: 40, reps: 8, actualDefaultPolicy: .blank)
+        let f = insertInitialBlankWorkout(plans: [plan], in: context)
+        try context.save()
+        let frozen = f.exercise.plannedSetsJSON
+        XCTAssertEqual(try WorkoutService.backfillInitialBlankActuals(sessionID: f.session.id, in: context), 1)
+        XCTAssertEqual(f.logs[0].actualWeight, 40)
+        XCTAssertEqual(f.logs[0].actualReps, 8)
+        XCTAssertEqual(f.logs[0].actualEntrySource, .plan)
+        XCTAssertFalse(f.logs[0].isActualWeightBlank)
+        XCTAssertFalse(f.logs[0].isCompleted)
+        XCTAssertNil(f.logs[0].rir)
+        XCTAssertEqual(f.exercise.plannedSetsJSON, frozen)
+        XCTAssertEqual(try WorkoutService.backfillInitialBlankActuals(sessionID: f.session.id, in: context), 0)
+    }
+
+    func testInitialBlankBackfillProtectsEveryEnteredTimedLegacyAndMismatchedRow() throws {
+        let protected: [(String, (SetLog) -> Void)] = [
+            ("manual", { $0.actualEntrySource = .manual }),
+            ("plan", { $0.actualEntrySource = .plan }),
+            ("history", { $0.actualEntrySource = .history }),
+            ("legacy", { $0.actualEntrySource = .legacy }),
+            ("missing provenance", { $0.actualEntrySourceRaw = nil }),
+            ("invalid provenance", { $0.actualEntrySourceRaw = "unrecognized" }),
+            ("known zero", { $0.actualWeightIsBlank = false }),
+            ("weight entered", { $0.actualWeight = 1 }),
+            ("negative weight", { $0.actualWeight = -1 }),
+            ("reps entered", { $0.actualReps = 8 }),
+            ("negative reps", { $0.actualReps = -1 }),
+            ("history identity", { $0.sourceHistorySetID = UUID() }),
+            ("RIR", { $0.rir = 0 }),
+            ("warmup", { $0.isWarmup = true }),
+            ("reduced", { $0.reductionOrder = 0 }),
+            ("started", { $0.startedAt = .now }),
+            ("completed", { $0.isCompleted = true }),
+            ("completion time", { $0.completedAt = .now }),
+            ("rest start", { $0.restStartedAt = .now }),
+            ("rest end", { $0.restEndedAt = .now }),
+            ("rest duration", { $0.restDurationSeconds = 0 }),
+            ("wrong session", { $0.sessionID = UUID() }),
+            ("wrong snapshot", { $0.sessionExerciseID = UUID() }),
+            ("wrong exercise", { $0.exerciseID = UUID() }),
+            ("zero index", { $0.setNumber = 0 }),
+            ("overflow index", { $0.setNumber = .min }),
+            ("outside plan", { $0.setNumber = 2 }),
+            ("changed target load", { $0.targetWeight = 1 }),
+            ("changed target reps", { $0.targetReps = 9 }),
+            ("changed load side", { $0.targetWeightSide = .single }),
+            ("changed reps side", { $0.targetRepsSide = .single }),
+            ("missing target side", { $0.targetWeightSideRaw = nil })
+        ]
+        for (name, mutate) in protected {
+            let container = try makeContainer(), context = container.mainContext
+            context.autosaveEnabled = false
+            let f = insertInitialBlankWorkout(in: context)
+            mutate(f.logs[0])
+            try context.save()
+            let before = initialBlankRowState(f.logs[0])
+            let plan = f.exercise.plannedSetsJSON
+            XCTAssertEqual(try WorkoutService.backfillInitialBlankActuals(sessionID: f.session.id, in: context), 0, name)
+            XCTAssertEqual(initialBlankRowState(f.logs[0]), before, name)
+            XCTAssertEqual(f.exercise.plannedSetsJSON, plan, name)
+            XCTAssertFalse(context.hasChanges, name)
+        }
+    }
+
+    func testInitialBlankBackfillRequiresAnInProgressOwnerAndFrozenPlanShape() throws {
+        let protected: [(String, (WorkoutSession, SessionExercise) -> Void)] = [
+            ("completed session", { session, _ in session.status = .completed }),
+            ("discarded session", { session, _ in session.status = .discarded }),
+            ("invalid status", { session, _ in session.statusRaw = "unknown" }),
+            ("wrong snapshot owner", { _, exercise in exercise.sessionID = UUID() }),
+            ("manually reduced", { _, exercise in exercise.hasManuallyReducedSets = true }),
+            ("missing frozen plan", { _, exercise in exercise.plannedSetsJSON = nil }),
+            ("invalid frozen plan", { _, exercise in exercise.plannedSetsJSON = "invalid" }),
+            ("empty frozen plan", { _, exercise in exercise.plannedSetsJSON = "[]" }),
+            ("wrong plan count", { _, exercise in exercise.targetSets = 2 }),
+            ("invalid planned reps", { _, exercise in
+                var plans = exercise.plannedSets
+                plans[0].reps = 0
+                exercise.plannedSets = plans
+            })
+        ]
+        for (name, mutate) in protected {
+            let container = try makeContainer(), context = container.mainContext
+            context.autosaveEnabled = false
+            let f = insertInitialBlankWorkout(in: context)
+            mutate(f.session, f.exercise)
+            try context.save()
+            let before = initialBlankRowState(f.logs[0])
+            XCTAssertEqual(try WorkoutService.backfillInitialBlankActuals(sessionID: f.session.id, in: context), 0, name)
+            XCTAssertEqual(initialBlankRowState(f.logs[0]), before, name)
+            XCTAssertFalse(context.hasChanges, name)
+            XCTAssertEqual(try WorkoutService.backfillInitialBlankActuals(sessionID: UUID(), in: context), 0, name)
+        }
+    }
+
+    func testInitialBlankBackfillSaveFailureRestoresOnlyItsActualFields() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("xfit-blank-save-failure-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("backfill.store")
+        var sessionID = UUID()
+        do {
+            let store = try makePersistentContainer(at: url)
+            let f = insertInitialBlankWorkout(in: store.mainContext)
+            sessionID = f.session.id
+            f.logs[0].actualWeightSideRaw = nil
+            f.logs[0].actualRepsSideRaw = nil
+            f.logs[0].actualWeightIsBlank = nil
+            try store.mainContext.save()
+        }
+        let readOnlyStore = try makePersistentContainer(at: url, allowsSave: false)
+        let context = readOnlyStore.mainContext
+        context.autosaveEnabled = false
+        let session = try XCTUnwrap(context.fetch(FetchDescriptor<WorkoutSession>()).first { $0.id == sessionID })
+        let row = try XCTUnwrap(context.fetch(FetchDescriptor<SetLog>()).first)
+        let before = initialBlankRowState(row)
+        session.notes = "待保存的其他修改"
+        XCTAssertThrowsError(try WorkoutService.backfillInitialBlankActuals(sessionID: sessionID, in: context))
+        XCTAssertEqual(initialBlankRowState(row), before)
+        XCTAssertEqual(session.notes, "待保存的其他修改")
+        XCTAssertTrue(context.hasChanges)
     }
 
     func testStartUsesCompatibleHistoryBeforeBlankAndPlanAndDoesNotExtendShortHistory() throws {
@@ -358,6 +624,52 @@ final class ScheduleAndDataTests: XCTestCase {
         XCTAssertNil(legacySchedule.plannedLocalDay)
         XCTAssertNil(legacySchedule.plannedTimeZoneIdentifier)
     }
+    func testBandResistanceSurvivesWorkoutBackupAndKeepsCountVolume() throws {
+        let source = try makeContainer(), context = source.mainContext
+        let session = WorkoutSession(templateName: "核心稳定", plannedDate: .now)
+        let exercise = SessionExercise(sessionID: session.id, exerciseID: UUID(), exerciseName: "弹力带抗旋转推",
+            order: 0, targetSets: 3, minReps: 10, maxReps: 10, targetWeight: 0, restSeconds: 60,
+            volumeUnit: .count, equipmentSnapshot: "弹力带")
+        context.insert(session)
+        context.insert(exercise)
+        let values: [String?] = ["15–25 lb", "黑色 1", nil]
+        let rows = values.enumerated().map { index, value in
+            SetLog(sessionID: session.id, sessionExerciseID: exercise.id, exerciseID: exercise.exerciseID,
+                setNumber: index + 1, targetWeight: 0, targetReps: 10, actualWeight: 0, actualReps: 10,
+                isCompleted: true, actualEntrySource: .plan, actualBandResistance: value)
+        }
+        for row in rows { context.insert(row) }
+        try context.save()
+        XCTAssertTrue(exercise.recordsBandResistance)
+        XCTAssertTrue(WorkoutService.reductionNeedsConfirmation(rows[0]))
+        XCTAssertFalse(WorkoutService.reductionNeedsConfirmation(rows[2]))
+
+        let csv = try String(contentsOf: DataExportService.createCSV(in: context), encoding: .utf8)
+        XCTAssertTrue(csv.contains("reduced,band_resistance"))
+        XCTAssertTrue(csv.contains("15–25 lb"))
+        XCTAssertTrue(csv.contains("黑色 1"))
+        let backup = try Data(contentsOf: DataExportService.createBackup(in: context))
+        let destination = try makeContainer()
+        _ = try DataExportService.importBackup(backup, into: destination.mainContext)
+        let readback = ModelContext(destination)
+        let saved = try readback.fetch(FetchDescriptor<SetLog>(sortBy: [SortDescriptor(\.setNumber)]))
+        let snapshot = try XCTUnwrap(readback.fetch(FetchDescriptor<SessionExercise>()).first)
+        XCTAssertEqual(saved.map(\.actualBandResistance), values)
+        XCTAssertEqual(saved.map(\.id), rows.map(\.id))
+        XCTAssertEqual(saved.map(\.actualEntrySource), [.plan, .plan, .plan])
+        XCTAssertEqual(TrainingMetrics.volumeTotals(for: saved, sessionExercises: [snapshot])[.count], 30)
+        XCTAssertEqual(TrainingMetrics.volumeTotals(for: saved, sessionExercises: [snapshot])[.kilogram], 0)
+
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: backup) as? [String: Any])
+        let legacyRows = try XCTUnwrap(json["setLogs"] as? [[String: Any]])
+        json["setLogs"] = legacyRows.map { $0.filter { $0.key != "actualBandResistance" } }
+        let legacy = try makeContainer()
+        _ = try DataExportService.importBackup(JSONSerialization.data(withJSONObject: json), into: legacy.mainContext)
+        let restoredLegacy = try legacy.mainContext.fetch(FetchDescriptor<SetLog>())
+        XCTAssertEqual(restoredLegacy.count, 3)
+        XCTAssertTrue(restoredLegacy.allSatisfy { $0.actualBandResistance == nil && $0.actualReps == 10 })
+    }
+
     func testRestorePlanDefaultsChangesOnlyUnstartedRowsAndKeepsBlankPolicy() throws {
         let container = try makeContainer()
         let context = container.mainContext
@@ -888,10 +1200,10 @@ final class ScheduleAndDataTests: XCTestCase {
 
         XCTAssertEqual(historicalSnapshot.bodyWeightKgSnapshot, 84)
         XCTAssertEqual(historicalLog.actualWeight, 84)
-        XCTAssertEqual(historicalLog.targetWeight, 84)
+        XCTAssertEqual(historicalLog.targetWeight, 0)
         XCTAssertEqual(fallbackSnapshot.bodyWeightKgSnapshot, 90)
         XCTAssertEqual(fallbackLog.actualWeight, 90)
-        XCTAssertEqual(fallbackLog.targetWeight, 90)
+        XCTAssertEqual(fallbackLog.targetWeight, 0)
     }
 
     func testBodyweightBackfillUsesLatestStoredSnapshotWhenLocalAndHealthWeightsAreUnavailable() throws {
@@ -970,7 +1282,7 @@ final class ScheduleAndDataTests: XCTestCase {
 
         XCTAssertEqual(importedSnapshot.bodyWeightKgSnapshot, 84)
         XCTAssertEqual(importedLog.actualWeight, 84)
-        XCTAssertEqual(importedLog.targetWeight, 84)
+        XCTAssertEqual(importedLog.targetWeight, 0)
     }
 
     func testConfirmedAliasConsolidationArchivesGroupsAndKeepsHistorySnapshotIdentity() throws {
@@ -1080,6 +1392,72 @@ final class ScheduleAndDataTests: XCTestCase {
         XCTAssertEqual(snapshot.bodyWeightKgSnapshot, 72)
         XCTAssertEqual(log.actualWeight, 72)
         XCTAssertEqual(weighted.volumeUnit, .kilogram)
+    }
+
+    func testBodyweightAllowlistPreservesCompletedTargetsAndBackfillsUnfinishedTargetsOnRepeat() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let exercise = Exercise(name: "举腿", muscleGroup: "核心", equipment: "自重")
+        let session = WorkoutSession(templateName: "计划保护", plannedDate: date, startedAt: date)
+        let snapshot = SessionExercise(
+            sessionID: session.id,
+            exerciseID: exercise.id,
+            exerciseName: exercise.name,
+            order: 0,
+            targetSets: 2,
+            minReps: 10,
+            maxReps: 10,
+            targetWeight: 0,
+            restSeconds: 0
+        )
+        let completedLog = SetLog(
+            sessionID: session.id,
+            sessionExerciseID: snapshot.id,
+            exerciseID: exercise.id,
+            setNumber: 1,
+            targetWeight: 0,
+            targetReps: 10,
+            actualWeight: 0,
+            actualReps: 10,
+            isCompleted: true
+        )
+        let unfinishedLog = SetLog(
+            sessionID: session.id,
+            sessionExerciseID: snapshot.id,
+            exerciseID: exercise.id,
+            setNumber: 2,
+            targetWeight: 0,
+            targetReps: 10,
+            actualWeight: 0,
+            actualReps: 0
+        )
+        context.insert(exercise)
+        context.insert(session)
+        context.insert(snapshot)
+        context.insert(completedLog)
+        context.insert(unfinishedLog)
+        context.insert(BodyMeasurement(date: date.addingTimeInterval(-60), weightKg: 72))
+        try context.save()
+        let originalLogIDs = Set([completedLog.id, unfinishedLog.id])
+
+        for _ in 0..<2 {
+            try BodyweightVolumeMigration.applyConfirmedAllowlist(in: context)
+            try context.save()
+
+            XCTAssertEqual(completedLog.targetWeight, 0)
+            XCTAssertEqual(unfinishedLog.targetWeight, 72)
+            XCTAssertEqual(completedLog.actualWeight, 72)
+            XCTAssertEqual(unfinishedLog.actualWeight, 72)
+            XCTAssertEqual(snapshot.bodyWeightKgSnapshot, 72)
+            let logs = try context.fetch(FetchDescriptor<SetLog>())
+            XCTAssertEqual(logs.count, 2)
+            XCTAssertEqual(Set(logs.map(\.id)), originalLogIDs)
+            XCTAssertTrue(logs.allSatisfy {
+                $0.sessionID == session.id && $0.sessionExerciseID == snapshot.id
+                    && $0.exerciseID == exercise.id
+            })
+        }
     }
 
     func testWeightedEquipmentCorrectionFixesOnlyConfirmedMisclassifiedCatalogEntries() throws {
@@ -2124,7 +2502,7 @@ final class ScheduleAndDataTests: XCTestCase {
         XCTAssertFalse(result.requiresConfirmation)
     }
 
-    func testBackupImportKeepsOneBodyCheckInPerDay() throws {
+    func testLegacyBackupImportKeepsOneBodyCheckInPerDay() throws {
         let source = try makeContainer()
         // The former fixed timestamp plus two hours crosses midnight in Sydney.
         // This test requires two readings on the same current-calendar day.
@@ -2133,7 +2511,9 @@ final class ScheduleAndDataTests: XCTestCase {
         source.mainContext.insert(DailyBodyCheckIn(date: day, conditionScore: 2))
         source.mainContext.insert(DailyBodyCheckIn(date: day.addingTimeInterval(7_200), conditionScore: 4))
         try source.mainContext.save()
-        let data = try Data(contentsOf: DataExportService.createBackup(in: source.mainContext))
+        let currentData = try Data(contentsOf: DataExportService.createBackup(in: source.mainContext))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: currentData) as? [String: Any])
+        let data = try JSONSerialization.data(withJSONObject: BackupTestWire.legacy(json, version: 19))
 
         let destination = try makeContainer()
         let summary = try DataExportService.importBackup(data, into: destination.mainContext)
@@ -2181,35 +2561,54 @@ final class ScheduleAndDataTests: XCTestCase {
         XCTAssertEqual(imported.exerciseName, "未知体验测试")
     }
 
-    func testJSONImportKeepsExistingNutritionTargetSingleton() throws {
+    func testJSONImportKeepsExistingNutritionTargetSingletonAcrossVersions() throws {
         let source = try makeContainer()
-        source.mainContext.insert(NutritionTarget(
-            calories: 2_600,
-            proteinGrams: 180,
-            carbsGrams: 300,
-            fatGrams: 75
-        ))
+        source.mainContext.insert(NutritionTarget(calories: 2_600, proteinGrams: 180, carbsGrams: 300, fatGrams: 75))
         try source.mainContext.save()
-        let data = try Data(contentsOf: DataExportService.createBackup(in: source.mainContext))
+        let currentData = try Data(contentsOf: DataExportService.createBackup(in: source.mainContext))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: currentData) as? [String: Any])
+        let legacyData = try JSONSerialization.data(withJSONObject: BackupTestWire.legacy(json, version: 19))
+        for data in [currentData, legacyData] {
+            let destination = try makeContainer()
+            let currentTarget = NutritionTarget(calories: 2_100, proteinGrams: 150, carbsGrams: 220, fatGrams: 65)
+            destination.mainContext.insert(currentTarget); try destination.mainContext.save()
+            let updatedAt = currentTarget.updatedAt
+            let summary = try DataExportService.importBackup(data, into: destination.mainContext)
+            let targets = try destination.mainContext.fetch(FetchDescriptor<NutritionTarget>())
+            XCTAssertEqual(targets.count, 1)
+            XCTAssertEqual(targets.first?.id, currentTarget.id)
+            XCTAssertEqual(targets.first?.calories, 2_100)
+            XCTAssertEqual(targets.first?.updatedAt, updatedAt)
+            XCTAssertEqual(summary.imported, 0)
+            XCTAssertEqual(summary.skipped, 1)
+        }
+    }
 
-        let destination = try makeContainer()
-        let currentTarget = NutritionTarget(
-            calories: 2_100,
-            proteinGrams: 150,
-            carbsGrams: 220,
-            fatGrams: 65
-        )
-        destination.mainContext.insert(currentTarget)
-        try destination.mainContext.save()
-
-        let summary = try DataExportService.importBackup(data, into: destination.mainContext)
-        let targets = try destination.mainContext.fetch(FetchDescriptor<NutritionTarget>())
-
-        XCTAssertEqual(targets.count, 1)
-        XCTAssertEqual(targets.first?.id, currentTarget.id)
-        XCTAssertEqual(targets.first?.calories, 2_100)
-        XCTAssertEqual(summary.imported, 0)
-        XCTAssertEqual(summary.skipped, 1)
+    func testBackupMergeKeepsOneBodyCheckInPerDayAcrossVersions() throws {
+        let source = try makeContainer()
+        let day = Date.now.startOfDay
+        for offset in [0, 0, 1, 1] {
+            source.mainContext.insert(DailyBodyCheckIn(date: day.addingTimeInterval(Double(offset) * 86400), conditionScore: 4))
+        }
+        try source.mainContext.save()
+        let currentData = try Data(contentsOf: DataExportService.createBackup(in: source.mainContext))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: currentData) as? [String: Any])
+        let legacyData = try JSONSerialization.data(withJSONObject: BackupTestWire.legacy(json, version: 19))
+        for data in [currentData, legacyData] {
+            let destination = try makeContainer()
+            let existing = DailyBodyCheckIn(date: day, conditionScore: 2, discomfortNotes: "existing caller record")
+            destination.mainContext.insert(existing); try destination.mainContext.save()
+            let updatedAt = existing.updatedAt
+            let summary = try DataExportService.importBackup(data, into: destination.mainContext)
+            let rows = try destination.mainContext.fetch(FetchDescriptor<DailyBodyCheckIn>())
+            XCTAssertEqual(rows.count, 2)
+            XCTAssertEqual(summary.imported, 1); XCTAssertEqual(summary.skipped, 3)
+            let retained = try XCTUnwrap(rows.first { $0.id == existing.id })
+            XCTAssertEqual(retained.conditionScore, 2)
+            XCTAssertEqual(retained.discomfortNotes, "existing caller record")
+            XCTAssertEqual(retained.updatedAt, updatedAt)
+            XCTAssertEqual(Set(rows.map { $0.date.startOfDay }).count, 2)
+        }
     }
 
     func testShareDraftInboxOnlyClearsMatchingDraft() throws {
@@ -4113,7 +4512,7 @@ final class ScheduleAndDataTests: XCTestCase {
         try WorkoutService.reduceSet(from: snapshot, candidateID: draft.id, confirmingEnteredData: true, in: context)
         let data = try Data(contentsOf: DataExportService.createBackup(in: context))
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(json["schemaVersion"] as? Int, 19)
+        XCTAssertEqual(json["schemaVersion"] as? Int, 21)
         let destination = try makeContainer()
         _ = try DataExportService.importBackup(data, into: destination.mainContext)
         let importedSnapshot = try XCTUnwrap(destination.mainContext.fetch(FetchDescriptor<SessionExercise>()).first { $0.id == snapshot.id })
@@ -4127,7 +4526,7 @@ final class ScheduleAndDataTests: XCTestCase {
         XCTAssertEqual(importedDraft.rir, 2)
 
         var forgedOldVersion = json
-        forgedOldVersion["schemaVersion"] = 18
+        forgedOldVersion = BackupTestWire.legacy(forgedOldVersion, version: 18)
         let rejected = try makeContainer()
         XCTAssertThrowsError(try DataExportService.importBackup(JSONSerialization.data(withJSONObject: forgedOldVersion), into: rejected.mainContext))
         XCTAssertEqual(try rejected.mainContext.fetchCount(FetchDescriptor<WorkoutSession>()), 0)
@@ -4139,7 +4538,7 @@ final class ScheduleAndDataTests: XCTestCase {
         XCTAssertThrowsError(try DataExportService.importBackup(JSONSerialization.data(withJSONObject: conflictingState), into: rejected.mainContext))
         XCTAssertEqual(try rejected.mainContext.fetchCount(FetchDescriptor<SetLog>()), 0)
 
-        json["schemaVersion"] = 18
+        json = BackupTestWire.legacy(json, version: 18)
         var snapshots = try XCTUnwrap(json["sessionExercises"] as? [[String: Any]])
         snapshots[0].removeValue(forKey: "hasManuallyReducedSets")
         json["sessionExercises"] = snapshots
@@ -4551,9 +4950,9 @@ final class ScheduleAndDataTests: XCTestCase {
         try context.save()
 
         let currentData = try Data(contentsOf: DataExportService.createBackup(in: context))
-        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: currentData) as? [String: Any])
+        let object = BackupTestWire.legacy(try XCTUnwrap(JSONSerialization.jsonObject(with: currentData) as? [String: Any]), version: 7)
         var legacy = object
-        legacy["schemaVersion"] = 7
+        legacy = BackupTestWire.legacy(legacy, version: 7)
         legacy["templates"] = (object["templates"] as? [[String: Any]] ?? []).map { record in
             record.filter { $0.key != "defaultPlanPatternRaw" }
         }
@@ -4943,7 +5342,7 @@ final class ScheduleAndDataTests: XCTestCase {
         return try ModelContainer(for: schema, configurations: [configuration])
     }
 
-    private func makePersistentContainer(at url: URL) throws -> ModelContainer {
+    private func makePersistentContainer(at url: URL, allowsSave: Bool = true) throws -> ModelContainer {
         let schema = Schema([
             Exercise.self,
             WorkoutTemplate.self,
@@ -4964,6 +5363,7 @@ final class ScheduleAndDataTests: XCTestCase {
             "RestPersistenceTests",
             schema: schema,
             url: url,
+            allowsSave: allowsSave,
             cloudKitDatabase: .none
         )
         return try ModelContainer(for: schema, configurations: [configuration])
@@ -4984,5 +5384,64 @@ final class ScheduleAndDataTests: XCTestCase {
             actualWeight: 50,
             actualReps: 10
         )
+    }
+}
+
+final class TrainingContinuousDateStripTests: XCTestCase {
+    func testOffsetsRoundTripAcrossDaylightSavingChanges() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        for center in ["2026-03-08", "2026-11-01"] {
+            let anchor = try XCTUnwrap(TrainingLocalDate.date(center, timeZone: zone))
+            let timeline = TrainingDateStripTimeline(around: anchor, timeZone: zone)
+            var calendar = Calendar(identifier: .gregorian); calendar.timeZone = zone
+            for offset in -200...200 {
+                let date = timeline.date(at: offset)
+                XCTAssertEqual(timeline.offset(of: date), offset)
+                XCTAssertEqual(calendar.dateComponents([.day], from: anchor, to: date).day, offset)
+            }
+        }
+    }
+
+    func testYearAndLeapDayTransitionsUseCivilDays() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        for (start, end) in [("2026-12-31", "2027-01-01"), ("2028-02-28", "2028-02-29"), ("2028-02-29", "2028-03-01")] {
+            let timeline = TrainingDateStripTimeline(around: try XCTUnwrap(TrainingLocalDate.date(start, timeZone: zone)), timeZone: zone)
+            XCTAssertEqual(TrainingLocalDate.key(timeline.date(at: 1), timeZone: zone), end)
+        }
+    }
+
+    func testDistantNavigationCanRebaseWithoutChangingSelection() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Pacific/Kiritimati"))
+        let today = try XCTUnwrap(TrainingLocalDate.date("2026-11-08", timeZone: zone))
+        let timeline = TrainingDateStripTimeline(around: today, timeZone: zone)
+        let target = try XCTUnwrap(TrainingLocalDate.date("2250-01-01", timeZone: zone))
+        XCTAssertFalse(timeline.contains(target))
+        let rebased = TrainingDateStripTimeline(around: target, timeZone: zone)
+        XCTAssertEqual(rebased.offset(of: target), 0)
+        XCTAssertEqual(TrainingLocalDate.key(rebased.date(at: 0), timeZone: zone), "2250-01-01")
+    }
+
+    func testLongBrowsingKeepsOneStableDateForEachOffset() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Australia/Sydney"))
+        let today = try XCTUnwrap(TrainingLocalDate.date("2026-11-08", timeZone: zone))
+        let timeline = TrainingDateStripTimeline(around: today, timeZone: zone)
+        let before = timeline.date(at: -200)
+        XCTAssertTrue(timeline.contains(before))
+        XCTAssertEqual(timeline.offset(of: before), -200)
+        XCTAssertEqual(timeline.date(at: -200), before)
+        XCTAssertTrue(timeline.contains(timeline.date(at: TrainingDateStripTimeline.offsets.lowerBound)))
+        XCTAssertTrue(timeline.contains(timeline.date(at: TrainingDateStripTimeline.offsets.upperBound)))
+    }
+
+    @MainActor
+    func testExplicitTodayRequestsPositionEvenWhenTodayIsAlreadySelected() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let date = try XCTUnwrap(TrainingLocalDate.date("2026-11-08", timeZone: zone))
+        let selection = TrainingDateSelection(now: date, timeZone: zone)
+        selection.refresh(now: date, timeZone: zone, reason: .explicitToday)
+        XCTAssertEqual(selection.selectedLocalDay, "2026-11-08")
+        XCTAssertEqual(selection.scrollRevision, 1)
+        selection.refresh(now: date, timeZone: zone, reason: .explicitToday)
+        XCTAssertEqual(selection.scrollRevision, 2)
     }
 }

@@ -124,8 +124,8 @@
 
 - 设备：Edward_iPhone，iPhone 17，iOS 26.6；Developer Mode 已启用。
 - 活跃库：`group.com.edward.FitnessApp` App Group。
-- 安装前备份：`/Users/edward/Documents/X-Fit Device Backups/2026-08-21_pre-0.5.0-build11-fixed-physical-tests/app-group-active/`。
-- 安装后备份：`/Users/edward/Documents/X-Fit Device Backups/2026-08-22_post-0.5.0-build11-fixed-physical-tests/app-group-active/`。
+- 安装前备份：`/Users/edward/Library/Application Support/XFit/DeviceBackups/legacy-documents/X-Fit Device Backups/2026-08-21_pre-0.5.0-build11-fixed-physical-tests/app-group-active/`。
+- 安装后备份：`/Users/edward/Library/Application Support/XFit/DeviceBackups/legacy-documents/X-Fit Device Backups/2026-08-22_post-0.5.0-build11-fixed-physical-tests/app-group-active/`。
 - 两份备份均包含 `default.store`、`default.store-wal`、`default.store-shm`，且 `PRAGMA quick_check=ok`。
 - 安装前后计数均为：56 个动作、15 次训练、101 条动作快照、442 组记录、431 组完成记录；accepted=0、rejected=0、pending_review=0。
 - 训练会话内容 SHA-256 安装前后均为 `b5e556b74cde8d90a32886d681a243ac2bf3e75d87c38009c6b731cd8267b8f3`。

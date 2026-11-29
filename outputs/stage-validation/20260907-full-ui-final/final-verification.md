@@ -18,7 +18,7 @@
 | 单元测试 | 258/258 PASS | 统一入口 N05；修改后 supplement.log 再次全量通过 |
 | 界面测试 | 91 PASS、7 既有跳过、0 未闭环失败 | ui-test-results.json 覆盖当前全部 98 个用例 |
 | 最终 iPhoneOS Release 无签名构建 | PASS | final-release-build.log |
-| 正常字号视觉检查 | 已查看实际模拟器截图，主操作可见 | [正常字号预览](../../ui-redesign/normal-type/index.html)；22 张图的来源和哈希可核对 |
+| 正常字号视觉检查 | 已查看实际模拟器截图，主操作可见 | [正常字号预览](../../design/iterations/normal-type/index.html)；22 张图的来源和哈希可核对 |
 | 真机在线条件 | BLOCKED_ENV | device-availability.json：Edward_iPhone unavailable |
 | 覆盖安装、真机自动化、活动库/UUID 守恒 | NOT_RUN | 手机未安装、未卸载、未清数据 |
 | 本人实际操作与审美验收 | BLOCKED_HUMAN | 由用户实际使用确认，自动测试不代签 |

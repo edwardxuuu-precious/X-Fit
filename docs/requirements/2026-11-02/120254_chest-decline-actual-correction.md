@@ -9,9 +9,9 @@
 - 后续确认：2026-11-02本轮本人回复“确认”，明确批准最小受控历史更正入口扩展、必要测试、保留数据覆盖安装新构建，以及原位置补入四组实际并独立回读；登记约14:00 +0800。
 - 联合安装确认：本人在“优化训练页动作图标与玻璃效果”聊天选择“统一安装44，并通知该聊天协同”，已用read_thread核对原始用户答复；本聊天是唯一手机安装/胸部实际更正执行者，43安装取消。44含已确认轻玻璃/图示与完成反馈；另两项仅本地开发功能不纳入候选，继续使用冻结源码。
 - 后续安装顺序：已只读核对替换动作聊天本人新答复“先让原流程完成44，再覆盖安装本版45”；本聊天继续负责44与胸部实际，45由原聊天在本次完成后的新鲜手机数据上执行，不混包或抢先覆盖。
-- 状态：`开发中`
+- 状态：`真机待验收`
 - 关联需求：无
-- 目标版本/阶段：手机基线0.5.0(42)，并行UI候选Build43；本轮隔离开发历史更正候选，安装前复核最新手机版本和实际，禁止覆盖并行任务新版本
+- 目标版本/阶段：安装前基线0.5.0(42)，本轮冻结候选44已保留数据覆盖并完成四组更正；22:12:03 +0800独立回读通过。手机已释放给既有45接续流程，其后版本与验收以接续聊天为准。
 
 ## 用户原始需求
 
@@ -31,10 +31,11 @@
 
 ## 当前事实
 
-- 已只读核对手机0.5.0(42)，解锁后取得新鲜App Group副本，SQLite完整性ok，25类2870条业务模型记录。[证据](../../../artifacts/training-sync/20261102-chest-decline/current-evidence.json)与[基线](../../../artifacts/training-sync/20261102-chest-decline/baseline-model.json)。
+- 更正前只读基线为手机0.5.0(42)，取得新鲜App Group副本，SQLite完整性ok，25类2870条业务模型记录。[证据](../../../artifacts/training-sync/20261102-chest-decline/current-evidence.json)与[基线](../../../artifacts/training-sync/20261102-chest-decline/baseline-model.json)。
 - 11/2场次`bbaaff33-dbfa-46f4-8dc3-22eee12a01a3`已completed；第三个动作坐姿飞鸟快照`42b09cd5-ee2e-4c2e-bb1b-125c1839863a`有四条空白未完成组。其他7个动作包含平推、上斜、绳索夹胸与肩部动作。
 - App有active通用“器械下斜卧推”UUID`902e0160-cb02-4d16-867e-ec9def995eae`，其术语已有审核字段；MTS等独立身份不自动恢复、合并或借用。
-- 当前`HistoricalExerciseCorrectionService`只接受四条已完成组、保留原实际数值，并拒绝已有术语审核字段的目标；`syncMenu`只作用于inProgress且拒删已开始/已填实际的动作。当前入口无法完成本次真实状态。
+- 开发前`HistoricalExerciseCorrectionService`只接受四条已完成组、保留原实际数值，并拒绝已有术语审核字段的目标；`syncMenu`只作用于inProgress且拒删已开始/已填实际的动作。该缺口已通过本次独立v2补齐，原v1及syncMenu合同保留。
+- 本轮最终手机副本为22:12:03 +0800的44：原25类2870条业务记录保持，原场次和四条组ID保留；第三动作已为器械下斜卧推，实际四组与每侧挂片口径正确。首次仅31个批准字段变化，同包重复0变化；原578个Documents文件、资源及偏好保持，新增仅8个本次请求绑定文件。
 
 ## 验收标准
 
@@ -59,10 +60,10 @@
 | 需求/验收 ID | 代码或文档 | 测试 | 状态 |
 |---|---|---|---|
 | AC-01 | `~/.codex/skills/xfit-training-coach/SKILL.md`；训练偏好`CHEST-PREF-20261102-01`；方法4.6`CHEST-COVERAGE-20261102-01` | skill quick_validate、回读差异 | 本地已验证 |
-| AC-02 | 力量档案`STR-20261102-09`第12节；手机目标与原始组见current-evidence.json | 本人确认与手机新鲜副本对照 | 本地事实已保存，手机未写 |
+| AC-02 | 力量档案`STR-20261102-09`第12节；手机目标与原始组见current-evidence.json | 本人确认与手机新鲜副本对照 | 手机已写并独立回读PASS，详见phone-final-actuals.json |
 | AC-03/04 | `MealExchangeService.swift`历史纠正服务；`WorkoutService.syncMenu` | 只读代码与实际状态核查 | 原入口缺口已确认；获批后通过独立v2补齐，未修改syncMenu |
-| AC-02/03 | 独立v2更正合同，原v1正文保留；隔离候选`MealExchangeService.swift`与测试 | 初轮18通过/1失败；失败路径修复后原断言19/19通过；Build44全量633项，628通过/5跳过/0失败 | 当前本地服务层通过，完整UI和设备门未完成 |
-| AC-02/03 | 签名正常模拟器包与真实手机副本，通过App显式命令执行同一v2包 | 25表2870原记录保持，仅允许的31个字段变化；四组实际正确，原组ID及原资源保持；同包重复0变化 | SIM-DATA通过，手机尚未写入 |
+| AC-02/03 | 独立v2更正合同，原v1正文保留；隔离候选`MealExchangeService.swift`与测试 | 初轮18通过/1失败；失败路径修复后原断言19/19通过；Build44全量633项，628通过/5跳过/0失败 | 服务、模拟器与手机实际回读通过；原始全量UI结果和人工门保留 |
+| AC-02/03 | 签名正常模拟器包与真实手机副本，通过App显式命令执行同一v2包 | 25表2870原记录保持，仅允许的31个字段变化；四组实际正确，原组ID及原资源保持；同包重复0变化 | SIM-DATA及DEVICE-DATA通过，手机实际见phone-correction-verification.json |
 
 ### 已选实现合同
 
@@ -77,11 +78,12 @@
 |---|---|---|---|---|---|
 | AC-01 / skill结构与正文回读 | 前置规则有效，新增只在目标范围 | quick_validate输出Skill is valid，正文已回读 | PASS | `python3 ~/.codex/skills/.system/skill-creator/scripts/quick_validate.py ~/.codex/skills/xfit-training-coach` | 未改UI元数据、调用策略或Claude侧 |
 | AC-04 / 手机当前事实与源码 | 确定可用安全入口 | 已结束场次四空白组，现有两入口均不接受 | PASS | current-evidence.json；`MealExchangeService.swift:363`、`WorkoutService.swift:635` | 只读，不执行无效写入 |
-| AC-02/03 / 手机实际写入与回读 | 原场次完成替换及四组补录 | 已获C-03批准，尚未安装或写入 | NOT_RUN | 同一需求与阶段计划 | 设备写入等待完整UI门的失败处理 |
+| AC-02/03 / 手机实际写入与回读 | 原场次完成替换及四组补录 | 44覆盖后先全字段/文件/偏好0变化；首次更正仅批准31字段，同包重复0变化；原2870记录和ID保持 | PASS | phone-correction-verification.json、phone-final-actuals.json、phone-*-conservation.json | 22:12:03独立手机副本；不替代真机XCTest或本人体验 |
 | AC-02/03 / 单元、隔离数据与构建 | 精确更正、守恒、幂等、回滚与有效包 | 定向19/19、全量单元628通过/5跳过/0失败；SIM-DATA和签名准备通过 | PASS | 同一证据目录 | 不替代完整UI、安装或手机回读 |
 | AC-02/03 / 统一non-device UI门 | 全量UI套件通过 | harness轮完整执行201项，186通过/8跳过/7失败；其余N01至N05、N07通过 | FAIL | stage-non-device-harness/results.tsv、full-ui-harness-summary.json | 原始全量FAIL保留，不称单轮全绿 |
 | AC-02/03 / 七项原失败补验 | 修正测试前置、元素查询及菜单生命周期后保留原业务断言 | 一次原七用例7通过/0跳过/0失败；App源码和签名包未改，188项输入保持，其余3项仅UITest | PASS | ui-repair-batch/targeted-summary.json、verification.json、root-merge.json | 未重新执行修后单轮201；不标阶段GO；设备写入与本人验收独立 |
-| AC-02/03 / 真人体验验收 | 本人确认更正后显示 | 尚未产生更正 | NOT_RUN | - | 不以文档PASS代替手机完成 |
+| AC-02/03 / 真人体验验收 | 本人确认更正后显示 | 手机写入与独立回读已通过，本人尚未报告查看结果 | BLOCKED_HUMAN | 同一需求及人工清单 | 不以数据回读代替真人体验 |
+| AC-02/03 / 主预览真实副本 | 正常包单向对齐最终手机快照 | 44正常启动，25表2870记录/字段/关系及资源与22:12:03手机副本相同；主页33/33组可见 | PASS | main-preview-verification.json、main-preview-ready-conservation.json | 云关闭，无测试启动参数；单向快照，后续手机新记录不会自动同步 |
 
 初轮真实失败保留：[focused-initial-summary.json](../../../artifacts/training-sync/20261102-chest-decline/focused-initial-summary.json)。注入保存失败后，已注册的snapshot仍显示新身份，原组、干净上下文和新上下文持久化比较已经通过。仅在失败分支明确恢复3个snapshot字段及每组7个字段，再清理上下文，原测试无删改；[修后回归](../../../artifacts/training-sync/20261102-chest-decline/focused-rollback-fixed-summary.json)19项全部通过。原静态评审和这次修复的独立增量评审均保留在同一证据目录；静态通过不替代实际执行。
 
@@ -118,9 +120,13 @@
 - 新鲜设备核对返回CoreDevice 4016，设备列表中Edward_iPhone为unavailable，尚不能读取当前锁屏/版本/数据；已请求本人连接并解锁保持亮屏。手机安装和数据写入仍为0，不能沿用12:04快照执行写入。
 - 设备随后恢复connected且一次锁屏读回为false；完整备份启动时再次读到passcodeRequired=true，在App库存和产品数据复制前停止。该目录只有details/lock预检，不是完整备份，`device-backup-location.json`明确preInstallComplete=false；手机仍0安装/0写。
 
+- 本人将自动锁定设为永不并停在主屏幕后，22:03:29新目录完整备份通过：42、25表2870记录、578个Documents、活动训练0；统一device入口D00至D06通过，覆盖安装44，无卸载或清容器。安装后独立完整比较全部原业务、资源、文件和偏好0变化。
+- 通过正常App入口发送精确SHA绑定的v2包，首请求3d73f670-6e2d-4e08-a3e6-ad8a9faa5e18完成且applied=true；另取手机副本确认批准31字段、原场次/四组身份和无关记录保持。受控同包重复请求ea8a1378-4615-43d4-8cfa-e558de358408返回applied=false，22:12:03独立回读0变化；未知RIR和逐组时间仍为空。
+- 主预览先备份并保留数据覆盖44，再从上述最终手机快照单向刷新；正常主进程打开对应App Group，无测试参数、云关闭。启动完成主页33/33组可见后再比较全部业务字段0差异；本聊天手机调用已结束，releaseFor45=true，45继续按其原授权独立备份/覆盖/守恒。
+
 ## 结果与遗留项
 
-- 当前可用结果为skill知识与个人偏好更新、四组本人确认实际档案；手机0写入，今日动作仍未更正，原目标尚未完成。
-- 已完成受控v2、更正服务/真实副本守恒验证、签名44准备、全量UI覆盖与七项驱动修正补验。连接已恢复，最近备份预检仍显示锁屏；当前恢复条件为本人解锁并保持亮屏，随后按既有授权执行新鲜全量备份、覆盖与守恒、更正/重复/独立手机回读、主预览单向对齐。原全量FAIL与修后单轮NOT_RUN、真机XCTest及人工未验收分别保留。
-- 最小恢复方案已确认：扩展现有受控历史更正入口，精确绑定本场次、动作、四条原空白组和现有通用目标完整状态；在同一事务中换归属并补入确认实际，每侧kg，保留原组UUID、原计划来源、未知RIR/时刻与其他业务。校验失败停止/回滚，同包重复不得新增。
-- 扩展仅覆盖本人明确更正的已结束场次，不开放任意历史改写；完成本地与隔离数据验证后，按[本次阶段计划](../../releases/0.5.0/2026-11-02-chest-decline/阶段固化测试计划.md)准备并保留数据覆盖安装新构建，再执行同包写入与独立全字段回读。安装授权已取得，真人体验与真机XCTest独立记录。
+- 今日原场次的坐姿飞鸟已更正为器械下斜卧推，四组本人实际已写入手机并独立回读；站姿绳索夹胸和其他7动作保持，未新增场次。技能、个人偏好、方法与力量档案已同步本轮范围。
+- 交付证据只维护在`artifacts/training-sync/20261102-chest-decline/`：phone-correction-verification.json、phone-final-actuals.json、phone-install-full-conservation.json、phone-repeat-conservation.json及main-preview-verification.json。手机最终证据时点22:12:03 +0800；45后续状态由接续聊天负责，本聊天不再调用手机。
+- 本次数据更正已完成；需求状态为真机待验收。原全量201 UI的186通过/8跳过/7失败及原始FAIL保留，七项测试驱动修正后原用例7/7通过，修后单轮201未重跑；真机XCTest未授权/未运行，本人显示体验未确认，阶段不标GO。
+- 此次记录是本人已完成训练的更正，不是新训练、长期效果或力量增长验证；未来编排仍核对最新实际、身体反馈和机器口径。

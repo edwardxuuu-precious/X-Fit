@@ -3,13 +3,11 @@ import SwiftData
 import SwiftUI
 
 struct BodyMeasurementsView: View {
-    @Environment(\.modelContext) private var modelContext
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(sort: \BodyMeasurement.date, order: .reverse) private var measurements: [BodyMeasurement]
 
     @State private var showQuickEditor = false
     @State private var fullEditor: BodyEditorRoute?
-    @State private var errorMessage: String?
 
     private var latestWeight: BodyWeightDailyValue? {
         BodyMeasurementService.dailyRepresentativeWeights(from: measurements).last
@@ -38,7 +36,17 @@ struct BodyMeasurementsView: View {
                 .accessibilityIdentifier("记录完整身体数据")
 
                 BodyWeightTrendCard(measurements: measurements)
-                SectionHeader(title: "历史记录", actionTitle: "\(measurements.count) 条")
+                (dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                    : AnyLayout(HStackLayout())) {
+                    Text("近期记录").font(.headline.bold())
+                    if !dynamicTypeSize.isAccessibilitySize { Spacer() }
+                    NavigationLink { BodyMeasurementHistoryView() } label: {
+                        Text("查看全部（\(measurements.count)）").font(.caption.bold())
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("身体历史-查看全部")
+                }
 
                 if measurements.isEmpty {
                     ContentUnavailableView(
@@ -49,11 +57,12 @@ struct BodyMeasurementsView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 36)
                 } else {
-                    LazyVStack(alignment: .leading, spacing: 18) {
-                        ForEach(measurements) { measurement in
-                            measurementRow(measurement)
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(measurements.prefix(3)) { measurement in
+                            BodyMeasurementHistoryRow(measurement: measurement)
                         }
                     }
+                    .accessibilityIdentifier("身体历史-近期")
                 }
             }
             .padding(.horizontal, 20)
@@ -94,14 +103,6 @@ struct BodyMeasurementsView: View {
                 .preferredColorScheme(.light)
                 .tint(AppTheme.ink)
         }
-        .alert("操作失败", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )) {
-            Button("知道了", role: .cancel) { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? "未知错误")
-        }
     }
 
     // Bounded diagnosis only: no user values, database writes or production logging.
@@ -121,7 +122,7 @@ struct BodyMeasurementsView: View {
                 icon: "scalemass.fill"
             )
             bodyMetric(
-                title: latestBodyFat.map { "\($0.source == .healthKit ? "Apple 健康" : "X-Fit") · 体脂" } ?? "体脂",
+                title: latestBodyFat.map { "\($0.source == .healthKit ? "Apple 健康" : "渐强") · 体脂" } ?? "体脂",
                 value: latestBodyFat?.bodyFatPercent.map { "\(TrainingFormatters.weight($0))%" } ?? "—",
                 icon: "percent"
             )
@@ -145,66 +146,165 @@ struct BodyMeasurementsView: View {
         .cardSurface()
     }
 
-    private func measurementRow(_ measurement: BodyMeasurement) -> some View {
-        Button {
-            guard measurement.source == .manual else { return }
-            fullEditor = BodyEditorRoute(measurement: measurement)
-        } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
+    private func sourceAndDate(_ value: BodyWeightDailyValue) -> String {
+        let source = value.source == .healthKit ? "Apple 健康" : "渐强"
+        return "\(source) · \(value.date.formatted(.dateTime.month().day()))"
+    }
+}
+
+private struct BodyMeasurementHistoryRow: View {
+    let measurement: BodyMeasurement
+
+    private var values: String {
+        var parts: [String] = []
+        if let value = measurement.weightKg { parts.append("\(TrainingFormatters.weight(value)) kg") }
+        if let value = measurement.bodyFatPercent { parts.append("体脂 \(TrainingFormatters.weight(value))%") }
+        if let value = measurement.waistCm { parts.append("腰 \(TrainingFormatters.weight(value)) cm") }
+        if let value = measurement.chestCm { parts.append("胸 \(TrainingFormatters.weight(value)) cm") }
+        if let value = measurement.armCm { parts.append("臂 \(TrainingFormatters.weight(value)) cm") }
+        return parts.isEmpty ? "无测量数值" : parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        NavigationLink { BodyMeasurementDetailView(measurement: measurement) } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(measurement.date, format: .dateTime.year().month().day().hour().minute())
                         .font(.subheadline.bold())
-                        .foregroundStyle(AppTheme.ink)
-                    Spacer()
-                    Text(measurement.source == .healthKit ? "Apple 健康" : "X-Fit 手动")
-                        .font(.caption2.bold())
-                        .foregroundStyle(measurement.source == .healthKit ? AppTheme.secondaryText : AppTheme.ink)
+                    Text(values).font(.subheadline.monospacedDigit())
+                    Text(measurement.sourceRaw == BodyMeasurementSource.healthKit.rawValue ? "Apple 健康" : measurement.sourceRaw == BodyMeasurementSource.manual.rawValue ? "渐强手动" : measurement.sourceRaw)
+                        .font(.caption).foregroundStyle(AppTheme.secondaryText)
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), alignment: .leading)], alignment: .leading, spacing: 10) {
-                    if let weight = measurement.weightKg {
-                        Label("\(TrainingFormatters.weight(weight)) kg", systemImage: "scalemass")
-                    }
-                    if let bodyFat = measurement.bodyFatPercent {
-                        Label("\(TrainingFormatters.weight(bodyFat))%", systemImage: "percent")
-                    }
-                    if let waist = measurement.waistCm {
-                        Label("腰 \(TrainingFormatters.weight(waist)) cm", systemImage: "ruler")
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(AppTheme.secondaryText)
-                if !measurement.notes.isEmpty {
-                    Text(measurement.notes)
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.secondaryText)
-                        .lineLimit(2)
-                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(AppTheme.secondaryText)
+                    .accessibilityHidden(true)
             }
+            .foregroundStyle(AppTheme.ink)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .cardSurface(padding: 14, cornerRadius: 16)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(measurement.source != .manual)
-        .accessibilityIdentifier("身体记录-\(measurement.id.uuidString)")
-        .accessibilityHint(measurement.source == .manual ? "点按编辑，长按可删除" : "来自 Apple 健康的只读记录")
-        .contextMenu {
-            if measurement.source == .manual {
-                Button(role: .destructive) {
-                    modelContext.delete(measurement)
-                    do {
-                        try modelContext.save()
-                    } catch {
-                        errorMessage = error.localizedDescription
+        .accessibilityIdentifier("身体历史-记录-\(measurement.id.uuidString)")
+    }
+}
+
+private struct BodyMeasurementHistoryView: View {
+    @Query(sort: \BodyMeasurement.date, order: .reverse) private var measurements: [BodyMeasurement]
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                if measurements.isEmpty {
+                    ContentUnavailableView("暂无身体记录", systemImage: "waveform.path.ecg",
+                        description: Text("已保存的体重、腰围等记录会显示在这里。"))
+                } else {
+                    ForEach(measurements) { measurement in
+                        BodyMeasurementHistoryRow(measurement: measurement)
                     }
-                } label: {
-                    Label("删除记录", systemImage: "trash")
                 }
             }
+            .padding(AppTheme.pageMargin)
+        }
+        .sprintPage()
+        .navigationTitle("全部身体记录")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct BodyMeasurementDetailView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    let measurement: BodyMeasurement
+    @State private var showingEditor = false
+    @State private var confirmingDelete = false
+    @State private var deleted = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            if !deleted {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Label(measurement.date.formatted(date: .complete, time: .shortened), systemImage: "calendar")
+                            .font(.subheadline.bold())
+                        if let value = measurement.weightKg { metric("体重", value: value, unit: "kg") }
+                        if let value = measurement.bodyFatPercent { metric("体脂", value: value, unit: "%") }
+                        if let value = measurement.waistCm { metric("腰围", value: value, unit: "cm") }
+                        if let value = measurement.chestCm { metric("胸围", value: value, unit: "cm") }
+                        if let value = measurement.armCm { metric("臂围", value: value, unit: "cm") }
+                    }.cardSurface()
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("来源与备注").font(.headline.bold())
+                        Text("原始来源：\(measurement.sourceRaw)")
+                        if measurement.sourceRaw == BodyMeasurementSource.healthKit.rawValue {
+                            Label("来自 Apple 健康，只读", systemImage: "lock")
+                        }
+                        if !measurement.notes.isEmpty { Text(measurement.notes).textSelection(.enabled) }
+                        Text("创建于 \(measurement.createdAt.formatted(date: .complete, time: .shortened))")
+                        Text("更新于 \(measurement.updatedAt.formatted(date: .complete, time: .shortened))")
+                    }
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .cardSurface()
+                    if measurement.sourceRaw == BodyMeasurementSource.manual.rawValue {
+                        Button { showingEditor = true } label: {
+                            Label("编辑记录", systemImage: "pencil").frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(SprintSecondaryButtonStyle())
+                        .accessibilityIdentifier("身体详情-编辑")
+                        Button(role: .destructive) { confirmingDelete = true } label: {
+                            Label("删除记录", systemImage: "trash").frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .accessibilityIdentifier("身体详情-删除")
+                    }
+                }
+                .padding(20)
+            }
+        }
+        .sprintPage()
+        .navigationTitle("身体记录详情")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showingEditor) {
+            if !deleted {
+                BodyMeasurementEditorView(measurement: measurement)
+                    .preferredColorScheme(.light).tint(AppTheme.ink)
+            }
+        }
+        .confirmationDialog("删除这条身体记录？", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("删除记录", role: .destructive) { delete() }
+            Button("取消", role: .cancel) {}
+        }
+        .alert("删除失败", isPresented: Binding(
+            get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("知道了", role: .cancel) { errorMessage = nil }
+        } message: { Text(errorMessage ?? "未知错误") }
+    }
+
+    private func metric(_ title: String, value: Double, unit: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(AppTheme.secondaryText)
+            Text("\(TrainingFormatters.weight(value)) \(unit)").font(.title3.bold().monospacedDigit())
         }
     }
 
-    private func sourceAndDate(_ value: BodyWeightDailyValue) -> String {
-        let source = value.source == .healthKit ? "Apple 健康" : "X-Fit"
-        return "\(source) · \(value.date.formatted(.dateTime.month().day()))"
+    private func delete() {
+        guard !deleted, measurement.sourceRaw == BodyMeasurementSource.manual.rawValue else { return }
+        guard !modelContext.hasChanges else {
+            errorMessage = "还有尚未保存的修改，请先完成保存或取消，再删除这条记录。"
+            return
+        }
+        modelContext.delete(measurement)
+        do {
+            try modelContext.save()
+            deleted = true
+            dismiss()
+        } catch {
+            modelContext.rollback()
+            errorMessage = error.localizedDescription
+        }
     }
 }
 
@@ -459,9 +559,8 @@ struct QuickBodyWeightEntryView: View {
                     }
 
                     Button("保存体重") { save() }
-                        .neonButtonStyle()
+                        .buttonStyle(SprintPrimaryButtonStyle())
                         .disabled(parsed(weightText) == nil)
-                        .opacity(parsed(weightText) == nil ? 0.45 : 1)
                         .accessibilityIdentifier("保存体重")
                 }
                 .padding(.horizontal, 20)

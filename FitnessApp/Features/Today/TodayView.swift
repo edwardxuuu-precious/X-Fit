@@ -369,7 +369,7 @@ struct TodayView: View {
 
     @ViewBuilder private func workoutItemRow(index: Int, item: TemplateExercise, cardio: ProgramCardioDraft?) -> some View {
         let number = String(format: "%02d", index + 1)
-        let name = exercises.first { $0.id == item.exerciseID }?.name ?? "已保存动作"
+        let name = exercises.first { $0.id == item.exerciseID }?.displayName ?? "已保存动作"
         if let cardio {
             let volume = "\(TrainingPlanPresentation.requiredRoundCount(for: cardio)) 轮"
             workoutItemContent(number: number, name: name, volume: volume)
@@ -634,6 +634,8 @@ struct DailyBodyCheckInEditor: View {
             } label: {
                 Label("按备注识别并标记部位", systemImage: "sparkles")
                     .font(.caption.bold())
+                    .frame(minHeight: AppTheme.minimumTouchTarget, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .disabled(notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .accessibilityIdentifier("按备注标记部位")

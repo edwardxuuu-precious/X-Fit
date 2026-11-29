@@ -48,12 +48,12 @@ struct ConfirmedTrainingPlanImportSheet: View {
                         Text(workout.guidance).font(.caption).foregroundStyle(AppTheme.secondaryText)
                         ForEach(workout.exercises) { exercise in
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(exercise.name).font(.subheadline.weight(.semibold))
+                                Text(exercise.displayName).font(.subheadline.weight(.semibold))
                                 Text("\(exercise.equipment) · \(exercise.sets) 组\(exercise.unilateral ? " · 每侧" : "")")
                                     .font(.caption).foregroundStyle(AppTheme.secondaryText)
                                 ForEach(Array((exercise.plannedSets ?? []).enumerated()), id: \.offset) { index, plan in
                                     if let prescription = plan.prescription {
-                                        Text("第 \(index + 1) 组 · \(prescription.summary)").font(.caption)
+                                        Text("第 \(index + 1) 组 · \(prescription.trainingSummary)").font(.caption)
                                         if let cue = prescription.effortCue { Text(cue).font(.caption) }
                                     }
                                 }
@@ -84,19 +84,23 @@ struct ConfirmedTrainingPlanImportSheet: View {
             .navigationTitle("确认加入日程").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(isSaving) }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(preview.existingRevisionID == nil ? "确认导入" : "核验已导入计划") {
-                        isSaving = true
-                        do {
-                            let result = try ConfirmedTrainingPlanService.apply(expectedPreview: preview, in: context)
-                            onImported(result)
-                            dismiss()
-                        } catch { errorMessage = error.localizedDescription }
-                        isSaving = false
-                    }
-                    .disabled(isSaving || !preview.conflicts.isEmpty)
-                    .accessibilityIdentifier("已确认计划-确认导入")
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button(preview.existingRevisionID == nil ? "确认导入" : "核验已导入计划") {
+                    isSaving = true
+                    do {
+                        let result = try ConfirmedTrainingPlanService.apply(expectedPreview: preview, in: context)
+                        onImported(result)
+                        dismiss()
+                    } catch { errorMessage = error.localizedDescription }
+                    isSaving = false
                 }
+                .buttonStyle(SprintPrimaryButtonStyle())
+                .disabled(isSaving || !preview.conflicts.isEmpty)
+                .accessibilityIdentifier("已确认计划-确认导入")
+                .padding(.horizontal, AppTheme.pageMargin)
+                .padding(.vertical, 8)
+                .background(AppTheme.background)
             }
             .fatLossError($errorMessage)
         }

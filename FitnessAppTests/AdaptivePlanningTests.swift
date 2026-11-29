@@ -738,6 +738,56 @@ final class AdaptivePlanningTests: XCTestCase {
         )
     }
 
+    func testDirectRemovalRequiresDraftConfirmationAndRollsBackOnFailedSave() throws {
+        enum TestSaveError: Error { case failed }
+
+        let container = try makeContainer()
+        let context = container.mainContext
+        let session = WorkoutSession(templateName: "当前训练", plannedDate: .now, status: .inProgress)
+        let other = WorkoutSession(templateName: "另一场训练", plannedDate: .now, status: .inProgress)
+        let bench = Exercise(name: "卧推", muscleGroup: "胸部", equipment: "杠铃")
+        let fly = Exercise(name: "夹胸", muscleGroup: "胸部", equipment: "龙门架")
+        context.insert(session)
+        context.insert(other)
+        context.insert(bench)
+        context.insert(fly)
+        try context.save()
+        let keep = try WorkoutService.addExercise(bench, to: session, in: context)
+        let remove = try WorkoutService.addExercise(fly, to: session, in: context)
+        let foreign = try WorkoutService.addExercise(fly, to: other, in: context)
+        let rows = try context.fetch(FetchDescriptor<SetLog>())
+        let draft = try XCTUnwrap(rows.first(where: { $0.sessionExerciseID == remove.id }))
+        draft.actualReps = 19
+        draft.markActualEntryEdited()
+        let completed = try XCTUnwrap(rows.first(where: { $0.sessionExerciseID == keep.id }))
+        completed.isCompleted = true
+        let originalIDs = Set(rows.map(\.id))
+        let removedIDs = Set(rows.filter { $0.sessionExerciseID == remove.id }.map(\.id))
+        let removeID = remove.id
+        let draftID = draft.id
+        try context.save()
+
+        XCTAssertThrowsError(try WorkoutService.removeExercise(foreign, from: session, in: context)) { error in
+            guard case WorkoutServiceError.invalidExerciseRemoval = error else { return XCTFail("\(error)") }
+        }
+        XCTAssertThrowsError(try WorkoutService.removeExercise(remove, from: session, in: context)) { error in
+            guard case WorkoutServiceError.removalNeedsConfirmation = error else { return XCTFail("\(error)") }
+        }
+        XCTAssertThrowsError(try WorkoutService.removeExercise(remove, from: session, confirmingDraftRemoval: true,
+            in: context, save: { _ in throw TestSaveError.failed }))
+        let recovered = try XCTUnwrap(context.fetch(FetchDescriptor<SessionExercise>()).first(where: { $0.id == removeID }))
+        XCTAssertEqual(Set(try context.fetch(FetchDescriptor<SetLog>()).map(\.id)), originalIDs)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<SetLog>()).first(where: { $0.id == draftID })?.actualReps, 19)
+        XCTAssertFalse(context.hasChanges)
+
+        try WorkoutService.removeExercise(recovered, from: session, confirmingDraftRemoval: true, in: context)
+        let readback = ModelContext(container)
+        let saved = try readback.fetch(FetchDescriptor<SetLog>())
+        XCTAssertEqual(Set(saved.map(\.id)), originalIDs.subtracting(removedIDs))
+        XCTAssertEqual(saved.first(where: { $0.id == completed.id })?.isCompleted, true)
+        XCTAssertEqual(Set(try readback.fetch(FetchDescriptor<SessionExercise>()).map(\.id)), [keep.id, foreign.id])
+    }
+
     func testExerciseCatalogCreatesSearchableExerciseAndRestoresArchivedMatch() throws {
         let container = try makeContainer()
         let context = container.mainContext

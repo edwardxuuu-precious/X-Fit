@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import FitnessApp
 
 @MainActor
@@ -35,6 +36,48 @@ final class TrainingExperienceTests: XCTestCase {
         XCTAssertEqual(item.exerciseNotes, "原始完整备注")
     }
 
+    func testSavedPlanReadoutUsesConcreteRepsAndPreservesOriginalRanges() {
+        let dose = WorkoutSetPrescription(label: "第 1 组", repsLower: 10, repsUpper: 12,
+            rirLower: 1, rirUpper: 2, restLowerSeconds: 90, restUpperSeconds: 105, effortCue: "20 kg")
+        let imported = WorkoutSetPlan(weight: 0, reps: 10, weightSide: .single, repsSide: .single,
+            actualDefaultPolicy: .blank, prescription: dose)
+        var item = ScheduledWorkoutExerciseSnapshot(exerciseID: UUID(), exerciseName: "保加利亚单腿蹲", muscleGroup: "腿部",
+            equipment: "哑铃", exerciseNotes: "每侧分别完成", referenceURL: "", volumeUnit: .kilogram, order: 0,
+            targetSets: 1, minReps: 10, maxReps: 12, targetWeight: 0, restSeconds: 90,
+            plannedSets: [imported], planPattern: .fixed, patternSource: .exerciseOverride)
+        let targets = SavedPlanSetTargets(item)
+        XCTAssertEqual(targets.loadTitle, "单边重量 kg")
+        XCTAssertEqual(targets.amountTitle, "每侧次数")
+        XCTAssertEqual(targets.rows.first?.gridAmount, "10")
+        XCTAssertEqual(targets.rows.first?.fullAmount, "每侧 10–12 次")
+        XCTAssertEqual(targets.rows.first?.gridLoad, "20")
+        XCTAssertEqual(targets.commonRest, "90–105秒")
+        XCTAssertNil(targets.rows.first?.note)
+        XCTAssertEqual(item.plannedSets.first, imported)
+
+        item.plannedSets[0].weight = 22.5
+        XCTAssertEqual(SavedPlanSetTargets(item).rows.first?.load, "22.5 kg")
+        XCTAssertNil(SavedPlanSetTargets(item).rows.first?.note)
+        item.plannedSets[0].weight = 0
+        item.plannedSets[0].prescription?.effortCue = "每侧加片 35 kg"
+        XCTAssertEqual(SavedPlanSetTargets(item).loadTitle, "每侧加片 kg")
+        XCTAssertEqual(SavedPlanSetTargets(item).rows.first?.gridLoad, "35")
+
+        item.volumeUnit = .second
+        item.plannedSets[0].prescription?.effortCue = "自重"
+        XCTAssertNil(SavedPlanSetTargets(item).loadTitle)
+        XCTAssertEqual(SavedPlanSetTargets(item).rows.first?.gridAmount, "10–12")
+        XCTAssertEqual(SavedPlanSetTargets(item).rows.first?.fullAmount, "每侧 10–12 秒")
+        XCTAssertEqual(SavedPlanSetTargets(item).rows.first?.load, "自重")
+
+        item.volumeUnit = .count
+        item.equipment = "弹力带"
+        item.plannedSets[0].prescription?.effortCue = "轻弹力带"
+        XCTAssertEqual(SavedPlanSetTargets(item).loadTitle, "阻力")
+        XCTAssertEqual(SavedPlanSetTargets(item).rows.first?.gridLoad, "轻弹力带")
+        XCTAssertEqual(SavedPlanSetTargets(item).rows.first?.gridAmount, "10")
+    }
+
     func testExerciseArtworkStayWithExactIdentityThroughReorderingAndDuplicates() {
         let approved: [(String, String)] = [
             ("8C2B39A3-8F47-413E-BC5F-93EC3CB313DA", "史密斯卧推，胸部主项"),
@@ -50,18 +93,15 @@ final class TrainingExperienceTests: XCTestCase {
         for index in reordered {
             let (id, name) = approved[index]
             let identity = UUID(uuidString: id)!
-            XCTAssertEqual(ExerciseArtwork.tile(exerciseID: identity, name: name), index)
-            XCTAssertNil(ExerciseArtwork.tile(exerciseID: identity, name: name + "已改名"))
-            XCTAssertNil(ExerciseArtwork.tile(exerciseID: UUID(), name: name))
-            let image = ExerciseArtwork.image(tile: index)
+            XCTAssertNil(ExerciseArtwork.image(exerciseID: identity, name: name + "已改名"))
+            XCTAssertNil(ExerciseArtwork.image(exerciseID: UUID(), name: name))
+            let image = ExerciseArtwork.image(exerciseID: identity, name: name)
             XCTAssertNotNil(image, "图示必须随包离线可用")
             XCTAssertEqual(image?.cgImage?.width, index % 4 % 2 == 0 ? 443 : 444)
             XCTAssertEqual(image?.cgImage?.height, index < 4 ? 443 : 444)
-        }
-        let rects = (0..<8).map { ExerciseArtwork.tileRect(tile: $0, width: 1774, height: 887) }
-        XCTAssertEqual(rects.map { $0.width * $0.height }.reduce(0, +), 1774 * 887)
-        for a in 0..<8 {
-            for b in (a + 1)..<8 { XCTAssertFalse(rects[a].intersects(rects[b]), "图格不得重叠") }
+            XCTAssertEqual(image?.imageOrientation, .up)
+            XCTAssertEqual(image?.scale, 1)
+            XCTAssertEqual(artworkPixels(image?.cgImage), artworkPixels(legacyArtworkCrop(index)), "原8张图示不得改色或改变裁片")
         }
     }
 
@@ -78,12 +118,198 @@ final class TrainingExperienceTests: XCTestCase {
         ]
         for (tile, alias) in aliases.enumerated() {
             let identity = UUID(uuidString: alias.0)!
-            XCTAssertEqual(ExerciseArtwork.tile(exerciseID: identity, name: alias.1), tile)
-            XCTAssertNil(ExerciseArtwork.tile(exerciseID: identity, name: alias.1 + "其他动作"))
-            XCTAssertNil(ExerciseArtwork.tile(exerciseID: UUID(), name: alias.1))
+            let image = ExerciseArtwork.image(exerciseID: identity, name: alias.1)
+            XCTAssertNotNil(image)
+            XCTAssertEqual(artworkPixels(image?.cgImage), artworkPixels(legacyArtworkCrop(tile)))
+            XCTAssertNil(ExerciseArtwork.image(exerciseID: identity, name: alias.1 + "其他动作"))
+            XCTAssertNil(ExerciseArtwork.image(exerciseID: UUID(), name: alias.1))
             let otherIdentity = UUID(uuidString: aliases[(tile + 1) % aliases.count].0)!
-            XCTAssertNil(ExerciseArtwork.tile(exerciseID: otherIdentity, name: alias.1))
+            XCTAssertNil(ExerciseArtwork.image(exerciseID: otherIdentity, name: alias.1))
         }
+    }
+
+    func testArtworkCatalogLoadsEveryImageFromAppBundle() throws {
+        struct Document: Decodable {
+            struct Entry: Decodable {
+                let exerciseID: UUID
+                let names: [String]
+            }
+            let schemaVersion: Int
+            let entries: [Entry]
+        }
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "ExerciseArtworkCatalog", withExtension: "json"))
+        let data = try Data(contentsOf: url)
+        XCTAssertNoThrow(try ExerciseArtwork.Catalog(data: data))
+        let document = try JSONDecoder().decode(Document.self, from: data)
+        XCTAssertEqual(document.schemaVersion, 1)
+        XCTAssertFalse(document.entries.isEmpty)
+        var namesByExercise: [UUID: Set<String>] = [:]
+        for entry in document.entries {
+            for name in entry.names {
+                XCTAssertTrue(namesByExercise[entry.exerciseID, default: []].insert(name).inserted,
+                    "UUID与完整名称的配对不得重复")
+                let image = try XCTUnwrap(ExerciseArtwork.image(exerciseID: entry.exerciseID, name: name),
+                    "缺少真实随包图片：\(entry.exerciseID)／\(name)")
+                let pixels = try XCTUnwrap(image.cgImage)
+                XCTAssertGreaterThan(pixels.width, 0)
+                XCTAssertGreaterThan(pixels.height, 0)
+                XCTAssertNil(ExerciseArtwork.image(exerciseID: entry.exerciseID, name: name + " "), "名称不做隐式修正")
+                XCTAssertNil(ExerciseArtwork.image(exerciseID: UUID(), name: name), "名称不能单独决定图片")
+            }
+        }
+    }
+
+    func testArtworkCatalogKeepsDuplicateNamesBoundToTheirIdentity() throws {
+        let first = UUID(), second = UUID()
+        let document: [String: Any] = [
+            "schemaVersion": 1,
+            "artworks": ["first": ["kind": "legacyTile", "tile": 0], "second": ["kind": "legacyTile", "tile": 1]],
+            "entries": [
+                ["exerciseID": first.uuidString, "names": ["相同快照名称", "已确认别名"], "artworkID": "first"],
+                ["exerciseID": second.uuidString, "names": ["相同快照名称"], "artworkID": "second"]
+            ]
+        ]
+        let catalog = try ExerciseArtwork.Catalog(data: JSONSerialization.data(withJSONObject: document))
+        for (id, tile) in [(second, 1), (first, 0), (second, 1), (first, 0)] {
+            let image = try XCTUnwrap(catalog.image(exerciseID: id, name: "相同快照名称"))
+            XCTAssertEqual(artworkPixels(image.cgImage), artworkPixels(legacyArtworkCrop(tile)))
+        }
+        XCTAssertNotNil(catalog.image(exerciseID: first, name: "已确认别名"))
+        XCTAssertNil(catalog.image(exerciseID: second, name: "已确认别名"))
+        XCTAssertNil(catalog.image(exerciseID: first, name: "相同快照名称已改名"))
+        XCTAssertNil(catalog.image(exerciseID: UUID(), name: "相同快照名称"))
+    }
+
+    func testArtworkCatalogKeepsDistinctNamesForSameUUIDBoundToTheirSources() throws {
+        let id = try XCTUnwrap(UUID(uuidString: "B14AEC6E-5425-444A-A00E-82DFE44C54EA"))
+        let firstName = "固定单车 · 稳定有氧35分钟"
+        let secondName = "椭圆机 · 稳定有氧40分钟"
+        let entries: [[String: Any]] = [
+            ["exerciseID": id.uuidString, "names": [firstName], "artworkID": "first"],
+            ["exerciseID": id.uuidString, "names": [secondName], "artworkID": "second"]
+        ]
+        let document: [String: Any] = [
+            "schemaVersion": 1,
+            "artworks": ["first": ["kind": "legacyTile", "tile": 0], "second": ["kind": "legacyTile", "tile": 1]],
+            "entries": entries
+        ]
+        let catalog = try ExerciseArtwork.Catalog(data: JSONSerialization.data(withJSONObject: document))
+        for (name, tile) in [(secondName, 1), (firstName, 0), (secondName, 1), (firstName, 0)] {
+            let image = try XCTUnwrap(catalog.image(exerciseID: id, name: name))
+            let actual = try XCTUnwrap(artworkPixels(image.cgImage))
+            let expected = try XCTUnwrap(artworkPixels(legacyArtworkCrop(tile)))
+            XCTAssertEqual(actual, expected, "同UUID的不同精确名称必须各自返回指定来源")
+        }
+        let firstPixels = try XCTUnwrap(artworkPixels(catalog.image(exerciseID: id, name: firstName)?.cgImage))
+        let secondPixels = try XCTUnwrap(artworkPixels(catalog.image(exerciseID: id, name: secondName)?.cgImage))
+        XCTAssertNotEqual(firstPixels, secondPixels)
+        XCTAssertNil(catalog.image(exerciseID: id, name: "稳定有氧 · 椭圆机或单车40分钟"))
+        XCTAssertNil(catalog.image(exerciseID: id, name: "轻松单车／椭圆机"))
+        for artworkID in ["first", "second"] {
+            var duplicate = document
+            duplicate["entries"] = entries + [["exerciseID": id.uuidString, "names": [firstName], "artworkID": artworkID]]
+            XCTAssertThrowsError(try ExerciseArtwork.Catalog(data: JSONSerialization.data(withJSONObject: duplicate)),
+                "重复UUID与完整名称的配对必须拒绝，包括引用不同图片时")
+        }
+    }
+
+    func testNewLowerAndCoreArtworkUsesExactPhoneExerciseIdentities() throws {
+        let reviewed = [
+            ("48E3C897-727D-4ACC-BE9E-FFE8F96FD5AC", "侧屈山羊挺身", "roman-chair-side-bend"),
+            ("6286093F-FED4-44C2-974D-F10862BADA3C", "半蹲髋外展", "standing-half-squat-hip-abduction")
+        ]
+        for (identity, name, artwork) in reviewed {
+            let id = try XCTUnwrap(UUID(uuidString: identity))
+            let expected = try XCTUnwrap(UIImage(named: "ExerciseArtwork-" + artwork)?.cgImage)
+            let actual = try XCTUnwrap(ExerciseArtwork.image(exerciseID: id, name: name)?.cgImage)
+            XCTAssertEqual(artworkPixels(actual), artworkPixels(expected))
+            for (otherIdentity, otherName, _) in reviewed where otherIdentity != identity {
+                XCTAssertNil(ExerciseArtwork.image(exerciseID: id, name: otherName))
+            }
+        }
+    }
+
+    func testBackCoreArtworkLoadsReviewedSourcesForCurrentAndSavedAliases() throws {
+        let reviewed: [(id: String, name: String, alias: String, artwork: String)] = [
+            ("C79CFAC1-F36F-48B4-9414-CFD5DDBA36F5", "Dual Pulley Low Row", "双滑轮低位划船，背部主项", "dual-pulley-low-row"),
+            ("D500EAB2-975C-490E-8D9E-748ACC80005A", "Dual Pulley Pulldown", "双滑轮高位下拉，背阔肌", "dual-pulley-pulldown"),
+            ("C49D988B-D665-4CD8-B7A2-7F317577A59C", "Barbell Row", "杠铃划船，背部辅助复合", "barbell-row"),
+            ("C7A8C101-5D38-4D2D-8BBF-3A7995E37815", "绳索直臂下压", "绳索直臂下压，背部孤立", "cable-bent-over-straight-arm-pulldown"),
+            ("1EBEFA22-ED39-450D-9CDE-4BFA81E25165", "负重罗马椅背伸", "负重罗马椅背伸", "weighted-roman-chair-back-extension"),
+            ("22A76B09-D7F7-59E4-B23A-406B7F0ECC4D", "垫高绳索站姿侧屈", "垫高绳索站姿侧屈，侧腹", "elevated-cable-side-bend"),
+            ("195BA3AF-2C3E-43B2-84F5-89849FDA1009", "站姿水平伐木", "站姿水平伐木，侧腹与旋转", "standing-horizontal-cable-chop"),
+            ("20681EA9-73A6-4EE3-8DC8-4E157ACEB1D7", "举腿", "举腿", "supported-leg-raise")
+        ]
+        for row in reviewed {
+            let id = try XCTUnwrap(UUID(uuidString: row.id))
+            let expected = try XCTUnwrap(UIImage(named: "ExerciseArtwork-" + row.artwork)?.cgImage, row.artwork)
+            for name in Set([row.name, row.alias]) {
+                let image = try XCTUnwrap(ExerciseArtwork.image(exerciseID: id, name: name), "\(row.id)／\(name)")
+                XCTAssertEqual(image.cgImage?.width, expected.width)
+                XCTAssertEqual(image.cgImage?.height, expected.height)
+                XCTAssertEqual(artworkPixels(image.cgImage), artworkPixels(expected), "当前名称与已确认快照别名必须显示同一已审图片")
+                XCTAssertNil(ExerciseArtwork.image(exerciseID: id, name: name + "其他动作"))
+            }
+        }
+    }
+
+    func testArtworkCatalogRejectsAmbiguousAndMalformedMappings() throws {
+        let entry: [String: Any] = ["exerciseID": UUID().uuidString, "names": ["精确名称"], "artworkID": "art"]
+        let valid: [String: Any] = ["schemaVersion": 1, "artworks": ["art": ["kind": "legacyTile", "tile": 0]], "entries": [entry]]
+        func reject(_ document: [String: Any], _ reason: String) throws {
+            let data = try JSONSerialization.data(withJSONObject: document)
+            XCTAssertThrowsError(try ExerciseArtwork.Catalog(data: data), reason)
+        }
+        let invalidSources: [[String: Any]] = [
+            ["kind": "legacyTile", "tile": -1], ["kind": "legacyTile", "tile": 8],
+            ["kind": "legacyTile", "tile": 0, "asset": "other"], ["kind": "namedImage", "asset": " "],
+            ["kind": "namedImage", "asset": "other", "tile": 0], ["kind": "unknown", "asset": "other"]
+        ]
+        for source in invalidSources {
+            var document = valid
+            document["artworks"] = ["art": source]
+            try reject(document, "无效图片来源必须整体拒绝")
+        }
+        let invalidDocuments: [[String: Any]] = [
+            ["schemaVersion": 2], ["artworks": [:]], ["entries": []], ["entries": [entry, entry]],
+            ["entries": [["exerciseID": UUID().uuidString, "names": ["同名", "同名"], "artworkID": "art"]]],
+            ["entries": [["exerciseID": UUID().uuidString, "names": [" "], "artworkID": "art"]]],
+            ["entries": [["exerciseID": UUID().uuidString, "names": [], "artworkID": "art"]]],
+            ["entries": [["exerciseID": UUID().uuidString, "names": ["有效"], "artworkID": "missing"]]],
+            ["entries": [["exerciseID": "invalid-uuid", "names": ["有效"], "artworkID": "art"]]]
+        ]
+        for replacement in invalidDocuments {
+            try reject(valid.merging(replacement) { _, new in new }, "重复键、空引用与无效身份不得部分加载")
+        }
+        var missingImage = valid
+        missingImage["artworks"] = ["art": ["kind": "namedImage", "asset": "ExerciseArtwork-NotInTheBundle"]]
+        let catalog = try ExerciseArtwork.Catalog(data: JSONSerialization.data(withJSONObject: missingImage))
+        let id = try XCTUnwrap(UUID(uuidString: try XCTUnwrap(entry["exerciseID"] as? String)))
+        XCTAssertNil(catalog.image(exerciseID: id, name: "精确名称"), "缺少资源时不能以其他动作图冒充覆盖")
+    }
+
+    private func legacyArtworkCrop(_ tile: Int) -> CGImage? {
+        guard let atlas = UIImage(named: "SavedPlanExerciseAtlas")?.cgImage else {
+            XCTFail("旧图集必须真实存在于App包中")
+            return nil
+        }
+        let left = tile % 4 * atlas.width / 4, right = (tile % 4 + 1) * atlas.width / 4
+        let top = tile / 4 * atlas.height / 2, bottom = (tile / 4 + 1) * atlas.height / 2
+        return atlas.cropping(to: CGRect(x: left, y: top, width: right - left, height: bottom - top))
+    }
+
+    private func artworkPixels(_ image: CGImage?) -> Data? {
+        guard let image else { return nil }
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let rendered = pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(data: buffer.baseAddress, width: image.width, height: image.height,
+                bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return true
+        }
+        XCTAssertTrue(rendered)
+        return rendered ? Data(pixels) : nil
     }
 
     func testWeekShiftPreservesLocalWeekdayAcrossYearAndDST() {
@@ -206,6 +432,45 @@ final class TrainingMetricsTests: XCTestCase {
         )
 
         XCTAssertEqual(TrainingMetrics.volume(for: [completed, incomplete, warmup, invalid]), 400)
+    }
+
+    func testLandmineReadsReviewedPerSideSetsAndTotalLastSetWithoutChangingLogs() {
+        let exerciseID = UUID(uuidString: "8D516441-940A-4D6E-B340-13618516DA34")!
+        let snapshotID = UUID(uuidString: "0378A70B-5A05-45C3-9984-20770FABBDAA")!
+        let sessionID = UUID()
+        let rows = [
+            ("6920E5E7-3ED0-495F-9A5D-44708981BB0D", 8),
+            ("611A381E-915C-4F82-88A6-C88EBA784CEA", 10),
+            ("EE878DC3-46EE-4DB0-9BFF-2A4ADEB41D90", 10),
+            ("FE56ABBF-4792-495F-8CDE-5A026EBBA5B0", 40)
+        ]
+        let logs = rows.enumerated().map { index, row in
+            SetLog(id: UUID(uuidString: row.0)!, sessionID: sessionID, sessionExerciseID: snapshotID,
+                exerciseID: exerciseID, setNumber: index + 1, targetWeight: 20, targetReps: row.1,
+                actualWeight: 20, actualReps: row.1, isCompleted: true,
+                actualWeightSide: .single, actualRepsSide: .single)
+        }
+        XCTAssertEqual(TrainingMetrics.volumeReading(for: logs), .init(amount: 1_920, needsReview: true))
+        XCTAssertEqual(logs.map { TrainingMetrics.setVolume(for: $0, unit: .kilogram).amount }, [320, 400, 400, 800])
+        XCTAssertNil(TrainingMetrics.confirmedRepetitionSide(for: logs[0]))
+        XCTAssertEqual(TrainingMetrics.confirmedRepetitionSide(for: logs[3]), .bilateral)
+        XCTAssertEqual(logs.map(\.actualReps), [8, 10, 10, 40])
+        XCTAssertTrue(logs.allSatisfy { $0.actualWeight == 20 && $0.actualRepsSideRaw == "single" })
+
+        logs[0].id = UUID()
+        logs[3].isCompleted = false
+        XCTAssertEqual(TrainingMetrics.volumeReading(for: logs), .init(amount: 960, needsReview: true))
+        XCTAssertNil(TrainingMetrics.confirmedRepetitionSide(for: logs[3]))
+    }
+
+    func testUnknownHistoricalSidesKeepRawVolumeAndFlagOnlyUncertainSets() {
+        let log = SetLog(sessionID: UUID(), sessionExerciseID: UUID(), exerciseID: UUID(), setNumber: 1,
+            targetWeight: 20, targetReps: 8, actualWeight: 20, actualReps: 8, isCompleted: true)
+        XCTAssertEqual(TrainingMetrics.volumeReading(for: [log]), .init(amount: 160))
+        log.actualRepsSideRaw = nil
+        XCTAssertEqual(log.actualRepsSide, .bilateral)
+        XCTAssertEqual(TrainingMetrics.volumeReading(for: [log]), .init(amount: 160, needsReview: true))
+        XCTAssertEqual(TrainingMetrics.volumeReading(for: [log], unit: .count), .init(amount: 8))
     }
 
     func testVolumeUnitsUseTheirOwnMeasurementRules() {
@@ -1018,7 +1283,8 @@ final class TrainingMetricsTests: XCTestCase {
 
         XCTAssertEqual(assessment.recommendation, .maintain)
         XCTAssertFalse(assessment.hasCompleteRIR)
-        XCTAssertTrue(assessment.detail.contains("不据此加重"))
+        XCTAssertTrue(assessment.detail.contains("沿用工作重量与组数"))
+        XCTAssertFalse(assessment.detail.contains("RIR"))
         XCTAssertEqual(assessment.currentVolume, 2_280)
     }
 

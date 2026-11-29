@@ -67,7 +67,7 @@
 | AC ID / 层级 | 预期结果 | 实际结果 | 状态 | 证据 | 说明 |
 |---|---|---|---|---|---|
 | AC-01 至 AC-05 / 服务测试 | 保护记录、撤销和模板规则 | 定向测试通过；含持久库重开、旧备份兼容、菜单保护、模板例外、零组历史回填及进度 | PASS | `/private/tmp/xfit-reduce-service-isolated.xcresult`、`/private/tmp/xfit-reduce-progress.xcresult` | 独立测试数据；结果包为临时文件 |
-| AC-01 至 AC-03、AC-05 / 模拟器 UI | 入口、提示、恢复及重进可用 | 默认减组、草稿确认和恢复、减至零组、大字号、提前结束及历史编辑通过 | PASS | `/private/tmp/xfit-reduce-ui.xcresult`、`/private/tmp/xfit-reduce-ui-final.xcresult`、`/private/tmp/xfit-reduce-ui-align.xcresult`、`/private/tmp/xfit-reduce-history-persistent.xcresult`；[测试画面](../../../outputs/ui-redesign/20261030-reduce-sets/减组后模拟器示例.png) | 全零和大字号用例通过；`ui-final` 内按钮即时布局断言失败，等待画面稳定后在 `ui-align` 通过 |
+| AC-01 至 AC-03、AC-05 / 模拟器 UI | 入口、提示、恢复及重进可用 | 默认减组、草稿确认和恢复、减至零组、大字号、提前结束及历史编辑通过 | PASS | `/private/tmp/xfit-reduce-ui.xcresult`、`/private/tmp/xfit-reduce-ui-final.xcresult`、`/private/tmp/xfit-reduce-ui-align.xcresult`、`/private/tmp/xfit-reduce-history-persistent.xcresult`；[测试画面](../../../outputs/design/iterations/20261030-reduce-sets/减组后模拟器示例.png) | 全零和大字号用例通过；`ui-final` 内按钮即时布局断言失败，等待画面稳定后在 `ui-align` 通过 |
 | AC-02、AC-03 / 持久数据回读 | 历史编辑保留减组和未完成行 | 独立持久测试库中，跳过动作保留 3 个已减组、0 个完成组；其他未做动作仍为 0 完成组 | PASS | `/private/tmp/xfit-reduce-history-persistent.xcresult`，测试模拟器 `XFitUITesting/FreestylePersistence.store` | 测试数据，不是手机数据 |
 | AC-06 / 旧磁盘库迁移 | 保留旧记录和标识 | 既有历史库的临时测试副本迁移、保存和重开通过，新减组字段为空 | PASS | `/private/tmp/xfit-reduce-migration.xcresult` | 源文件字节及旧标识保持；不代表真机验收 |
 | AC-06 / 手机副本迁移演练 | 保留手机副本的旧字段、记录与关联 | 15:28 手机只读副本在独立模拟器以同源码 0.5.0 (39) 启动后，25 类、2,827 条原记录逐字段一致；跳绳旧字段也保持 | PASS | 只读源 `/private/tmp/xfit-alternating-coach-20261030/phone-readonly/default.store`；隔离模拟器 `E238DE94-5703-4664-A50C-AE503AC54F5A` | 使用副本、关闭云同步；不代表手机已安装或实际设备数据验收 |

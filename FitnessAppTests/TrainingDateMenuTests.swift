@@ -8,7 +8,7 @@ final class TrainingDateMenuTests: XCTestCase {
         let schema = Schema([Exercise.self, WorkoutTemplate.self, TemplateExercise.self,
             ScheduledWorkout.self, WorkoutSession.self, SessionExercise.self, SetLog.self,
             TrainingPreferenceRevision.self, TrainingProgramRevision.self, ProgramWorkoutLink.self,
-            JumpRopeEntry.self])
+            JumpRopeEntry.self, BodyMeasurement.self])
         return try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
     }
     private var day: String { TrainingLocalDate.key(Date.now.startOfDay.addingDays(-1)) }
@@ -26,6 +26,80 @@ final class TrainingDateMenuTests: XCTestCase {
                     planPattern: .fixed, patternSource: .exerciseOverride)])
         context.insert(schedule); try context.save()
         return schedule
+    }
+
+    func testAppendingStrengthPreservesExistingAndCreatesIndependentSchedules() throws {
+        let store = try container(), context = store.mainContext
+        let exercise = Exercise(name: "测试深蹲", muscleGroup: "腿部", equipment: "杠铃")
+        context.insert(exercise)
+        let date = TrainingLocalDate.date(day)!
+        let active = ScheduledWorkout(templateID: UUID(), templateName: "进行中", plannedDate: date, status: .inProgress)
+        let completed = ScheduledWorkout(templateID: UUID(), templateName: "已完成", plannedDate: date, status: .completed)
+        context.insert(active); context.insert(completed); try context.save()
+        let input = DailyPlanExerciseInput(exerciseID: exercise.id, plannedSets: [.init(weight: 20, reps: 8)],
+            planPattern: .fixed, patternSource: .exerciseOverride, restSeconds: 90)
+        let one = try DailyPlanService.append(on: date, muscleGroups: ["腿部"], exercises: [input], in: context)
+        let two = try DailyPlanService.append(on: date, muscleGroups: ["腿部"], exercises: [input], in: context)
+        XCTAssertNotEqual(one.id, two.id); XCTAssertNotEqual(one.templateID, two.templateID)
+        XCTAssertEqual(active.status, .inProgress); XCTAssertEqual(completed.status, .completed)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), 4)
+        XCTAssertEqual(one.planSnapshot.first?.exerciseID, exercise.id)
+        XCTAssertEqual(two.planSnapshot.first?.exerciseID, exercise.id)
+        let siblingSnapshot = two.planSnapshotJSON
+        let revised = DailyPlanExerciseInput(exerciseID: exercise.id, plannedSets: [.init(weight: 25, reps: 6)],
+            planPattern: .fixed, patternSource: .exerciseOverride, restSeconds: 90)
+        let updated = try DailyPlanService.update(scheduleID: one.id, muscleGroups: ["腿部"], exercises: [revised], in: context)
+        XCTAssertEqual(updated.id, one.id)
+        XCTAssertEqual(two.planSnapshotJSON, siblingSnapshot)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), 4)
+        let sessionID = try WorkoutService.start(schedule: one, in: context)
+        XCTAssertEqual(try WorkoutService.start(schedule: one, in: context), sessionID)
+        XCTAssertThrowsError(try WorkoutService.start(schedule: two, in: context))
+        XCTAssertEqual(two.status, .planned)
+    }
+
+    func testOutdoorAppendAndIdempotentRecordKeepUnknownTargetAndRejectLevel() throws {
+        let store = try container(), context = store.mainContext
+        let date = TrainingLocalDate.date(day)!
+        let one = try CardioWorkoutService.append(date: date, exerciseID: CardioWorkoutService.outdoorCyclingID, name: nil, targetSeconds: nil, in: context)
+        let two = try CardioWorkoutService.append(date: date, exerciseID: CardioWorkoutService.outdoorCyclingID, name: "亲子骑行", targetSeconds: 1800, in: context)
+        XCTAssertNotEqual(one.id, two.id)
+        XCTAssertTrue(TrainingDateMenuService.cardioScheduleIDs(schedules: [one, two], links: [], revisions: []).isSuperset(of: [one.id, two.id]))
+        XCTAssertNil(CardioWorkoutPresentation.plan(one)?.durationSeconds)
+        XCTAssertEqual(CardioWorkoutPresentation.plan(one)?.symbolName, "figure.outdoor.cycle")
+        XCTAssertEqual(CardioWorkoutPresentation.plan(two)?.durationSeconds, 1800)
+        XCTAssertThrowsError(try CardioWorkoutService.record(schedule: one, seconds: 900, level: 1, in: context))
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<WorkoutSession>()), 0)
+        let id = try CardioWorkoutService.record(schedule: one, seconds: 900, level: nil, in: context)
+        XCTAssertEqual(try CardioWorkoutService.record(schedule: one, seconds: 900, level: nil, in: context), id)
+        XCTAssertEqual(two.status, .planned)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<WorkoutSession>()), 1)
+    }
+
+    func testLegacyStrengthReplacementPreservesAppendedCardio() throws {
+        let store = try container(), context = store.mainContext
+        let date = TrainingLocalDate.date(day)!
+        let cardio = try CardioWorkoutService.append(date: date, exerciseID: CardioWorkoutService.outdoorCyclingID,
+            name: nil, targetSeconds: nil, in: context)
+        let snapshot = cardio.planSnapshotJSON
+        let strength = Exercise(name: "测试深蹲", muscleGroup: "腿部", equipment: "杠铃")
+        context.insert(strength); try context.save()
+        let input = DailyPlanExerciseInput(exerciseID: strength.id, plannedSets: [.init(weight: 20, reps: 8)],
+            planPattern: .fixed, patternSource: .exerciseOverride, restSeconds: 90)
+        _ = try DailyPlanService.create(on: date, muscleGroups: ["腿部"], exercises: [input], replaceExistingPlans: true, in: context)
+        XCTAssertEqual(cardio.status, .planned)
+        XCTAssertEqual(cardio.planSnapshotJSON, snapshot)
+        XCTAssertTrue(try context.fetch(FetchDescriptor<ScheduledWorkout>()).contains { $0.id == cardio.id })
+    }
+
+    func testOutdoorIdentityConflictDoesNotOverwriteCatalog() throws {
+        let store = try container(), context = store.mainContext
+        let conflict = Exercise(name: "户外骑行", muscleGroup: "心肺", equipment: "单车", volumeUnit: .second)
+        context.insert(conflict); try context.save()
+        XCTAssertThrowsError(try CardioWorkoutService.append(date: .now, exerciseID: CardioWorkoutService.outdoorCyclingID, name: nil, targetSeconds: nil, in: context))
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Exercise>()), 1)
+        XCTAssertEqual(conflict.equipment, "单车")
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), 0)
     }
 
     func testCardioRecordsReportedDurationAndLevelOnceWithoutInventingClockOrLoad() throws {
@@ -66,6 +140,35 @@ final class TrainingDateMenuTests: XCTestCase {
         XCTAssertEqual(try context.fetch(FetchDescriptor<SetLog>()).first?.actualReps, 1_800)
         XCTAssertNil(try context.fetch(FetchDescriptor<WorkoutSession>()).first?.cardioResistanceLevel)
         XCTAssertEqual(sibling.status, .planned); XCTAssertEqual(schedule.planSnapshotJSON, originalPlan)
+    }
+
+    func testScheduleArtworkRecognizesEllipticalWithoutChangingRecordEligibilityOrSnapshot() {
+        let schedule = ScheduledWorkout(templateID: UUID(), templateName: "椭圆机间歇 · R1 · 30分钟",
+            plannedDate: TrainingLocalDate.date(day)!, planSnapshot: [
+                .init(exerciseID: UUID(), exerciseName: "椭圆机间歇", muscleGroup: "全身", equipment: "椭圆机",
+                    exerciseNotes: "完整原处方", referenceURL: "", volumeUnit: .second, order: 0,
+                    targetSets: 1, minReps: 1_800, maxReps: 1_800, targetWeight: 0, restSeconds: 0,
+                    plannedSets: [.init(weight: 0, reps: 1_800, actualDefaultPolicy: .blank)],
+                    planPattern: .fixed, patternSource: .exerciseOverride)])
+        let original = schedule.planSnapshotJSON
+        XCTAssertEqual(TrainingWorkoutPresentation.upcoming(schedule).symbolName, "figure.elliptical")
+        XCTAssertNil(CardioWorkoutPresentation.plan(schedule), "图标不应改变原计时服务资格")
+        XCTAssertEqual(schedule.planSnapshotJSON, original)
+        schedule.templateName = "有氧安排"
+        XCTAssertEqual(TrainingWorkoutPresentation.upcoming(schedule).symbolName, "figure.elliptical")
+        XCTAssertEqual(schedule.planSnapshotJSON, original)
+    }
+
+    func testArtworkUsesPrimaryStrengthTitleBeforeIncidentalCardio() {
+        for name in ["下肢综合＋腹 · 椭圆机热身", "下肢后链＋核心 · R2", "深蹲与硬拉"] {
+            XCTAssertEqual(TrainingWorkoutPresentation.upcoming(name).symbolName, "figure.strengthtraining.functional")
+        }
+        XCTAssertEqual(TrainingWorkoutPresentation.upcoming("背部＋二头 · 单车缓和").symbolName, "dumbbell")
+        XCTAssertEqual(TrainingWorkoutPresentation.upcoming("跳绳间歇").symbolName, "figure.jumprope")
+        XCTAssertEqual(TrainingWorkoutPresentation.upcoming("固定单车 · 稳定有氧").symbolName, "figure.indoor.cycle")
+        XCTAssertEqual(TrainingWorkoutPresentation.upcoming("靠背单车").symbolName, "figure.indoor.cycle")
+        XCTAssertEqual(TrainingWorkoutPresentation.upcoming("快走").symbolName, "figure.walk")
+        XCTAssertEqual(TrainingWorkoutPresentation.upcoming("跑步").symbolName, "figure.run")
     }
 
     func testCardioRejectsFutureInvalidAndStrengthInputsBeforeWriting() throws {

@@ -1,0 +1,1038 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "exerciseID": "0150D49D-47CE-41E6-8E8F-27686C97280D",
+      "rawNames": [
+        "高位下拉"
+      ],
+      "displayName": "宽握正握高位下拉",
+      "detail": "使用长横杆，正握，双手距离宽于肩宽。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:672",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "03BA7E43-5637-4598-967C-BA680EECF1B5",
+      "rawNames": [
+        "Abductor"
+      ],
+      "displayName": "坐姿挂片髋外展",
+      "detail": "坐姿，双腿向外打开，使用挂片髋外展器械。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:61"
+      ]
+    },
+    {
+      "exerciseID": "08D277E0-AC9D-4B72-96FF-31B90EBA38AA",
+      "rawNames": [
+        "严格深蹲"
+      ],
+      "displayName": "高杠杠铃深蹲",
+      "detail": "杠铃承托在肩背高杠位置，靠近斜方肌上部。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:54",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "0FCD2A94-FEB5-4433-ABEE-50750A249BB4",
+      "rawNames": [
+        "Hip and glute machine",
+        "器械侧抬腿／髋外展"
+      ],
+      "displayName": "站姿器械髋外展",
+      "detail": "站姿，一条腿向侧方抬起，大腿接触器械。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:18",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "10184913-892F-4544-96AD-E400AC2FE5BE",
+      "rawNames": [
+        "cable 前束平举"
+      ],
+      "displayName": "站姿单臂绳索前平举",
+      "detail": "站姿，单臂使用一个单手把。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:936",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "149213A9-C5E6-47AD-B567-03A15CFDA802",
+      "rawNames": [
+        "杠铃地面提踵（待核对）"
+      ],
+      "displayName": "杠铃地面提踵",
+      "detail": "杠铃扛在肩背，双脚在平地。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:235",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "1537F70D-A56F-4D1B-87BE-5A4732B58FF6",
+      "rawNames": [
+        "保加利亚深蹲"
+      ],
+      "displayName": "单手哑铃保加利亚分腿蹲",
+      "detail": "一手持一只哑铃，持铃手与前侧支撑腿同侧，另一手不扶架。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:64"
+      ]
+    },
+    {
+      "exerciseID": "16728907-7B07-4967-9A8D-E5734EB41532",
+      "rawNames": [
+        "前平举深蹲"
+      ],
+      "displayName": "双哑铃前平举深蹲",
+      "detail": "双手各持一只哑铃。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:111",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "1E4CDEDF-268C-4095-AE38-BD0897036124",
+      "rawNames": [
+        "单腿推举"
+      ],
+      "displayName": "45°单腿腿举",
+      "detail": "45°斜轨腿举机，单腿推踏板。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:66"
+      ]
+    },
+    {
+      "exerciseID": "20681EA9-73A6-4EE3-8DC8-4E157ACEB1D7",
+      "rawNames": [
+        "举腿"
+      ],
+      "displayName": "前臂支撑架举腿",
+      "detail": "以前臂撑在支撑架上做举腿。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:53"
+      ]
+    },
+    {
+      "exerciseID": "26C93380-60D2-4D84-A85C-7D4F67031886",
+      "rawNames": [
+        "分腿上拉"
+      ],
+      "displayName": "分腿站姿等长上拉",
+      "detail": "分腿站姿，在杠铃架内拉固定杆，持续发力但杆不移动。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:56"
+      ]
+    },
+    {
+      "exerciseID": "2A16796A-2220-4D7D-9D1F-187F58CCF734",
+      "rawNames": [
+        "Cable Fly"
+      ],
+      "displayName": "站姿高位绳索夹胸",
+      "detail": "站姿，滑轮出绳位置在高位。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:747",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "2A537663-8911-4EE7-A6DB-FA65878C9DAC",
+      "rawNames": [
+        "胸托划船"
+      ],
+      "displayName": "上斜凳胸托哑铃划船",
+      "detail": "上斜凳托住胸部，双手持哑铃。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:546",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "2B1A7323-2D50-4BD2-A988-0C12EA6E43DE",
+      "rawNames": [
+        "地雷管推举"
+      ],
+      "displayName": "站姿双手地雷杆推举",
+      "detail": "站姿，双手共同握杆端上推。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:866",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "2BE81C2A-CF25-427D-80AA-C1D6639B072D",
+      "rawNames": [
+        "站姿抬腿侧弯"
+      ],
+      "displayName": "过头持片踩凳侧弯",
+      "detail": "杠铃片位于头顶上方；一只脚始终踩在凳子上，另一只脚在地上。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1465",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "2C163375-94CB-44DB-9341-668F3AE7430F",
+      "rawNames": [
+        "绳索躯干旋转"
+      ],
+      "displayName": "站姿水平绳索转体",
+      "detail": "站姿，双手共同握一个附件，手从身体一侧大致水平转向另一侧。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1601",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "2CAEEDE2-C25B-453B-9565-F89E59224B96",
+      "rawNames": [
+        "Cable 中束平举"
+      ],
+      "displayName": "站姿单臂绳索侧平举",
+      "detail": "站姿，单臂向身体侧方平举。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:901",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "335CAF55-9728-409F-8ED8-C274969E04DD",
+      "rawNames": [
+        "杠铃片胸前转体",
+        "杠铃片胸前转体，腹部旋转"
+      ],
+      "displayName": "站姿杠铃片胸前转体",
+      "detail": "站姿，胸前持杠铃片做转体。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:59"
+      ]
+    },
+    {
+      "exerciseID": "419F076E-F9D7-44C2-A6F0-31452FEC7F7A",
+      "rawNames": [
+        "面拉"
+      ],
+      "displayName": "面拉",
+      "detail": "站姿，左右各使用一个单手把。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1208",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "43FC80BE-3D3B-409C-A041-099FDC65EA8F",
+      "rawNames": [
+        "上背下拉机"
+      ],
+      "displayName": "上背下拉机",
+      "detail": "从头顶附近近乎垂直下拉至身体前方；本名称不指定握向或机器型号。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:361",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "45E9FB98-22C0-42EC-A9F4-FF848B786F2C",
+      "rawNames": [
+        "坐姿划船"
+      ],
+      "displayName": "坐姿滑轮划船",
+      "detail": "拉索滑轮式，使用V把，无胸托。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:424",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "46EE66C4-50FA-5DD0-9020-CF6FFD9F2EDA",
+      "rawNames": [
+        "站姿绳索下拉"
+      ],
+      "displayName": "站姿单臂屈肘绳索下拉",
+      "detail": "站姿，单臂使用单把手，肘明显弯曲，手向身体方向拉下。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:499",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "4C85BA54-D137-4C8E-9141-A4FD10CD8779",
+      "rawNames": [
+        "Pulley Low Row"
+      ],
+      "displayName": "滑轮低位划船",
+      "detail": "",
+      "basis": "nameTranslation",
+      "evidence": [
+        "outputs/exercise-catalog/2026-11-09-name-audit/personal-library-222.csv:27"
+      ]
+    },
+    {
+      "exerciseID": "4DD4C8BA-E507-4D5E-9BF9-BD9EF1524B8A",
+      "rawNames": [
+        "MTS 划船"
+      ],
+      "displayName": "MTS水平划船",
+      "detail": "从身体前方大致水平拉向躯干，无胸托。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:291",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "4FD39257-55EB-4EB4-BA00-0A1244776784",
+      "rawNames": [
+        "引体向上"
+      ],
+      "displayName": "宽握正握引体向上",
+      "detail": "手心背向自己，双手距离宽于肩宽。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:574",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "57E855E6-E0AB-46FB-AE88-AED4ABF9144B",
+      "rawNames": [
+        "Smith shoulder press",
+        "史密斯肩推，肩前束"
+      ],
+      "displayName": "史密斯肩推",
+      "detail": "此名称不指定站姿或坐姿。",
+      "basis": "nameTranslation",
+      "evidence": [
+        "outputs/exercise-catalog/2026-11-09-name-audit/personal-library-222.csv:32"
+      ]
+    },
+    {
+      "exerciseID": "5D2CF1BA-8064-4190-AB06-9E5264D26646",
+      "rawNames": [
+        "侧边提髋"
+      ],
+      "displayName": "侧平板支撑动态提髋",
+      "detail": "侧卧，以前臂和脚支撑，髋部上下移动。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1752",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "5DA4A7D8-322F-494B-9F69-4736A4509CBE",
+      "rawNames": [
+        "双腿上拉"
+      ],
+      "displayName": "双腿站姿等长上拉",
+      "detail": "双腿站姿，在杠铃架内拉固定杆，持续发力但杆不移动。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:56"
+      ]
+    },
+    {
+      "exerciseID": "62B46047-BCE1-45F0-B53E-73A58771C9F9",
+      "rawNames": [
+        "Leg Curl"
+      ],
+      "displayName": "站姿腿弯举",
+      "detail": "本人已确认站姿，与另外两条腿弯举记录为同一种做法。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:57"
+      ]
+    },
+    {
+      "exerciseID": "65704F9B-E3C3-4EA8-A368-E9C85D19F70E",
+      "rawNames": [
+        "宽握 T 杠划船"
+      ],
+      "displayName": "宽握T杠划船",
+      "detail": "宽握，无胸托。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:471",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "669796A9-560D-40FB-B1FD-3F6A304257A8",
+      "rawNames": [
+        "Push up"
+      ],
+      "displayName": "俯卧撑",
+      "detail": "",
+      "basis": "nameTranslation",
+      "evidence": [
+        "outputs/exercise-catalog/2026-11-09-name-audit/personal-library-222.csv:28"
+      ]
+    },
+    {
+      "exerciseID": "66D97AC7-9F30-51F7-8437-247D67C29679",
+      "rawNames": [
+        "坐姿腿屈伸（10/26 器械待确认）"
+      ],
+      "displayName": "坐姿腿屈伸",
+      "detail": "本条来源为10月26日记录，具体器械型号仍未确认。",
+      "basis": "knownMovementUnknownEquipment",
+      "evidence": [
+        "outputs/exercise-catalog/2026-11-09-name-audit/personal-library-222.csv:126"
+      ]
+    },
+    {
+      "exerciseID": "68C24268-080D-47D4-9AE6-6516400EC387",
+      "rawNames": [
+        "Dumbbell Reverse Fly"
+      ],
+      "displayName": "站姿俯身哑铃反向飞鸟",
+      "detail": "站姿俯身，无胸托。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1248",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "6A5DE4E7-D1EA-4FD3-8EA5-D50941A73878",
+      "rawNames": [
+        "weighted leg raise"
+      ],
+      "displayName": "前臂支撑架负重举腿",
+      "detail": "以前臂撑在支撑架上做举腿，双脚夹哑铃。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:58"
+      ]
+    },
+    {
+      "exerciseID": "6E5744EC-D08F-4316-B3B9-DC4B36E179C9",
+      "rawNames": [
+        "哑铃反向飞鸟"
+      ],
+      "displayName": "站姿俯身哑铃反向飞鸟",
+      "detail": "站姿俯身，无胸托；本人说明与Dumbbell Reverse Fly为同一种做法。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1276",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "7042E2C4-51B1-468C-ABAD-EB66364F32BE",
+      "rawNames": [
+        "牧师凳弯举"
+      ],
+      "displayName": "器械牧师弯举",
+      "detail": "使用具有固定运动轨迹的弯举机器。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1381",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "743CCB5A-BAA3-4EB9-A759-F0916AA6D4A6",
+      "rawNames": [
+        "上背划船机"
+      ],
+      "displayName": "器械斜向高位划船",
+      "detail": "从斜上方拉向躯干，手柄逐渐降低，无胸托。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:389",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "778D1B94-A59E-4EAF-9A26-063E2490C9DF",
+      "rawNames": [
+        "斯密斯单腿提踵"
+      ],
+      "displayName": "史密斯单腿提踵",
+      "detail": "",
+      "basis": "nameTranslation",
+      "evidence": [
+        "outputs/exercise-catalog/2026-11-09-name-audit/personal-library-222.csv:143"
+      ]
+    },
+    {
+      "exerciseID": "78395A64-B293-4E9C-91BA-69A127F9DCAF",
+      "rawNames": [
+        "哑铃深蹲硬拉"
+      ],
+      "displayName": "胸前单哑铃蹲拉",
+      "detail": "双手在胸前共同持一只哑铃；从下蹲到站起是同一次混合蹲拉动作。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:146",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "7E0AA555-3DC7-4B85-AC39-658B8C8785FB",
+      "rawNames": [
+        "Cable arm curl"
+      ],
+      "displayName": "站姿双手绳索弯举",
+      "detail": "站姿，双臂使用双头绳索。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1304",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "7ECFB763-BEDB-4D13-B6F5-0572098CF874",
+      "rawNames": [
+        "绳索卷腹"
+      ],
+      "displayName": "跪姿绳索卷腹",
+      "detail": "跪姿做绳索卷腹。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1573",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "7F7A2EC4-07CE-4597-B25B-2069C5D3954A",
+      "rawNames": [
+        "单腿钟摆推举"
+      ],
+      "displayName": "单腿肩扛钟摆深蹲",
+      "detail": "站姿，肩膀顶肩垫，单腿蹲起；品牌与型号仍未确认。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:67"
+      ]
+    },
+    {
+      "exerciseID": "87C20684-F42E-4B45-A593-EB6938A83970",
+      "rawNames": [
+        "Inclined Bench Press"
+      ],
+      "displayName": "上斜杠铃卧推",
+      "detail": "上斜卧推，使用自由杠铃。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:782",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "8C2B39A3-8F47-413E-BC5F-93EC3CB313DA",
+      "rawNames": [
+        "Smith Bench Press",
+        "史密斯卧推，胸部主项"
+      ],
+      "displayName": "史密斯卧推",
+      "detail": "",
+      "basis": "nameTranslation",
+      "evidence": [
+        "outputs/exercise-catalog/2026-11-09-name-audit/personal-library-222.csv:31"
+      ]
+    },
+    {
+      "exerciseID": "906A3E8D-E6FF-4AD1-8BFC-E33B4F471675",
+      "rawNames": [
+        "腿举",
+        "同机腿举"
+      ],
+      "displayName": "45°双腿腿举",
+      "detail": "45°斜轨腿举机，双腿推踏板。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:65"
+      ]
+    },
+    {
+      "exerciseID": "96CEEEA6-01FF-49CF-8B5C-4DB411207B19",
+      "rawNames": [
+        "哑铃侧平举"
+      ],
+      "displayName": "站姿哑铃侧平举",
+      "detail": "站姿，双臂同时向身体两侧平举哑铃。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:68"
+      ]
+    },
+    {
+      "exerciseID": "A4D214DB-F767-43C7-A520-9A8B869AE6E6",
+      "rawNames": [
+        "cable 后束下拉"
+      ],
+      "displayName": "站姿单臂绳索后束斜下拉",
+      "detail": "站姿，单臂从约45°斜上方向对角向下拉，肘自然弯曲。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1161",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "A76C1F88-D931-4116-9D48-A5CEBCB3F678",
+      "rawNames": [
+        "Seated Leg Extension/Technogym"
+      ],
+      "displayName": "坐姿腿屈伸",
+      "detail": "原始名称标注Technogym；具体机型与设置未确认。",
+      "basis": "nameTranslation",
+      "evidence": [
+        "outputs/exercise-catalog/2026-11-09-name-audit/personal-library-222.csv:30"
+      ]
+    },
+    {
+      "exerciseID": "A91FDC88-7A54-4BD4-B88F-CDDB75B9A97D",
+      "rawNames": [
+        "MTS machine declined bench press"
+      ],
+      "displayName": "MTS器械下斜推胸",
+      "detail": "",
+      "basis": "nameTranslation",
+      "evidence": [
+        "outputs/exercise-catalog/2026-11-09-name-audit/personal-library-222.csv:21"
+      ]
+    },
+    {
+      "exerciseID": "A9E991CD-E820-43AC-8B74-797073B06FA4",
+      "rawNames": [
+        "站姿髋推"
+      ],
+      "displayName": "站姿器械髋推",
+      "detail": "双脚站立向前顶髋，滚垫抵在髋部前侧。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:63"
+      ]
+    },
+    {
+      "exerciseID": "AA5AA8CC-C73A-4B88-93EF-128E06EBE10A",
+      "rawNames": [
+        "壶铃绕颈侧拉",
+        "壶铃饶颈侧拉"
+      ],
+      "displayName": "壶铃绕颈侧拉",
+      "detail": "双手共同持一只壶铃；绕头一圈后斜向摆下并转身，再反向提拉与绕颈。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1648",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "AC3D466D-64FC-49B3-B311-CABBD4F2A6DA",
+      "rawNames": [
+        "Cable shoulder reverse pull"
+      ],
+      "displayName": "站姿单臂绳索反向飞鸟",
+      "detail": "站姿，躯干基本直立，单臂向侧方展开，肘弯曲幅度较小。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1114",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "AEA8FD37-B329-4A3F-AA8E-422FE2730730",
+      "rawNames": [
+        "窄握下拉"
+      ],
+      "displayName": "窄握正握高位下拉",
+      "detail": "使用横杆，正握，手掌朝前。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:644",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "B00FBA1B-7875-4567-B594-782000ED61AD",
+      "rawNames": [
+        "T bar row"
+      ],
+      "displayName": "窄握T杠划船",
+      "detail": "双手近握，无胸托。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:326",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "B98610F5-AEC3-4869-8164-33ED0ECB0BAE",
+      "rawNames": [
+        "Assisted Pull-up"
+      ],
+      "displayName": "辅助引体向上",
+      "detail": "",
+      "basis": "nameTranslation",
+      "evidence": [
+        "outputs/exercise-catalog/2026-11-09-name-audit/personal-library-222.csv:4"
+      ]
+    },
+    {
+      "exerciseID": "BA327B41-55AD-49F7-BFB2-B948135635B2",
+      "rawNames": [
+        "Cable shoulder Front pull"
+      ],
+      "displayName": "站姿单臂绳索前平举",
+      "detail": "站姿，单臂从低位拉索向身体前方抬起手臂，手臂基本伸直。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1013",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "BAB930E4-0B11-4D8E-82B8-71028A634443",
+      "rawNames": [
+        "胫骨前肌抬脚"
+      ],
+      "displayName": "靠墙胫骨前肌抬脚",
+      "detail": "靠墙站姿，脚跟着地，抬起前脚掌。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:263",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "BD28555C-EFC5-49A6-B267-5BF091C103FC",
+      "rawNames": [
+        "绳索下压",
+        "绳索三头下压"
+      ],
+      "displayName": "绳索三头下压",
+      "detail": "使用双头绳索。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1409",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "C1BB8E6C-AF6C-421A-8001-51F2CA873587",
+      "rawNames": [
+        "腿弯举"
+      ],
+      "displayName": "站姿腿弯举",
+      "detail": "本人已确认站姿，与另外两条腿弯举记录为同一种做法。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:57"
+      ]
+    },
+    {
+      "exerciseID": "C3416BB2-3263-4530-84A0-5B186CB34D62",
+      "rawNames": [
+        "Bench press"
+      ],
+      "displayName": "杠铃卧推",
+      "detail": "使用自由杠铃。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:719",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "C44D568A-491F-40F7-9724-59777773CF6B",
+      "rawNames": [
+        "seated fly"
+      ],
+      "displayName": "蝴蝶机夹胸",
+      "detail": "使用蝴蝶机或夹胸机。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:810",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "C49D988B-D665-4CD8-B7A2-7F317577A59C",
+      "rawNames": [
+        "Barbell Row",
+        "杠铃划船，背部辅助复合"
+      ],
+      "displayName": "杠铃划船",
+      "detail": "",
+      "basis": "nameTranslation",
+      "evidence": [
+        "outputs/exercise-catalog/2026-11-09-name-audit/personal-library-222.csv:5"
+      ]
+    },
+    {
+      "exerciseID": "C633E59A-ACD5-457E-A043-F04D44B3589F",
+      "rawNames": [
+        "引体向上"
+      ],
+      "displayName": "宽握正握引体向上",
+      "detail": "手心背向自己，双手距离宽于肩宽。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:609",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "C79CFAC1-F36F-48B4-9414-CFD5DDBA36F5",
+      "rawNames": [
+        "Dual Pulley Low Row",
+        "双滑轮低位划船，背部主项"
+      ],
+      "displayName": "双滑轮低位划船",
+      "detail": "",
+      "basis": "nameTranslation",
+      "evidence": [
+        "outputs/exercise-catalog/2026-11-09-name-audit/personal-library-222.csv:13"
+      ]
+    },
+    {
+      "exerciseID": "C896A8F9-8EDE-4351-AD7B-BF83EA8FF7B1",
+      "rawNames": [
+        "Cable shoulder Side pull"
+      ],
+      "displayName": "站姿单臂绳索侧平举",
+      "detail": "站姿，单臂向身体侧方抬起手臂，手臂基本伸直。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1067",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "CC35AC20-95A0-4F3C-AFF8-2092AF0775A8",
+      "rawNames": [
+        "绳索伸展转体"
+      ],
+      "displayName": "站姿水平绳索转体",
+      "detail": "站姿，双手共同握一个附件；肘微屈，手臂与身体约呈90°，从一侧大致水平拉向另一侧。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1519",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "CE2F1127-F67E-4149-BC2A-2FB5E3DEB600",
+      "rawNames": [
+        "摇壶铃"
+      ],
+      "displayName": "双手壶铃摆动",
+      "detail": "双手共同持一只壶铃，摆动最高约到胸口。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1717",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "CE329637-D35D-4D32-BA3C-295C37C9F1E1",
+      "rawNames": [
+        "杠铃单腿RDL"
+      ],
+      "displayName": "杠铃单腿罗马尼亚硬拉",
+      "detail": "",
+      "basis": "nameTranslation",
+      "evidence": [
+        "outputs/exercise-catalog/2026-11-09-name-audit/personal-library-222.csv:146"
+      ]
+    },
+    {
+      "exerciseID": "D48CA954-3859-4ABE-8D49-32CAC3A6C0A9",
+      "rawNames": [
+        "壶铃转体"
+      ],
+      "displayName": "站姿壶铃胸前转体",
+      "detail": "站姿，胸前持壶铃转体。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1689",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "D500EAB2-975C-490E-8D9E-748ACC80005A",
+      "rawNames": [
+        "Dual Pulley Pulldown",
+        "双滑轮高位下拉，背阔肌"
+      ],
+      "displayName": "双滑轮高位下拉",
+      "detail": "",
+      "basis": "nameTranslation",
+      "evidence": [
+        "outputs/exercise-catalog/2026-11-09-name-audit/personal-library-222.csv:14"
+      ]
+    },
+    {
+      "exerciseID": "DCD3D3DD-E3AD-4A4F-AECF-211793F25409",
+      "rawNames": [
+        "提踵中段等长"
+      ],
+      "displayName": "坐姿提踵中段等长",
+      "detail": "坐姿，器械垫子位于大腿上。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:200",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "DCDACE72-55BF-4E5C-A701-319FC7D057F4",
+      "rawNames": [
+        "三头下压"
+      ],
+      "displayName": "绳索三头下压",
+      "detail": "使用双头绳索；本人说明与绳索下压使用相同附件。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:1346",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "DE549771-E9BB-40C6-B975-C2C32D62BFBF",
+      "rawNames": [
+        "RDL / 硬拉"
+      ],
+      "displayName": "杠铃罗马尼亚硬拉",
+      "detail": "本人已确认使用杠铃做罗马尼亚硬拉。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:60"
+      ]
+    },
+    {
+      "exerciseID": "E82568CD-70F2-44DE-9C55-702E30434D18",
+      "rawNames": [
+        "史密斯肩推"
+      ],
+      "displayName": "坐姿史密斯肩推",
+      "detail": "使用史密斯机，坐姿。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:838",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "F4BEA1AD-7CE9-490F-B333-6928F25C417D",
+      "rawNames": [
+        "Leg Curl（本次变式待确认）"
+      ],
+      "displayName": "站姿腿弯举",
+      "detail": "本人已确认站姿，与另外两条腿弯举记录为同一种做法。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:57"
+      ]
+    },
+    {
+      "exerciseID": "F4EDE59A-9061-48B9-97E1-C7F3677615F5",
+      "rawNames": [
+        "Dumbbell Side Pull"
+      ],
+      "displayName": "站姿哑铃侧平举",
+      "detail": "站姿，双臂同时向身体两侧平举哑铃。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:68"
+      ]
+    },
+    {
+      "exerciseID": "F9C538A3-5740-4740-99EB-87BBB50DDA97",
+      "rawNames": [
+        "深蹲",
+        "严格深蹲"
+      ],
+      "displayName": "高杠杠铃深蹲",
+      "detail": "杠铃承托在肩背高杠位置，靠近斜方肌上部。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:82",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30",
+      "rawNames": [
+        "绳索侧平举"
+      ],
+      "displayName": "站姿单臂绳索侧平举",
+      "detail": "站姿，单臂侧平举。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "outputs/exercise-artwork-confirmation/20261107-103250/answer-review/merged-answers.json:978",
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:72"
+      ]
+    },
+    {
+      "exerciseID": "FC230B90-0405-492D-BF30-4C391C803578",
+      "rawNames": [
+        "Abductor machine",
+        "器械向内夹／髋内收（原Notes名Abductor）"
+      ],
+      "displayName": "坐姿髋内收",
+      "detail": "坐姿，垫子位于双膝内侧，双腿向内合拢；具体配重结构未确认。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-05/081618_exercise-artwork-complete.md:62"
+      ]
+    },
+    {
+      "exerciseID": "C7A8C101-5D38-4D2D-8BBF-3A7995E37815",
+      "rawNames": [
+        "绳索直臂下压",
+        "绳索直臂下压，背部孤立"
+      ],
+      "displayName": "站姿俯身绳索直臂下拉",
+      "detail": "本人采用站姿屈髋俯身，躯干约45°；双手持高位滑轮直杆或绳索，肘自然微屈并基本固定，从头部附近向下拉，以肩伸为主要任务。区别于上臂固定、伸肘为主的三头下压。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-16/220715_coach-32sets-bentover-pulldown.md"
+      ]
+    },
+    {
+      "exerciseID": "E00C9518-FC57-4543-B390-10B577B034A5",
+      "rawNames": [
+        "器械臀推"
+      ],
+      "displayName": "挂片式臀推",
+      "detail": "使用挂片臀推机。按每侧实际加片的重量记 kg。",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-11-24/122820_split-hip-thrust-equipment.md"
+      ]
+    }
+  ]
+}

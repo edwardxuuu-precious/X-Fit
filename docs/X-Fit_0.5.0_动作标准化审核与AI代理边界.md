@@ -57,4 +57,4 @@ X-Fit 已加入受控动作术语层：当前动作可获得标准中文、Stand
 
 `devicectl` 读回确认当前活跃 SwiftData 库位于 `group.com.edward.FitnessApp` 的 App Group 数据容器。最初从 App Data Container 复制到的文件是旧镜像，不作为当前活跃库证明；安装后的活跃库及 WAL/SHM 已另行完整备份到：
 
-`/Users/edward/Documents/X-Fit Device Backups/2026-08-21_post-0.5.0-build10/app-group-active/`
+`/Users/edward/Library/Application Support/XFit/DeviceBackups/legacy-documents/X-Fit Device Backups/2026-08-21_post-0.5.0-build10/app-group-active/`

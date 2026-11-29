@@ -6,7 +6,7 @@ private struct HistoricalSetDraft: Identifiable {
     var existingLogID: UUID?
     var weight: Double = 0
     var reps: Int = 10
-    var rir: Int? = 2
+    var rir: Int?
     var weightSide: MeasurementSide = .bilateral
     var repsSide: MeasurementSide = .bilateral
     var restDurationText: String = ""
@@ -14,7 +14,7 @@ private struct HistoricalSetDraft: Identifiable {
     init(
         weight: Double = 0,
         reps: Int = 10,
-        rir: Int? = 2,
+        rir: Int? = nil,
         existingLogID: UUID? = nil,
         weightSide: MeasurementSide = .bilateral,
         repsSide: MeasurementSide = .bilateral,
@@ -113,7 +113,7 @@ struct HistoricalWorkoutEntryView: View {
 
             Section {
                 if drafts.isEmpty {
-                    Text("添加过去训练中的动作，再按动作单位逐组填写训练量和 RIR。")
+                    Text("添加过去训练中的动作，再按动作单位逐组填写实际训练量。")
                         .foregroundStyle(.secondary)
                 }
 
@@ -325,7 +325,7 @@ private struct HistoricalExerciseEditor: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(exercise.name)
+                    Text(exercise.displayName)
                         .font(.headline)
                     Text("\(exercise.muscleGroup) · \(exercise.equipment) · \(exercise.volumeUnit.symbol)")
                         .font(.caption)
@@ -339,6 +339,9 @@ private struct HistoricalExerciseEditor: View {
                 .accessibilityLabel("删除动作")
             }
 
+            DisclosureGroup("原始名称与命名依据") {
+                ExerciseNameSourceDetails(exerciseID: exercise.id, rawName: exercise.name)
+            }.font(.caption)
             HStack(alignment: .top, spacing: 8) {
                 Label("原计划休息 \(draft.plannedRestSeconds) 秒", systemImage: "timer")
                 if !draft.planNotes.isEmpty {
@@ -370,7 +373,6 @@ private struct HistoricalExerciseEditor: View {
                         .frame(maxWidth: .infinity)
                     Text(exercise.volumeUnit.repetitionTitle).frame(maxWidth: .infinity)
                 }
-                Text("RIR").frame(width: 54)
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -415,17 +417,6 @@ private struct HistoricalExerciseEditor: View {
                                 "历史补录-\(exercise.name)-第\(index + 1)组-\(exercise.volumeUnit.inputTitle)"
                             )
 
-                        Menu {
-                            Button("不记录") { draft.sets[index].rir = nil }
-                            ForEach(0...5, id: \.self) { value in
-                                Button("RIR \(value)") { draft.sets[index].rir = value }
-                            }
-                        } label: {
-                            Text(draft.sets[index].rir.map(String.init) ?? "–")
-                                .font(.subheadline.monospacedDigit())
-                                .frame(width: 54, height: 44)
-                        }
-                        .accessibilityLabel("设置余力 RIR")
                     }
 
                     if exercise.volumeUnit.usesMeasurementSide {
@@ -474,7 +465,6 @@ private struct HistoricalExerciseEditor: View {
                     HistoricalSetDraft(
                         weight: last.weight,
                         reps: last.reps,
-                        rir: last.rir,
                         weightSide: last.weightSide,
                         repsSide: last.repsSide,
                         restDurationSeconds: nil

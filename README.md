@@ -1,11 +1,11 @@
-# X-Fit
+# 渐强
 
-X-Fit 是一款面向 iPhone 的中文力量训练计划与记录 App，使用 SwiftUI、SwiftData 和 Swift Charts，最低支持 iOS 17。
+渐强（原 X-Fit）是一款面向 iPhone 的中文力量训练计划与记录 App，使用 SwiftUI、SwiftData 和 Swift Charts，最低支持 iOS 17。显示更名与前倾 JR 图标见[品牌更新需求](docs/requirements/2026-11-09/161853_jianqiang-jr-brand.md)；工程、Bundle ID、App Group 及数据兼容标识保持原样。
 
 ## 当前交付与入口
 
 - 当前整体规划：[R4业务任务树（已整体确认）](outputs/planning/xfit-business-task-tree-r4.md)；固定展示沿用[原Notion工作台](https://app.notion.com/p/3f84c857b834810bb182e00e55dc82b1)。首轮[已有训练复盘](outputs/training-review/2026-10-25-r4-training-review.md)与[下一腿＋核心C1候选](outputs/training-plan/2026-10-25-next-lower-candidate.md)已形成，具体方案待确认、未写App。业务指标与本地、手机、人工、效果进度分别展示，不合成总完成率。
-- 最近已证明手机交付为 **0.5.0 Build32**，证据截至2026-10-24 22:00快照；目录335待核，最新本地目录330待核，两轮增量未上手机。安装与数据守恒通过，完整真机UI `BLOCKED_ENV`、人工 `BLOCKED_HUMAN`，不是GO。见[Build32需求与证据](docs/requirements/2026-10-24/202853_build32-ui.md)、[最新本地复核](docs/requirements/2026-10-24/231501_opengym331.md)。本次没有读取实时手机。
+- 最近有回执的手机交付为 **0.5.0 Build64**，依据 2026-11-13 13:43 的[覆盖安装回执](artifacts/exercise-icons-keyboard/20261113-113148/phone64-install/result.json)及16:17的[完整数据核对](artifacts/exercise-icons-keyboard/20261113-113148/phone64-install/conservation.json)。仅包含两项动作图示及键盘导航修复，排除7项训练教练改动。覆盖后无参数正常启动；无线完整双容器回读确认25表3142条原记录全部业务字段和关系、3张原图、708份持久文件及32份偏好文件相等，App主偏好10键保持。完整安装前后备份均保留，未卸载或清容器；签名至11/14 19:30:50 +0800。本人关键体验待验，阶段非GO。
 - 下列R3/C10–13描述的是已关闭历史阶段：原五处Notion最终同步已回读、当时必办项0；Build18为该阶段设备证据。原7/8台账保留，不作为当前全项目进度或重开授权。
 - 餐食原图保存/导出/恢复验收，等本人开始实际拍照并明确要求后再集中执行；真实指定周的评估与一次确认回写另由真实资料触发。
 - 完整真机 UI 自动化保留未通过证据，暂不推进，只有本人明确要求恢复才继续；严格物理 P95 测试已取消。
@@ -13,11 +13,13 @@ X-Fit 是一款面向 iPhone 的中文力量训练计划与记录 App，使用 S
 - 正文入口：[项目循环手册](docs/operations/项目循环手册.md) · [当前事实索引](docs/operations/事实与内容索引.md) · [R3 正式收尾](outputs/planning/xfit-business-task-tree-r3.md#124-本阶段正式收尾调整后范围)。
 - 原验收与未验项：[收尾需求 C-10–13](docs/requirements/2026-10-13/131921_remaining-business-convergence.md) · [阶段测试计划](docs/releases/0.5.0/goal-stage-closeout/阶段固化测试计划.md)。任务交付、本地通过、设备/人工验收和长期效果不互相替代。
 
+本次目录、追加清理和手机测试程序处理见[结构迁移需求](docs/requirements/2026-11-10/112544_project-structure-cleanup.md)及[唯一结果](outputs/refactoring/20261110-project-structure/result.json)。11/10 已只卸载测试 Runner；当日主App仍为63，训练容器元数据回读保持，未重装主App。11/13的64覆盖回执见上。
+
 ## 文件架构与资料归属
 
 | 目录/文件 | 保存什么 | 使用边界 |
 |---|---|---|
-| `FitnessApp/` | 主 App 源码、现用离线资源 | 不与历史设计候选混用 |
+| `FitnessApp/` | App 启动外壳、Core、Features、DesignSystem 和现用资源 | 按[现行目录结构](docs/operations/项目目录结构.md)定位；同一 Swift 模块，数据模型身份不变 |
 | `XFitShareExtension/` | 分享扩展源码 | 只传递待确认草稿 |
 | `FitnessAppTests/`、`FitnessAppUITests/` | 原生单元/UI 测试 | 历史 fixture 保留，真机 UI 未通过事实不变 |
 | `EquipmentRecognitionBackend/` | 可选后端源码与锁文件 | 当前无服务器；需要使用时在该目录运行 `npm ci` 重建依赖 |
@@ -29,8 +31,11 @@ X-Fit 是一款面向 iPhone 的中文力量训练计划与记录 App，使用 S
 | `docs/archive/` | 旧版本说明、历史入口快照和设计候选 | 保留独有正文，不作为当前任务或状态 |
 | `outputs/planning/`、`outputs/training-plan/`、`outputs/notes-import/` | 正式任务树、确认计划和导入来源 | 稳定 ID 与来源保留；被测试读取的导入文件不可清掉 |
 | `outputs/stage-validation/`、`outputs/test-results/` | 测试结果与历史摘要 | 原失败/跳过/未知保留，历史 PASS 不代表当前验收 |
-| `artifacts/` | 必需原始证据、数据副本与恢复资料 | 只保留当前/必要载荷；旧结果包退役有摘要和明确不可恢复边界 |
+| `artifacts/` | 原始证据、数据副本与恢复资料，见[目录说明](artifacts/README.md) | 保留当前及必要载荷；退役原包用相邻指针追溯，不能原样恢复 |
 | `outputs/storage-retirement/` | 精确清理记录 | 删除与归档事实，不是一套新框架 |
+| `outputs/design/` | previews、iterations、prototypes 三类设计产出 | 历史候选与当前预览分开，由[设计入口](outputs/design/README.md)定位 |
+| `outputs/refactoring/` | 本次结构迁移、等价比较和真实验证记录 | [本轮结果](outputs/refactoring/20261110-project-structure/result.json)，历史源码指纹不批量改写 |
+| `outputs/archive/2026-08/` | 五份早期测试报告 | 正文保持，历史报告不代表当前验收；[正式交付入口](outputs/README.md) |
 | `scripts/`、`tests/` | 原有工具和合同测试 | 不自动操作手机或访问真实服务 |
 | `.git/` | 完整 Git 历史 | 本次未裁剪、重写或提交 |
 
@@ -86,7 +91,7 @@ python3 scripts/xfit-project-loop.py status --cycle docs/operations/cycle-202609
 open FitnessApp.xcodeproj
 ```
 
-工程由 `project.yml` 生成；只有明确修改工程结构时才运行 `xcodegen generate`。本次只整理资料，没有修改工程或重新生成。
+工程由 `project.yml` 生成。本轮已按确认映射重新生成 Xcode 工程，主 App 与分享扩展的编译输入、资源和构建设置经前后对照保持。默认构建号43和手机交付包63分别记录，目录迁移没有改版本号。
 
 开发验证示例：使用项目外的临时 DerivedData，避免在项目中堆积构建缓存。
 
@@ -94,12 +99,12 @@ open FitnessApp.xcodeproj
 FITNESS_DERIVED_PATH=$(mktemp -d /tmp/fitnessapp-derived.XXXXXX)
 xcodebuild -project FitnessApp.xcodeproj \
   -scheme FitnessApp \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  -destination 'platform=iOS Simulator,name=iPhone 17' \
   -derivedDataPath "$FITNESS_DERIVED_PATH" \
   test
 ```
 
-阶段固化仍使用 `scripts/xfit-stage-validation.sh` 的统一入口，安装与设备运行另核授权。本次目录整理不重跑 App/手机测试；已有结果查[阶段计划](docs/releases/0.5.0/goal-stage-closeout/阶段固化测试计划.md)。
+阶段固化仍使用 `scripts/xfit-stage-validation.sh`，安装另核授权。本轮是文件结构迁移、追加清理与独立测试 Runner 卸载，不是新版本发布；构建、测试、原目录读取阻塞及设备回读分别见[本轮需求](docs/requirements/2026-11-10/112544_project-structure-cleanup.md)。
 
 当前人工入口为[真机人工清单](docs/X-Fit_真机人工测试清单.md)；餐食后续按[原工作流](docs/meal-photo-workflow.md)与[R3 触发条件](outputs/planning/xfit-business-task-tree-r3.md#124-本阶段正式收尾调整后范围)。旧版本报告和测试方法在[历史资料](docs/archive/README.md)，不要求重新验收已接受的体验。
 
@@ -118,8 +123,6 @@ xcodebuild -project FitnessApp.xcodeproj \
 
 ## 存储与恢复
 
-本次已确认以精确清理替代 Build14/Build15/local-ready 原包“全部保留”的旧规则。当前最终包、关键 UI 诊断、所有实际数据副本、测试 fixture、源码与 Git 历史保留；76 个旧测试包先提取原生摘要再退役，闲置缓存可重建。
+本轮实际清理以[需求](docs/requirements/2026-11-03/101446_aggressive-project-cleanup.md)、[精确结果](outputs/storage-retirement/20261103-aggressive-cleanup.json)和[存储说明](docs/operations/本地存储与历史测试载荷.md)为准。85个历史测试原包仅保留摘要退役后不能原样重放；另8个残缺包保留完整压缩载荷，恢复范围见存储说明。必要诊断和真实恢复资料各自保留。
 
-具体结果与恢复限制见[存储说明](docs/operations/本地存储与历史测试载荷.md)、[清理需求](docs/requirements/2026-10-14/133439_project-folder-consolidation.md)与[唯一清理清单](outputs/storage-retirement/20261014-project-consolidation.json)。旧原包没有完整恢复副本；摘要不能用于原生重放。构建缓存可重新生成，后端依赖可用锁文件重建。
-
-后续新增资料按上述用途进入原目录；当前状态正文只维护一次，其他入口用摘要和链接。不自动扩建框架或重新执行已结束任务。
+设备备份集中在现用 `~/Library/Application Support/XFit/DeviceBackups/`，四个旧Documents入口已在完整数据与属性核对后移入其 `legacy-documents/`，不丢弃任何非缓存历史快照副本。后续资料继续进入现有目录，不自动重启已结束阶段。

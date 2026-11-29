@@ -44,6 +44,15 @@ final class FatLossUITests: XCTestCase {
         app.xfitTabButtons["进展"].tap()
         for _ in 0..<6 {
             if app.navigationBars["目标与周期"].exists { return }
+            let more = app.buttons["进展-更多"]
+            if more.exists {
+                for _ in 0..<8 {
+                    if more.isHittable { break }
+                    app.swipeDown()
+                }
+                XCTAssertTrue(more.isHittable)
+                more.tap()
+            }
             let goal = app.buttons["目标与周期"]
             if goal.exists {
                 reveal(goal, in: app)
@@ -63,7 +72,8 @@ final class FatLossUITests: XCTestCase {
         app.xfitTabButtons["饮食"].tap()
         for _ in 0..<6 {
             if app.navigationBars["餐单与备餐"].exists { return }
-            let nutrition = app.buttons["餐单、备餐与全部餐食"]
+            let nutrition = app.buttons["餐单与备餐"]
+            reveal(nutrition, in: app)
             if nutrition.exists {
                 reveal(nutrition, in: app)
                 XCTAssertTrue(nutrition.isHittable)
@@ -267,15 +277,26 @@ final class FatLossUITests: XCTestCase {
         XCTAssertTrue(menu.waitForExistence(timeout: 5), "先确认菜式菜单已展开")
         // The collection's frame includes offscreen rows. Keep gestures within
         // its visible top viewport and resolve coordinates before cells recycle.
-        let menuFrame = menu.frame
         let origin = app.coordinate(withNormalizedOffset: .zero)
-        let start = origin.withOffset(CGVector(dx: menuFrame.midX, dy: menuFrame.minY + 340))
-        let end = origin.withOffset(CGVector(dx: menuFrame.midX, dy: menuFrame.minY + 90))
+        func replacementIsVisible() -> Bool {
+            guard replacement.exists else { return false }
+            let frame = replacement.frame
+            let viewport = menu.frame.intersection(app.frame)
+            guard !frame.isEmpty, !viewport.isEmpty,
+                  [frame.minX, frame.minY, frame.maxX, frame.maxY].allSatisfy(\.isFinite),
+                  viewport.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return false }
+            return replacement.isHittable
+        }
         for _ in 0..<6 {
-            if replacement.exists && replacement.isHittable { break }
+            if replacementIsVisible() { break }
+            let viewport = menu.frame.intersection(app.frame)
+            XCTAssertFalse(viewport.isEmpty)
+            let start = origin.withOffset(CGVector(dx: viewport.midX, dy: viewport.minY + viewport.height * 0.8))
+            let end = origin.withOffset(CGVector(dx: viewport.midX, dy: viewport.minY + viewport.height * 0.25))
             start.press(forDuration: 0.05, thenDragTo: end)
         }
-        XCTAssertTrue(replacement.waitForExistence(timeout: 5)); replacement.tap()
+        XCTAssertTrue(replacement.waitForExistence(timeout: 5))
+        XCTAssertTrue(replacementIsVisible()); replacement.tap()
         let reason = app.textFields["计划餐换菜原因"]
         reveal(reason, in: app); reason.tap(); reason.typeText("测试换菜反馈")
         dismissKeyboard(in: app)

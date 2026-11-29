@@ -2,7 +2,8 @@ import SwiftData
 import SwiftUI
 
 struct ScheduleView: View {
-    var initialScheduleID: UUID? = nil
+    private let initialScheduleID: UUID?
+    private let weekDays: [String]?
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -35,49 +36,74 @@ struct ScheduleView: View {
     @State private var skipReason = ""
     @State private var errorMessage: String?
 
+    init(initialScheduleID: UUID? = nil) {
+        self.initialScheduleID = initialScheduleID
+        self.weekDays = nil
+    }
+
+    init(weekDays: [String]) {
+        self.initialScheduleID = nil
+        self.weekDays = weekDays
+    }
+
+    private var showsMonthControls: Bool { initialScheduleID == nil && weekDays == nil }
+
     private var supersededScheduleIDs: Set<UUID> {
         ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: schedules)
     }
 
-    private var monthContent: TrainingScheduleMonthContent {
-        TrainingScheduleMonthContent(month: displayedMonth, schedules: schedules,
+    private var scheduleContent: TrainingScheduleMonthContent {
+        if let weekDays {
+            return TrainingScheduleMonthContent(days: weekDays, schedules: schedules,
+                sessions: sessions, jumpRopeEntries: jumpRopeEntries)
+        }
+        return TrainingScheduleMonthContent(month: displayedMonth, schedules: schedules,
             sessions: sessions, jumpRopeEntries: jumpRopeEntries)
     }
 
     private var visibleSchedules: [ScheduledWorkout] {
         if let initialScheduleID { return schedules.filter { $0.id == initialScheduleID } }
-        let days = Set(TrainingScheduleMonth.days(displayedMonth))
+        let days = Set(weekDays ?? TrainingScheduleMonth.days(displayedMonth))
         return schedules.filter { days.contains(TrainingScheduleDate.localDay($0)) }
     }
 
     private var visibleDays: [String] {
         if initialScheduleID != nil { return Array(Set(visibleSchedules.map { TrainingScheduleDate.localDay($0) })).sorted() }
-        return monthContent.days.map(\.localDay)
+        return weekDays ?? scheduleContent.days.map(\.localDay)
     }
 
     var body: some View {
+        let content = scheduleContent
+        let days = initialScheduleID == nil ? content.days.map(\.localDay) : visibleDays
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
-                if initialScheduleID == nil { scheduleControls }
+                if showsMonthControls { scheduleControls }
+                if let weekDays, let first = weekDays.first, let last = weekDays.last {
+                    Text("\(first) 至 \(last)")
+                        .font(.subheadline.weight(.medium))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20).padding(.vertical, 12)
+                        .accessibilityIdentifier("日程-本周范围")
+                }
                 ScrollView(showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 22) {
                         if initialScheduleID != nil && visibleSchedules.isEmpty {
                             Text("这条安排已不存在").foregroundStyle(AppTheme.secondaryText)
                         }
-                        if initialScheduleID == nil && visibleDays.isEmpty {
+                        if showsMonthControls && days.isEmpty {
                             Text("本月暂无训练安排或记录")
                                 .font(.subheadline).foregroundStyle(AppTheme.secondaryText)
                                 .frame(maxWidth: .infinity, minHeight: 160)
                                 .accessibilityIdentifier("日程-空月份")
                         }
-                        if initialScheduleID == nil && locatedLocalDay.hasPrefix(displayedMonth)
-                            && !visibleDays.contains(locatedLocalDay) {
+                        if showsMonthControls && locatedLocalDay.hasPrefix(displayedMonth)
+                            && !days.contains(locatedLocalDay) {
                             NavigationLink { TrainingDateMenuView(localDay: locatedLocalDay) } label: {
                                 Text("\(locatedLocalDay) · 暂无安排或记录")
                                     .font(.caption).foregroundStyle(AppTheme.secondaryText).frame(minHeight: 44)
                             }.accessibilityIdentifier("日程-空日期").id(locatedLocalDay)
                         }
-                        ForEach(visibleDays, id: \.self) { day in
+                        ForEach(days, id: \.self) { day in
                             HStack(alignment: .top, spacing: 12) {
                                 dayHeading(day)
                                     .frame(width: 44)
@@ -91,9 +117,13 @@ struct ScheduleView: View {
                                             actualRopeRow(entry)
                                         }
                                     } else {
-                                        ForEach(monthContent.days.first(where: { $0.localDay == day })?.entries ?? []) { entry in
-                                            entryRow(entry)
+                                        let entries = content.days.first(where: { $0.localDay == day })?.entries ?? []
+                                        if weekDays != nil && entries.isEmpty {
+                                            Text("暂无安排或记录")
+                                                .font(.subheadline).foregroundStyle(AppTheme.secondaryText)
+                                                .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
                                         }
+                                        ForEach(entries) { entry in entryRow(entry) }
                                     }
                                 }
                             }.id(day)
@@ -107,8 +137,10 @@ struct ScheduleView: View {
                 reloadWorkingSetProgress()
                 if !hasLocatedSelection {
                     hasLocatedSelection = true
-                    proxy.scrollTo(visibleSchedules.first(where: { $0.id == initialScheduleID }).map { TrainingScheduleDate.localDay($0) }
-                        ?? locatedLocalDay, anchor: .top)
+                    if weekDays == nil {
+                        proxy.scrollTo(visibleSchedules.first(where: { $0.id == initialScheduleID }).map { TrainingScheduleDate.localDay($0) }
+                            ?? locatedLocalDay, anchor: .top)
+                    }
                 }
             }
             .onDisappear { isVisible = false }
@@ -219,7 +251,7 @@ struct ScheduleView: View {
 
     @ToolbarContentBuilder private var scheduleNavigationActions: some ToolbarContent {
             ToolbarItem(placement: .topBarTrailing) {
-                if initialScheduleID == nil {
+                if showsMonthControls {
                     Button("今天") {
                         dateSelection.refresh(reason: .explicitToday)
                         displayedMonth = TrainingScheduleMonth.key(dateSelection.today)
@@ -228,13 +260,13 @@ struct ScheduleView: View {
                         .font(.subheadline)
                         .frame(minWidth: 44, minHeight: 44)
                         .accessibilityIdentifier("日程-回到今天")
-                } else {
+                } else if initialScheduleID != nil {
                     NavigationLink { ScheduleView() } label: { Label("完整日程", systemImage: "calendar") }
                         .accessibilityIdentifier("安排-完整日程")
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                if initialScheduleID == nil {
+                if showsMonthControls {
                     Button { showAddOptions = true } label: {
                         Label("新增训练安排", systemImage: "plus")
                             .font(.system(size: 19, weight: .regular))
@@ -372,9 +404,11 @@ struct ScheduleView: View {
     }
 
     private func refreshDate(_ reason: TrainingDateSelection.RefreshReason) {
-        dateSelection.refresh(reason: reason,
-            isEditing: isEditing || showMonthPicker || showAdd || showAddOptions || rescheduling != nil || backfillingJumpRope != nil || skipping != nil,
-            isShowingDetail: !isVisible || showDailyBuilder)
+        if weekDays == nil {
+            dateSelection.refresh(reason: reason,
+                isEditing: isEditing || showMonthPicker || showAdd || showAddOptions || rescheduling != nil || backfillingJumpRope != nil || skipping != nil,
+                isShowingDetail: !isVisible || showDailyBuilder)
+        }
         if isVisible && !isEditing && !sessions.contains(where: { $0.status == .inProgress }) { reloadWorkingSetProgress() }
     }
     private func feedback(for schedules: [ScheduledWorkout]) -> TrainingDayFeedback {
@@ -465,7 +499,7 @@ struct ScheduleView: View {
                 if let rope = schedule.jumpRopePlan { Text(rope.summary).font(.subheadline) }
                 ForEach(schedule.planSnapshot) { item in
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(item.exerciseName).font(.subheadline.weight(.semibold))
+                        Text(item.displayName).font(.subheadline.weight(.semibold))
                         ForEach(Array(item.plannedSets.enumerated()), id: \.offset) { index, set in
                             if item.volumeUnit.recordsSingleAmount {
                                 Text("第 \(index + 1) 组计划 · \(set.reps) \(item.volumeUnit.symbol)").font(.caption)
@@ -478,7 +512,7 @@ struct ScheduleView: View {
                             if item.volumeUnit.usesMeasurementSide {
                                 Text("负重口径 · \(set.weightSide.title) · 次数口径 · \(set.repsSide.title)").font(.caption)
                             }
-                            if let target = set.prescription { Text("第 \(index + 1) 组 · " + target.summary).font(.caption) }
+                            if let target = set.prescription { Text("第 \(index + 1) 组 · " + target.trainingSummary).font(.caption) }
                         }
                         if !item.exerciseNotes.isEmpty { Text(item.exerciseNotes).font(.caption) }
                     }
@@ -776,6 +810,7 @@ private struct AddScheduledWorkoutView: View {
 struct RescheduleWorkoutView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let schedule: ScheduledWorkout
     let validate: ((Date) throws -> Void)?
@@ -785,6 +820,13 @@ struct RescheduleWorkoutView: View {
     @State private var selectedDate: Date
     @State private var errorMessage: String?
     @State private var showPreview = false
+    @State private var confirmationDetent = RescheduleWorkoutView.compactConfirmation
+
+    private static let compactConfirmation = PresentationDetent.height(350)
+
+    private var usesCompactConfirmation: Bool {
+        showPreview && !dynamicTypeSize.isAccessibilitySize
+    }
 
     init(schedule: ScheduledWorkout, minimumDate: Date? = nil, resultDestination: String = "当前训练菜单",
          validate: ((Date) throws -> Void)? = nil,
@@ -860,6 +902,12 @@ struct RescheduleWorkoutView: View {
                 Text(errorMessage ?? "未知错误")
             }
         }
+        .presentationDetents(usesCompactConfirmation ? [Self.compactConfirmation, .large] : [.large], selection: Binding(
+            get: { usesCompactConfirmation ? confirmationDetent : .large },
+            set: { if usesCompactConfirmation { confirmationDetent = $0 } }
+        ))
+        .presentationDragIndicator(.visible)
+        .presentationContentInteraction(.scrolls)
     }
 
     private var validationMessage: String? {
@@ -869,34 +917,51 @@ struct RescheduleWorkoutView: View {
     }
 
     private var confirmation: some View {
-        Form {
-            Section {
-                Text(schedule.templateName)
-                LabeledContent("原日期") {
-                    Text(TrainingScheduleDate.displayDate(schedule), format: .dateTime.month().day().weekday())
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("本次训练")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(schedule.templateName)
+                        .font(.headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Divider()
+                    LabeledContent("原日期") {
+                        Text(TrainingScheduleDate.displayDate(schedule), format: .dateTime.month().day().weekday())
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("计划管理-原日期")
+                    LabeledContent("新日期") {
+                        Text(selectedDate, format: .dateTime.month().day().weekday())
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("计划管理-新日期预览")
                 }
-                LabeledContent("新日期") {
-                    Text(selectedDate, format: .dateTime.month().day().weekday())
-                }
-            } header: { SprintSectionHeading(title: "本次训练", icon: "dumbbell") }
-            Section {
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardSurface(padding: 16, cornerRadius: 16)
                 Text("动作、组数和重量目标保留。其他计划日期保留。保存后返回\(resultDestination)，可查看改期后的计划或撤销。")
-                    .font(.caption).foregroundStyle(AppTheme.secondaryText)
-            }
-        }
-        .scrollContentBackground(.hidden).sprintPage()
-        .navigationTitle("确认改期").navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("确认改期") { save() }.fontWeight(.semibold)
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("确认改期") { save() }
+                    .buttonStyle(SprintPrimaryButtonStyle())
                     .accessibilityIdentifier("计划管理-确认改期")
             }
+            .padding(.horizontal, AppTheme.pageMargin)
+            .padding(.vertical, 16)
         }
+        .sprintPage()
+        .navigationTitle("确认改期").navigationBarTitleDisplayMode(.inline)
     }
 
     private func preview() {
-        do { try validate?(selectedDate); showPreview = true }
-        catch { errorMessage = error.localizedDescription }
+        do {
+            try validate?(selectedDate)
+            confirmationDetent = Self.compactConfirmation
+            showPreview = true
+        } catch { errorMessage = error.localizedDescription }
     }
 
     private func save() {

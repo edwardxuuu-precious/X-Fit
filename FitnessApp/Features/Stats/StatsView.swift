@@ -216,7 +216,9 @@ struct StatsView: View {
     }
 
     @ViewBuilder private var summaryValues: some View {
-        FatLossMetric(value: "\(Int(TrainingMetrics.volume(for: recentLogs, sessionExercises: sessionExercises)).formatted()) kg", label: "近 7 天容量")
+        let volume = TrainingMetrics.volumeReading(for: recentLogs, sessionExercises: sessionExercises)
+        FatLossMetric(value: "\(Int(volume.amount).formatted()) kg",
+                      label: volume.needsReview ? "近 7 天容量 · 口径待核" : "近 7 天容量")
         FatLossMetric(value: "\(activeMinutes) 分钟", label: "累计训练时长")
     }
 
@@ -374,6 +376,11 @@ struct StatsView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("趋势记录摘要")
 
+                if displayedTrendPoints.contains(where: \.volumeNeedsReview) {
+                    Text("容量包含按原记录计算的待核组")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.secondaryText)
+                }
                 if displayedTrendTotalVolume == 0, displayedTrendCompletedSets > 0 {
                     Text("这些完成组没有可计量的数据，动作记录已保留，但训练量为 0 \(displayedTrendUnit.symbol)。")
                         .font(.caption)
