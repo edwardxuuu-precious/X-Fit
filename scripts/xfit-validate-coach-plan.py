@@ -11,10 +11,130 @@ import re
 import sys
 
 ROOT=Path(__file__).resolve().parent.parent
+VALID_NOTE_DISPOSITIONS = {"applied", "deferred", "needs_clarification", "non_prescription"}
 
 
 def is_finite_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def normalize_note_key(entry):
+    if not isinstance(entry, dict):
+        return None
+    raw_key = entry.get('noteKey')
+    if isinstance(raw_key, str) and raw_key.strip():
+        return raw_key.strip().upper()
+    se_id = entry.get('sourceSessionExerciseID') or entry.get('sessionExerciseID')
+    if isinstance(se_id, str) and se_id.strip():
+        token = se_id.strip().upper()
+        return token if token.startswith('EXERCISE:') else 'EXERCISE:' + token
+    session_id = entry.get('sourceSessionID') or entry.get('sessionID')
+    if isinstance(session_id, str) and session_id.strip():
+        token = session_id.strip().upper()
+        return token if token.startswith('SESSION:') else 'SESSION:' + token
+    return None
+
+
+def validate_notes(plan, notes_context):
+    issues = []
+    responses = plan.get('noteResponses')
+    if responses is None:
+        responses = []
+    elif not isinstance(responses, list):
+        return {'status': 'FAIL', 'requiredPendingCount': 0, 'addressedCount': 0, 'missingNoteKeys': []}, [
+            'noteResponses 须为列表'
+        ]
+
+    known_notes = {}
+    required_pending = {}
+    planned_exercise_ids = {
+        e['catalogExerciseID'].strip().upper()
+        for session in plan.get('sessions', [])
+        if isinstance(session, dict)
+        for e in session.get('exercises', [])
+        if isinstance(e, dict) and isinstance(e.get('catalogExerciseID'), str) and e['catalogExerciseID'].strip()
+    }
+
+    if notes_context is not None:
+        if not isinstance(notes_context, dict) or not isinstance(notes_context.get('pendingNotes'), list):
+            return {'status': 'FAIL', 'requiredPendingCount': 0, 'addressedCount': 0, 'missingNoteKeys': []}, [
+                '备注上下文须包含 pendingNotes 列表'
+            ]
+        for bucket in ('pendingNotes', 'historicalOwnerNotes', 'consumedOwnerNotes', 'inProgressNotes'):
+            for note in notes_context.get(bucket, []):
+                if not isinstance(note, dict):
+                    continue
+                key = normalize_note_key(note)
+                if key:
+                    known_notes[key] = note
+        for note in notes_context.get('pendingNotes', []):
+            if not isinstance(note, dict):
+                issues.append('备注上下文存在无效的待处理备注条目')
+                continue
+            key = normalize_note_key(note)
+            if not key:
+                issues.append('待处理备注缺少稳定 noteKey')
+                continue
+            scope = note.get('scope')
+            ex_id = note.get('exerciseID')
+            ex_key = ex_id.strip().upper() if isinstance(ex_id, str) and ex_id.strip() else None
+            if scope == 'session' or (scope == 'exercise' and ex_key in planned_exercise_ids):
+                required_pending[key] = note
+
+    seen_keys = set()
+    valid_response_keys = set()
+    for index, item in enumerate(responses, 1):
+        prefix = f'备注回应{index}：'
+        if not isinstance(item, dict):
+            issues.append(prefix + '须为对象')
+            continue
+        key = normalize_note_key(item)
+        if not key:
+            issues.append(prefix + '缺少 noteKey 或来源 ID（sourceSessionExerciseID/sourceSessionID）')
+            continue
+        if key in seen_keys:
+            issues.append(prefix + f'重复响应同一备注 {key}')
+            continue
+        seen_keys.add(key)
+
+        disposition = item.get('disposition')
+        if disposition not in VALID_NOTE_DISPOSITIONS:
+            issues.append(prefix + f'disposition 无效，须为 {sorted(VALID_NOTE_DISPOSITIONS)} 之一')
+            continue
+
+        original = item.get('originalNote')
+        summary = item.get('actionSummary')
+        if not isinstance(original, str) or not original.strip():
+            issues.append(prefix + '缺少备注原文 originalNote')
+            continue
+        if not isinstance(summary, str) or not summary.strip():
+            issues.append(prefix + '缺少处置说明 actionSummary')
+            continue
+
+        if key in known_notes:
+            expected_text = (known_notes[key].get('noteText') or '').strip()
+            if expected_text and original.strip() != expected_text:
+                issues.append(prefix + f'备注原文与真实记录不一致（{key}）')
+                continue
+
+        valid_response_keys.add(key)
+
+    missing_keys = []
+    for key, note in required_pending.items():
+        if key not in valid_response_keys:
+            missing_keys.append(note.get('noteKey') or key)
+            label = note.get('exerciseName') or note.get('sessionTitle') or key
+            issues.append(f'未响应待处理备注：{note.get("trainingLocalDay", "未知日期")} {label}（{note.get("noteKey") or key}）')
+
+    addressed_required = len(required_pending) - len(missing_keys)
+    audit = {
+        'status': 'FAIL' if issues else 'PASS',
+        'requiredPendingCount': len(required_pending),
+        'addressedCount': addressed_required,
+        'totalResponses': len(valid_response_keys),
+        'missingNoteKeys': missing_keys,
+    }
+    return audit, issues
 
 
 def execution_block_adjustments(blocks, exercises, standalone_seconds):
@@ -96,7 +216,7 @@ def execution_block_adjustments(blocks, exercises, standalone_seconds):
     return adjustment, timings, issues
 
 
-def validate(plan, preferences):
+def validate(plan, preferences, notes_context=None):
     errors=[];sessions=[]
     if plan.get('preferenceVersion')!=preferences['version']:
         errors.append('候选未绑定当前整课偏好版本')
@@ -158,17 +278,26 @@ def validate(plan, preferences):
             result['timeBasis']='独立动作按休息上限，交替块按逐组无重叠时间线及各动作实际休息；完整保留专项准备、转场、一般热身和缓冲；未验证实际速度/等待'
         sessions.append(result)
         errors.extend(key+'：'+s for s in issues)
-    return {'status':'FAIL' if errors else 'PASS_STRUCTURE_ONLY','preferenceVersion':preferences['version'],
+    note_audit = None
+    if notes_context is not None or 'noteResponses' in plan:
+        note_audit, note_issues = validate_notes(plan, notes_context)
+        errors.extend(note_issues)
+    output = {'status':'FAIL' if errors else 'PASS_STRUCTURE_ONLY','preferenceVersion':preferences['version'],
         'phoneWriteAuthorized':False,'humanAcceptance':'NOT_RUN','sessions':sessions,'errors':errors}
+    if note_audit is not None:
+        output['noteAudit'] = note_audit
+    return output
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('plan',type=Path)
     ap.add_argument('--preferences',type=Path,default=ROOT/'docs/training/用户训练偏好.md')
+    ap.add_argument('--notes-context',type=Path,help='由 xfit-read-workout-notes.py 导出的 JSON 备注上下文')
     ap.add_argument('--json-output',type=Path);args=ap.parse_args()
     text=args.preferences.read_text()
     block=re.findall(r'<!-- xfit-coach-session-constraints -->\s*```json\s*([\s\S]*?)\s*```',text)
     if len(block)!=1:raise ValueError('偏好文件须有且只有一个整课机器校验块')
-    result=validate(json.loads(args.plan.read_text()),json.loads(block[0]))
+    notes_context = json.loads(args.notes_context.read_text()) if args.notes_context else None
+    result=validate(json.loads(args.plan.read_text()),json.loads(block[0]),notes_context=notes_context)
     if args.json_output:
         args.json_output.parent.mkdir(parents=True,exist_ok=True)
         args.json_output.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')

@@ -129,6 +129,81 @@ class CoachPlanValidationTests(unittest.TestCase):
         plan['sessions'][0]['exercises'][0]['plannedSets'][0]['prescription']['repsLower'] = True
         self.assertEqual(coach_plan.validate(plan, self.preferences)['status'], 'FAIL')
 
+    def test_pending_workout_notes_must_be_addressed_verbatim_and_without_duplicates(self):
+        first_exercise_id = self.plan['sessions'][0]['exercises'][0]['catalogExerciseID']
+        notes_context = {
+            'pendingNotes': [
+                {
+                    'noteKey': 'exercise:SE-BENCH-1',
+                    'scope': 'exercise',
+                    'trainingLocalDay': '2026-11-30',
+                    'exerciseID': first_exercise_id,
+                    'exerciseName': 'Smith Bench Press',
+                    'noteText': '下次起始量可以加2.5kg',
+                },
+                {
+                    'noteKey': 'session:S-CHEST-1',
+                    'scope': 'session',
+                    'trainingLocalDay': '2026-11-30',
+                    'sessionTitle': '胸部专项',
+                    'noteText': '右肩略紧，热身拉长',
+                },
+                {
+                    'noteKey': 'exercise:SE-UNPLANNED-1',
+                    'scope': 'exercise',
+                    'trainingLocalDay': '2026-09-18',
+                    'exerciseID': '00000000-0000-4000-8000-000000000999',
+                    'exerciseName': '绳索髋后拉',
+                    'noteText': '不喜欢这个动作，手疼',
+                },
+            ]
+        }
+
+        missing = coach_plan.validate(copy.deepcopy(self.plan), self.preferences, notes_context=notes_context)
+        self.assertEqual(missing['status'], 'FAIL')
+        self.assertEqual(missing['noteAudit']['requiredPendingCount'], 2)
+        self.assertEqual(set(missing['noteAudit']['missingNoteKeys']), {'exercise:SE-BENCH-1', 'session:S-CHEST-1'})
+
+        addressed = copy.deepcopy(self.plan)
+        addressed['noteResponses'] = [
+            {
+                'noteKey': 'exercise:SE-BENCH-1',
+                'originalNote': '下次起始量可以加2.5kg',
+                'disposition': 'applied',
+                'actionSummary': '首组由25调至27.5，整组顺移27.5/32.5/37.5/42.5（顶组条件守40）',
+            },
+            {
+                'noteKey': 'session:S-CHEST-1',
+                'originalNote': '右肩略紧，热身拉长',
+                'disposition': 'applied',
+                'actionSummary': '增加肩袖准备组并放缓首组节奏',
+            },
+            {
+                'noteKey': 'exercise:SE-UNPLANNED-1',
+                'originalNote': '不喜欢这个动作，手疼',
+                'disposition': 'applied',
+                'actionSummary': '按本人手疼备注，本课未安排该动作',
+            },
+        ]
+        passed = coach_plan.validate(addressed, self.preferences, notes_context=notes_context)
+        self.assertEqual(passed['status'], 'PASS_STRUCTURE_ONLY')
+        self.assertEqual(passed['noteAudit']['status'], 'PASS')
+        self.assertEqual(passed['noteAudit']['requiredPendingCount'], 2)
+        self.assertEqual(passed['noteAudit']['addressedCount'], 2)
+        self.assertEqual(passed['noteAudit']['totalResponses'], 3)
+
+        misquoted = copy.deepcopy(addressed)
+        misquoted['noteResponses'][0]['originalNote'] = '改写后的假备注'
+        self.assertEqual(coach_plan.validate(misquoted, self.preferences, notes_context=notes_context)['status'], 'FAIL')
+
+        duplicated = copy.deepcopy(addressed)
+        duplicated['noteResponses'].append(copy.deepcopy(duplicated['noteResponses'][0]))
+        self.assertEqual(coach_plan.validate(duplicated, self.preferences, notes_context=notes_context)['status'], 'FAIL')
+
+        bad_disposition = copy.deepcopy(addressed)
+        bad_disposition['noteResponses'][0]['disposition'] = 'ignored'
+        self.assertEqual(coach_plan.validate(bad_disposition, self.preferences, notes_context=notes_context)['status'], 'FAIL')
+
 
 if __name__ == '__main__':
     unittest.main()
