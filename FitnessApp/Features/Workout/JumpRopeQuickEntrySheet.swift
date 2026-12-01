@@ -34,6 +34,12 @@ struct JumpRopeQuickEntrySheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    SprintContextHeader(
+                        eyebrow: "跳绳补录",
+                        title: "记录跳绳完成情况",
+                        subtitle: "填写次数或时长，自动写入训练记录",
+                        trailingSymbol: "figure.jumprope"
+                    )
                     SprintFormSection(
                         title: "实际完成",
                         footer: parsedCount == nil ? "次数未知，不会按时长推算。" : "次数以本人实际记录为准。"
@@ -95,14 +101,16 @@ struct JumpRopeQuickEntrySheet: View {
                         .padding(16)
                     }
 
-                    Button("保存跳绳记录") {
+                    Button {
                         onSave(JumpRopeActualInput(count: parsedCount, totalSetCount: parsedSetCount,
                             activeDurationSeconds: includesDuration ? activeMinutes * 60 : nil,
                             elapsedDurationSeconds: includesDuration ? elapsedMinutes * 60 : nil,
                             date: date, recordedTimeKnown: recordedTimeKnown))
                         dismiss()
+                    } label: {
+                        SprintActionButtonLabel(title: "保存跳绳记录", icon: "checkmark")
                     }
-                    .buttonStyle(SprintPrimaryButtonStyle())
+                    .buttonStyle(SprintActionButtonStyle())
                     .accessibilityIdentifier("保存跳绳记录")
                     .disabled(!countInputValid || !setCountInputValid || (includesDuration && activeMinutes > elapsedMinutes)
                               || (!includesDuration && parsedCount == nil))

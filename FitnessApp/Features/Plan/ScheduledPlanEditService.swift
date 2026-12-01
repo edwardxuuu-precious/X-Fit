@@ -98,21 +98,59 @@ enum ScheduledPlanEditService {
     }
 
     static func cardioChoices(from catalog: [Exercise]) -> [CardioScheduledPlanChoice] {
-        catalog.filter { exercise in
-            !exercise.isArchived && CardioWorkoutPresentation.symbol(name: exercise.name, muscle: exercise.muscleGroup,
-                equipment: exercise.equipment, unit: exercise.volumeUnit) != nil
-        }.flatMap { exercise in
+        var chosenByName: [String: (choice: CardioScheduledPlanChoice, isCombined: Bool)] = [:]
+        for exercise in catalog where !exercise.isArchived && CardioWorkoutPresentation.symbol(
+            name: exercise.name, muscle: exercise.muscleGroup, equipment: exercise.equipment, unit: exercise.volumeUnit
+        ) != nil {
             let descriptor = exercise.name + exercise.equipment
+            let isCombined = descriptor.contains("单车") && descriptor.contains("椭圆机")
             let names: [String]
-            if descriptor.contains("单车") && descriptor.contains("椭圆机") {
+            if isCombined {
                 names = ["单车有氧", "椭圆机"]
             } else if exercise.name == "跑步机坡度走" {
                 names = ["跑步机爬坡"]
             } else {
                 names = [exercise.name]
             }
-            return names.map { CardioScheduledPlanChoice(exerciseID: exercise.id, exerciseName: $0) }
-        }.sorted { $0.exerciseName.localizedStandardCompare($1.exerciseName) == .orderedAscending }
+            for name in names {
+                let candidate = CardioScheduledPlanChoice(exerciseID: exercise.id, exerciseName: name)
+                if let existing = chosenByName[name] {
+                    if existing.isCombined && !isCombined {
+                        chosenByName[name] = (candidate, isCombined)
+                    }
+                } else {
+                    chosenByName[name] = (candidate, isCombined)
+                }
+            }
+        }
+        return chosenByName.values.map(\.choice)
+            .sorted { $0.exerciseName.localizedStandardCompare($1.exerciseName) == .orderedAscending }
+    }
+
+    private static func resolvedCardioChoice(
+        exerciseID: UUID,
+        exerciseName: String,
+        in catalog: [Exercise]
+    ) -> (exerciseID: UUID, exerciseName: String) {
+        let trimmed = exerciseName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard exerciseID == ExerciseCatalogService.legacyCombinedCardioID else {
+            return (exerciseID, trimmed)
+        }
+        let combinedActive = catalog.contains { $0.id == exerciseID && !$0.isArchived }
+        guard !combinedActive else { return (exerciseID, trimmed) }
+        if trimmed.contains("椭圆"),
+           let elliptical = catalog.first(where: {
+               !$0.isArchived && ($0.id == ExerciseCatalogService.ellipticalExerciseID || $0.name == "椭圆机")
+           }) {
+            return (elliptical.id, elliptical.name)
+        }
+        if (trimmed.contains("单车") || trimmed.contains("骑行")),
+           let bike = catalog.first(where: {
+               !$0.isArchived && ($0.id == ExerciseCatalogService.indoorBikeExerciseID || $0.name == "单车有氧")
+           }) {
+            return (bike.id, bike.name)
+        }
+        return (exerciseID, trimmed)
     }
 
     static func isStrengthExercise(_ exercise: Exercise) -> Bool {
@@ -133,7 +171,7 @@ enum ScheduledPlanEditService {
         let legacy = TrainingPlanPresentation.cardioDraft(scheduleID: schedule.id, links: links, revisions: revisions)
         let capture = try ConfirmedTrainingPlanService.captureScheduleAdjustment(schedule, in: context)
         return ScheduledPlanEditBaseline(scheduleID: scheduleID, kind: kind,
-            draft: draft(kind, for: schedule, template: template, legacy: legacy),
+            draft: draft(kind, for: schedule, template: template, legacy: legacy, catalog: catalog),
             state: ScheduleManagementState(schedule),
             sources: Dictionary(capture.weekly.map { ($0.revision.id, $0.revision.snapshotJSON) }, uniquingKeysWith: { first, _ in first }),
             replacementJSON: schedule.ownerPlanReplacementJSON)
@@ -186,7 +224,8 @@ enum ScheduledPlanEditService {
     }
 
     private static func draft(_ kind: ScheduledPlanKind, for schedule: ScheduledWorkout,
-                              template: WorkoutTemplate?, legacy: ProgramCardioDraft?) -> ScheduledPlanDraft? {
+                              template: WorkoutTemplate?, legacy: ProgramCardioDraft?,
+                              catalog: [Exercise]) -> ScheduledPlanDraft? {
         let items = schedule.planSnapshot
         let legacyNotes = [legacy?.timing, legacy?.intervals, legacy?.guidance].compactMap { $0 }
             .filter { !$0.isEmpty }.joined(separator: "\n")
@@ -204,11 +243,13 @@ enum ScheduledPlanEditService {
         case .cardio:
             if let plan = CardioWorkoutPresentation.plan(schedule), let item = items.first {
                 let notes = [item.exerciseNotes, legacyNotes].filter { !$0.isEmpty }
-                return .cardio(.init(exerciseID: item.exerciseID, exerciseName: item.exerciseName,
+                let resolved = resolvedCardioChoice(exerciseID: item.exerciseID, exerciseName: item.exerciseName, in: catalog)
+                return .cardio(.init(exerciseID: resolved.exerciseID, exerciseName: resolved.exerciseName,
                     targetSeconds: plan.durationSeconds, notes: notes.joined(separator: "\n")))
             }
             guard let legacy, let id = legacy.catalogExerciseID else { return nil }
-            return .cardio(.init(exerciseID: id, exerciseName: legacy.title,
+            let resolved = resolvedCardioChoice(exerciseID: id, exerciseName: legacy.title, in: catalog)
+            return .cardio(.init(exerciseID: resolved.exerciseID, exerciseName: resolved.exerciseName,
                 targetSeconds: legacy.elapsedSeconds ?? legacy.activeSeconds, notes: legacyNotes))
         case .jumpRope:
             if let rope = schedule.jumpRopePlan { return .jumpRope(rope) }
@@ -303,13 +344,15 @@ enum ScheduledPlanEditService {
     private static func cardioRow(_ draft: CardioScheduledPlanDraft, expected: ScheduledPlanEditBaseline,
                                   templateID: UUID, in context: ModelContext)
     throws -> (item: TemplateExercise, snapshot: ScheduledWorkoutExerciseSnapshot) {
-        let name = draft.exerciseName.trimmingCharacters(in: .whitespacesAndNewlines)
         let catalog = try context.fetch(FetchDescriptor<Exercise>())
-        let matches = catalog.filter { $0.id == draft.exerciseID && !$0.isArchived && $0.volumeUnit == .second }
-        let choice = CardioScheduledPlanChoice(exerciseID: draft.exerciseID, exerciseName: name)
+        let resolved = resolvedCardioChoice(exerciseID: draft.exerciseID, exerciseName: draft.exerciseName, in: catalog)
+        let name = resolved.exerciseName
+        let matches = catalog.filter { $0.id == resolved.exerciseID && !$0.isArchived && $0.volumeUnit == .second }
+        let choice = CardioScheduledPlanChoice(exerciseID: resolved.exerciseID, exerciseName: name)
         let isPreviousChoice: Bool
         if case .cardio(let previous)? = expected.draft {
-            isPreviousChoice = previous.exerciseID == draft.exerciseID && previous.exerciseName == name
+            let resolvedPrevious = resolvedCardioChoice(exerciseID: previous.exerciseID, exerciseName: previous.exerciseName, in: catalog)
+            isPreviousChoice = resolvedPrevious.exerciseID == resolved.exerciseID && resolvedPrevious.exerciseName == name
         } else { isPreviousChoice = false }
         guard matches.count == 1, let exercise = matches.first, !name.isEmpty,
               isPreviousChoice || cardioChoices(from: [exercise]).contains(choice),

@@ -517,7 +517,7 @@ final class TrainingUIAcceptanceCaptureUITests: XCTestCase {
     }
 
     func testCapture01_HomeMenuScheduleBuilderAndAddCardio() {
-        let app = launch(["--ui-testing-coach-loop", "--ui-testing-home-timeline", "--ui-testing-date-menu"])
+        let app = launch(["--ui-testing-coach-loop", "--ui-testing-home-timeline", "--ui-testing-date-menu", "--ui-testing-real-artwork-plan"])
         XCTAssertTrue(app.buttons["训练-日期菜单"].waitForExistence(timeout: 10))
         snap("TR-01_训练首页", app)
 
@@ -577,7 +577,7 @@ final class TrainingUIAcceptanceCaptureUITests: XCTestCase {
     }
 
     func testCapture02_SavedPlanEditSwapAndOrder() {
-        let app = launch(["--ui-testing-editable-plan", "--ui-testing-strength-order"])
+        let app = launch(["--ui-testing-editable-plan", "--ui-testing-strength-order", "--ui-testing-real-artwork-plan"])
         let viewPlan = app.buttons["训练-查看计划"]
         XCTAssertTrue(viewPlan.waitForExistence(timeout: 10)); viewPlan.tap()
         XCTAssertTrue(app.navigationBars["查看计划"].waitForExistence(timeout: 8))
@@ -589,7 +589,7 @@ final class TrainingUIAcceptanceCaptureUITests: XCTestCase {
         scrollTo(orderBtn, in: app); orderBtn.tap()
         XCTAssertTrue(app.navigationBars["动作顺序"].waitForExistence(timeout: 6))
         snap("TR-27a_待练计划动作顺序", app)
-        let moveDown = app.buttons["下移动作-验证卧推"]
+        let moveDown = app.buttons["下移动作-杠铃卧推"]
         XCTAssertTrue(moveDown.waitForExistence(timeout: 5)); moveDown.tap()
         let previewOrder = app.buttons["计划编辑-预览"]
         scrollTo(previewOrder, in: app); previewOrder.tap()
@@ -639,7 +639,7 @@ final class TrainingUIAcceptanceCaptureUITests: XCTestCase {
         XCTAssertTrue(cardioApp.navigationBars["互换预览"].waitForExistence(timeout: 6))
         snap("TR-10b_互换两天_互换预览", cardioApp)
 
-        let activeApp = launch(["--ui-testing-editable-plan", "--ui-testing-editable-plan-active", "--ui-testing-strength-order"])
+        let activeApp = launch(["--ui-testing-editable-plan", "--ui-testing-editable-plan-active", "--ui-testing-strength-order", "--ui-testing-real-artwork-plan"])
         let activePlan = activeApp.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练-查看计划")).firstMatch
         XCTAssertTrue(activePlan.waitForExistence(timeout: 10)); scrollTo(activePlan, in: activeApp); activePlan.tap()
         XCTAssertTrue(activeApp.navigationBars["查看计划"].waitForExistence(timeout: 8))
@@ -653,7 +653,7 @@ final class TrainingUIAcceptanceCaptureUITests: XCTestCase {
     }
 
     func testCapture03_ActiveWorkoutSubsheetsRIRAndCompletion() {
-        let app = launch([])
+        let app = launch(["--ui-testing-real-artwork-plan"])
         let start = app.buttons["开始训练"]
         XCTAssertTrue(start.waitForExistence(timeout: 15)); start.tap()
         let firstComplete = app.buttons["完成第 1 组"].firstMatch
@@ -754,6 +754,10 @@ final class TrainingUIAcceptanceCaptureUITests: XCTestCase {
         let quickRopeApp = launch(["--ui-testing-coach-loop", "--ui-testing-past-reschedule", "--ui-testing-past-reschedule-rope"])
         quickRopeApp.buttons["训练-日程"].tap()
         XCTAssertTrue(quickRopeApp.navigationBars["训练日程"].waitForExistence(timeout: 8))
+        if Calendar.current.component(.day, from: Date()) == 1 {
+            let prevMonth = quickRopeApp.buttons["日程-上个月"]
+            if prevMonth.waitForExistence(timeout: 4) { prevMonth.tap() }
+        }
         let backfillRope = quickRopeApp.buttons["补录完成情况-跳绳"]
         XCTAssertTrue(backfillRope.waitForExistence(timeout: 8)); scrollTo(backfillRope, in: quickRopeApp); backfillRope.tap()
         XCTAssertTrue(quickRopeApp.navigationBars["跳绳"].waitForExistence(timeout: 6))

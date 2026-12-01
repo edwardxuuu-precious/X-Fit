@@ -268,10 +268,11 @@ final class RegressionFixTests: XCTestCase {
         )
     }
 
-    func testExerciseArtworkHidesCableReverseFlyUnconditionally() {
-        let hiddenID = UUID(uuidString: "67518BD0-1C2E-464C-8753-EB48E62581DB")!
-        XCTAssertTrue(ExerciseTechniqueCatalog.bundledHidesArtwork(id: hiddenID, rawName: "绳索反向飞鸟"))
-        XCTAssertNil(ExerciseArtworkView.resolvedImage(exerciseID: hiddenID, name: "绳索反向飞鸟"))
+    func testExerciseArtworkRestoresApprovedCableReverseFlyIllustration() {
+        let rearFlyID = UUID(uuidString: "67518BD0-1C2E-464C-8753-EB48E62581DB")!
+        XCTAssertFalse(ExerciseTechniqueCatalog.bundledHidesArtwork(id: rearFlyID, rawName: "绳索反向飞鸟"))
+        XCTAssertNotNil(ExerciseArtworkView.resolvedImage(exerciseID: rearFlyID, name: "绳索反向飞鸟"))
+        XCTAssertNotNil(ExerciseArtworkView.resolvedImage(exerciseID: rearFlyID, name: "站姿双臂交叉反向飞鸟"))
     }
 
     func testHistoricalWorkoutRecordPreservesEquipmentFeelingSideAndWarmup() throws {
@@ -1124,5 +1125,147 @@ final class RegressionFixTests: XCTestCase {
         let bwLog = SetLog(sessionID: sessionID, sessionExerciseID: bwSnap.id, exerciseID: bwSnap.exerciseID,
             setNumber: 1, targetWeight: 0, targetReps: 8, actualWeight: 72, actualReps: 10, isCompleted: true)
         XCTAssertEqual(TrainingMetrics.volumeSummary(sessionExercises: [bwSnap], setLogs: [bwLog])[.bodyweight], 720)
+    }
+
+    func testApprovedBatch2ArtworksAndTechniqueGuidesResolveExactIdentities() throws {
+        let cases: [(id: String, name: String, equipment: String, asset: String)] = [
+            ("67518BD0-1C2E-464C-8753-EB48E62581DB", "绳索反向飞鸟", "龙门架", "ExerciseArtwork-standing-dual-arm-crossed-cable-reverse-fly"),
+            ("2C6DC18B-4666-4DED-AEC1-A9F21C4CFA68", "地雷杆三关节伸展", "地雷杆", "ExerciseArtwork-landmine-triple-extension"),
+            ("7D8FA24F-DF82-48E9-B0C6-8C76E16F811D", "保加利亚横向踮脚跳", "自重", "ExerciseArtwork-bulgarian-lateral-calf-hop"),
+            ("3189EDE7-FD3A-4414-94B1-71E1793A1986", "杠铃片侧边挤压", "杠铃片", "ExerciseArtwork-standing-plate-side-bend"),
+            ("63EA5A3E-8085-49AE-8E6F-3DAF191A0130", "臀桥壶铃侧旋", "壶铃", "ExerciseArtwork-glute-bridge-kettlebell-rotation"),
+            ("DD3BB82E-7B27-42E3-BC51-47164C30B3A7", "蜘蛛跳", "自重", "ExerciseArtwork-spider-jump"),
+            ("D3ECDF2D-9BEF-4573-AA4C-350B906DD845", "哑铃上摇", "哑铃", "ExerciseArtwork-dumbbell-upward-swing"),
+            ("D8CAD651-CDFF-409D-BE24-B6083B82F0D5", "弓步提膝推举", "哑铃", "ExerciseArtwork-lunge-knee-drive-press"),
+            ("CE264CE5-4550-4CD8-BF89-9FB59B2A9FB8", "转体火箭推", "哑铃", "ExerciseArtwork-rotational-dumbbell-thruster"),
+            ("5C52DA81-1416-5684-A5A0-0D45AE4E6980", "杠铃片交替曲髋绕颈（单边）", "杠铃片", "ExerciseArtwork-single-leg-plate-halo"),
+            ("6E4B410E-45A2-5FC3-BDC8-0FD0717846A8", "杠铃片铰链曲髋转体（单边）", "杠铃片", "ExerciseArtwork-single-leg-hinge-plate-rotation"),
+            (ExerciseCatalogService.indoorBikeExerciseID.uuidString, "单车有氧", "固定单车", "ExerciseArtwork-stationary-bicycle"),
+            (ExerciseCatalogService.ellipticalExerciseID.uuidString, "椭圆机", "椭圆机", "ExerciseArtwork-elliptical")
+        ]
+
+        for item in cases {
+            let uuid = try XCTUnwrap(UUID(uuidString: item.id))
+            XCTAssertNotNil(UIImage(named: item.asset), "Missing bundled asset \(item.asset)")
+            XCTAssertNotNil(ExerciseArtworkView.resolvedImage(exerciseID: uuid, name: item.name),
+                "Expected artwork for \(item.name)")
+            XCTAssertNil(ExerciseArtworkView.resolvedImage(exerciseID: UUID(), name: item.name),
+                "Wrong UUID must not resolve artwork for \(item.name)")
+            XCTAssertNil(ExerciseArtworkView.resolvedImage(exerciseID: uuid, name: item.name + "改名"),
+                "Wrong name must not resolve artwork for \(item.name)")
+            XCTAssertNotNil(ExerciseTechniqueCatalog.bundledPersonalEntry(
+                id: uuid, rawName: item.name, equipment: item.equipment
+            ), "Missing technique guide for \(item.name)")
+        }
+    }
+
+    func testConfirmedDuplicateAndCardioSplitMigrationIsIdempotentAndPreservesHistory() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+
+        let primaryPullUp = Exercise(id: ExerciseCatalogService.primaryPullUpID, name: "引体向上",
+            muscleGroup: "背部", equipment: "自重", volumeUnit: .bodyweight)
+        let dupPullUp = Exercise(id: ExerciseCatalogService.duplicatePullUpID, name: "引体向上",
+            muscleGroup: "背部", equipment: "自重", volumeUnit: .bodyweight)
+        let countRope = Exercise(id: ExerciseCatalogService.countJumpRopeID, name: "跳绳",
+            muscleGroup: "其他", equipment: "跳绳", volumeUnit: .count)
+        let secondRope = Exercise(id: ExerciseCatalogService.secondJumpRopeID, name: "跳绳",
+            muscleGroup: "心肺", equipment: "跳绳", volumeUnit: .second)
+        let combinedCardio = Exercise(id: ExerciseCatalogService.legacyCombinedCardioID, name: "轻松单车／椭圆机",
+            muscleGroup: "心肺", equipment: "单车或椭圆机", volumeUnit: .second)
+        let dbSwing = Exercise(id: UUID(uuidString: "D3ECDF2D-9BEF-4573-AA4C-350B906DD845")!,
+            name: "哑铃上摇", muscleGroup: "其他", equipment: "未记录", volumeUnit: .kilogram)
+        let lungePress = Exercise(id: UUID(uuidString: "D8CAD651-CDFF-409D-BE24-B6083B82F0D5")!,
+            name: "弓步提膝推举", muscleGroup: "其他", equipment: "", volumeUnit: .kilogram)
+        let thruster = Exercise(id: UUID(uuidString: "CE264CE5-4550-4CD8-BF89-9FB59B2A9FB8")!,
+            name: "转体火箭推", muscleGroup: "其他", equipment: "未记录", volumeUnit: .kilogram)
+
+        [primaryPullUp, dupPullUp, countRope, secondRope, combinedCardio, dbSwing, lungePress, thruster]
+            .forEach(context.insert)
+
+        let backTemplate = WorkoutTemplate(name: "背部＋二头 · 高集中容量", weekday: 2, isActive: false, isOneOff: true)
+        let backRow = TemplateExercise(templateID: backTemplate.id, exerciseID: dupPullUp.id, order: 0,
+            targetSets: 4, minReps: 6, maxReps: 8, targetWeight: 0, restSeconds: 90)
+        let oldRopeTemplate = WorkoutTemplate(name: "跳绳① · 10轮60/45", weekday: 3, isActive: false, isOneOff: true)
+        let oldRopeRow = TemplateExercise(templateID: oldRopeTemplate.id, exerciseID: secondRope.id, order: 0,
+            targetSets: 10, minReps: 60, maxReps: 60, targetWeight: 0, restSeconds: 45)
+        let plannedCardioTemplate = WorkoutTemplate(name: "单车有氧 · 30分钟", weekday: 3, isActive: false, isOneOff: true)
+        let plannedCardioSnap = ScheduledWorkoutExerciseSnapshot(
+            id: UUID(), exerciseID: combinedCardio.id, exerciseName: "单车有氧", muscleGroup: "心肺",
+            equipment: "单车或椭圆机", exerciseNotes: "稳定有氧", referenceURL: "", volumeUnit: .second,
+            order: 0, targetSets: 1, minReps: 1800, maxReps: 1800, targetWeight: 0, restSeconds: 0,
+            plannedSets: [WorkoutSetPlan(weight: 0, reps: 1800, actualDefaultPolicy: .blank)],
+            planPattern: .fixed, patternSource: .exerciseOverride)
+        let plannedDay = FatLossCalendar.date(2026, 12, 1)
+        let plannedCardioSchedule = ScheduledWorkout(templateID: plannedCardioTemplate.id,
+            templateName: plannedCardioTemplate.name, plannedDate: plannedDay,
+            isManuallyScheduled: true, planSnapshot: [plannedCardioSnap])
+        plannedCardioSchedule.plannedLocalDay = "2026-12-01"
+
+        // First confirm an active in-progress workout defers migration completely
+        let activeWorkout = WorkoutSession(templateName: "训练中", plannedDate: plannedDay, startedAt: plannedDay, status: .inProgress)
+        [backTemplate, oldRopeTemplate, plannedCardioTemplate].forEach(context.insert)
+        [backRow, oldRopeRow].forEach(context.insert)
+        context.insert(plannedCardioSchedule)
+        context.insert(activeWorkout)
+        try context.save()
+
+        try ExerciseCatalogService.consolidateConfirmedCatalogAndCardioSplit(in: context)
+        XCTAssertFalse(dupPullUp.isArchived, "进行中训练应延后收敛迁移")
+        XCTAssertFalse(secondRope.isArchived)
+        XCTAssertFalse(combinedCardio.isArchived)
+
+        // Complete workout, then run migration twice to assert idempotency
+        activeWorkout.status = .completed
+        try context.save()
+
+        try ExerciseCatalogService.consolidateConfirmedCatalogAndCardioSplit(in: context)
+        try context.save()
+        let countAfterFirst = try context.fetchCount(FetchDescriptor<Exercise>())
+        try ExerciseCatalogService.consolidateConfirmedCatalogAndCardioSplit(in: context)
+        try context.save()
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Exercise>()), countAfterFirst, "重复运行不得新增重复动作")
+
+        // B1: duplicate pull-up rewired & archived
+        XCTAssertFalse(primaryPullUp.isArchived)
+        XCTAssertTrue(dupPullUp.isArchived)
+        XCTAssertEqual(backRow.exerciseID, primaryPullUp.id)
+
+        // B2: second-based jump rope archived without mutating old template; count-based promoted to 心肺
+        XCTAssertFalse(countRope.isArchived)
+        XCTAssertEqual(countRope.muscleGroup, "心肺")
+        XCTAssertEqual(countRope.volumeUnit, .count)
+        XCTAssertTrue(secondRope.isArchived)
+        XCTAssertEqual(oldRopeRow.exerciseID, secondRope.id, "历史按秒一次性模板不得改绑为次数")
+        XCTAssertEqual(oldRopeRow.minReps, 60)
+
+        // A2: combined bike/elliptical archived and split into two standalone active exercises
+        XCTAssertTrue(combinedCardio.isArchived)
+        let allExercises = try context.fetch(FetchDescriptor<Exercise>())
+        let activeBike = try XCTUnwrap(allExercises.first { $0.id == ExerciseCatalogService.indoorBikeExerciseID })
+        let activeElliptical = try XCTUnwrap(allExercises.first { $0.id == ExerciseCatalogService.ellipticalExerciseID })
+        XCTAssertFalse(activeBike.isArchived)
+        XCTAssertEqual(activeBike.name, "单车有氧")
+        XCTAssertEqual(activeBike.equipment, "固定单车")
+        XCTAssertFalse(activeElliptical.isArchived)
+        XCTAssertEqual(activeElliptical.name, "椭圆机")
+        XCTAssertEqual(activeElliptical.equipment, "椭圆机")
+
+        // Editing an existing planned schedule whose snapshot still carries archived B14AEC6E succeeds seamlessly
+        let baseline = try ScheduledPlanEditService.begin(scheduleID: plannedCardioSchedule.id, in: context)
+        if case .cardio(var cardioDraft)? = baseline.draft {
+            XCTAssertEqual(cardioDraft.exerciseID, activeBike.id)
+            cardioDraft.targetSeconds = 2100
+            let updated = try ScheduledPlanEditService.save(.cardio(cardioDraft), expected: baseline, in: context)
+            XCTAssertEqual(updated.planSnapshot.first?.exerciseID, activeBike.id)
+            XCTAssertEqual(updated.planSnapshot.first?.minReps, 2100)
+        } else {
+            XCTFail("Expected cardio draft for planned cardio schedule")
+        }
+
+        // C6/C7/C8: equipment backfilled to 哑铃
+        XCTAssertEqual(dbSwing.equipment, "哑铃")
+        XCTAssertEqual(lungePress.equipment, "哑铃")
+        XCTAssertEqual(thruster.equipment, "哑铃")
     }
 }

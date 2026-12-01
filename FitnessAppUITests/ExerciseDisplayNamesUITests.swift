@@ -307,8 +307,7 @@ final class ExerciseDisplayNamesUITests: XCTestCase {
 
         if !largestType {
             let unavailable: [(String, String)] = [
-                ("图示验证缺图动作", "98AD681B-65D1-4C08-A11F-F4461FF70134"),
-                ("绳索反向飞鸟", "67518BD0-1C2E-464C-8753-EB48E62581DB")
+                ("图示验证缺图动作", "98AD681B-65D1-4C08-A11F-F4461FF70134")
             ]
             for (query, id) in unavailable {
                 replace(search, with: query, in: app, requireFocus: true)
@@ -326,6 +325,18 @@ final class ExerciseDisplayNamesUITests: XCTestCase {
                 setup.buttons["取消"].tap()
                 XCTAssertTrue(picker.waitForExistence(timeout: 5))
             }
+
+            let rearFlyID = "67518BD0-1C2E-464C-8753-EB48E62581DB"
+            replace(search, with: "绳索反向飞鸟", in: app, requireFocus: true)
+            let rearFlyRow = app.buttons["exercise-picker-option-" + rearFlyID]
+            reveal(rearFlyRow, in: app, below: picker)
+            XCTAssertTrue(rearFlyRow.isHittable)
+            XCTAssertTrue(app.collectionViews.images["exercise-artwork-" + rearFlyID].waitForExistence(timeout: 5))
+            rearFlyRow.tap()
+            XCTAssertTrue(setup.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.scrollViews.images["exercise-artwork-" + rearFlyID].waitForExistence(timeout: 5))
+            setup.buttons["取消"].tap()
+            XCTAssertTrue(picker.waitForExistence(timeout: 5))
         }
         picker.buttons["取消"].tap()
         reveal(weight, in: app)

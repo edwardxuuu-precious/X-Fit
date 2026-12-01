@@ -52,7 +52,8 @@ struct ActivePlanRemainingEditor: View {
                     VStack(alignment: .leading, spacing: 18) {
                         SprintContextHeader(
                             eyebrow: mode == .order ? "调整尚未开始的动作顺序" : "调整剩余未完成目标",
-                            title: TrainingWorkoutPresentation.title(review.title)
+                            title: TrainingWorkoutPresentation.title(review.title),
+                            trailingSymbol: mode == .order ? "arrow.up.arrow.down" : "slider.horizontal.3"
                         )
                         switch mode {
                         case .remaining:
@@ -156,7 +157,7 @@ struct ActivePlanRemainingEditor: View {
         } else {
             controls = .locked
         }
-        return TrainingExerciseOrderRow(rank: rank, rawName: movement.exerciseName, title: title, controls: controls)
+        return TrainingExerciseOrderRow(rank: rank, exerciseID: movement.exerciseID, rawName: movement.exerciseName, title: title, controls: controls)
     }
 
     private func movementRow(_ movement: Movement) -> some View {

@@ -1656,9 +1656,9 @@ private struct WorkoutExerciseAdjustmentSheet: View {
                     Button {
                         showsPicker = true
                     } label: {
-                        Label("添加动作", systemImage: "plus")
+                        SprintActionButtonLabel(title: "添加动作", icon: "plus")
                     }
-                    .buttonStyle(SprintPrimaryButtonStyle())
+                    .buttonStyle(SprintActionButtonStyle())
                     .accessibilityIdentifier("active-adjust-add")
 
                     SprintFormSection {
@@ -1666,17 +1666,23 @@ private struct WorkoutExerciseAdjustmentSheet: View {
                             WorkoutExerciseOrderView(sessionID: sessionID, plannedDate: plannedDate, onReorder: onReorder)
                         } label: {
                             HStack(spacing: 12) {
-                                Label("调整顺序", systemImage: "arrow.up.arrow.down")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(AppTheme.ink)
+                                SprintIconBadge(systemName: "arrow.up.arrow.down", size: 36, tone: .ink)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("调整顺序")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(AppTheme.ink)
+                                    Text("拖动或上下微调本次动作顺序")
+                                        .font(.caption)
+                                        .foregroundStyle(AppTheme.secondaryText)
+                                }
                                 Spacer(minLength: 8)
                                 Image(systemName: "chevron.right")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(AppTheme.secondaryText)
                                     .accessibilityHidden(true)
                             }
-                            .padding(.horizontal, 16).padding(.vertical, 12)
-                            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+                            .padding(.horizontal, 14).padding(.vertical, 12)
+                            .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -1755,13 +1761,21 @@ private struct WorkoutExerciseAdjustmentSheet: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(exercise.displayName)
-                    .font(.subheadline.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("\(visible.count) 组 · 已记录 \(recorded) 组")
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.secondaryText)
+            HStack(spacing: 12) {
+                ExerciseArtworkView(exerciseID: exercise.exerciseID, name: exercise.exerciseName, size: 48)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 48 * 0.21, style: .continuous)
+                            .strokeBorder(AppTheme.line, lineWidth: 1)
+                            .allowsHitTesting(false)
+                    }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(exercise.displayName)
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("\(visible.count) 组 · 已记录 \(recorded) 组")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.secondaryText)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let blocker {
@@ -1829,7 +1843,8 @@ private struct WorkoutExerciseOrderView: View {
         List {
             Section {
                 ForEach(Array(orderedExercises.enumerated()), id: \.element.id) { index, exercise in
-                    TrainingExerciseOrderRow(rank: index + 1, rawName: exercise.exerciseName,
+                    TrainingExerciseOrderRow(rank: index + 1, exerciseID: exercise.exerciseID,
+                        rawName: exercise.exerciseName,
                         title: exercise.displayName, controls: .move(
                             up: index > 0 ? { move(exercise.id, by: -1) } : nil,
                             down: index + 1 < orderedExercises.count ? { move(exercise.id, by: 1) } : nil))
@@ -1991,20 +2006,35 @@ private struct SetLogRow: View {
     private var rirSheet: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("第 \(log.setNumber) 组 · \(ExerciseDisplayNames.resolve(id: log.exerciseID, rawName: exerciseName).title)")
-                        .font(.subheadline).foregroundStyle(AppTheme.secondaryText)
+                VStack(alignment: .leading, spacing: 18) {
+                    SprintContextHeader(
+                        eyebrow: "第 \(log.setNumber) 组 · PR 测试余力",
+                        eyebrowIcon: "flag.fill",
+                        title: ExerciseDisplayNames.resolve(id: log.exerciseID, rawName: exerciseName).title,
+                        trailingSymbol: "gauge.with.dots.needle.67percent"
+                    )
                     Text("动作标准不变，你估计还能再完成几次？0 表示已无余力，5 表示大约还能做 5 次。不确定时可以不记录。")
-                        .font(.subheadline).fixedSize(horizontal: false, vertical: true)
-                    if dynamicTypeSize.isAccessibilitySize {
-                        rirGrid
-                    } else {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 8) {
-                                ForEach(0...5, id: \.self) { value in rirChoice(value).frame(width: 44) }
-                            }
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(spacing: 8) {
+                        if dynamicTypeSize.isAccessibilitySize {
                             rirGrid
-                        }.frame(maxWidth: .infinity)
+                        } else {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 8) {
+                                    ForEach(0...5, id: \.self) { value in rirChoice(value).frame(maxWidth: .infinity) }
+                                }
+                                rirGrid
+                            }.frame(maxWidth: .infinity)
+                        }
+                        HStack {
+                            Text("0 · 已无余力")
+                            Spacer()
+                            Text("5 · 约还能做 5 次")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.secondaryText)
                     }
                     Button("不记录 RIR") { selectRIR(nil) }
                         .buttonStyle(SprintOutlineButtonStyle())

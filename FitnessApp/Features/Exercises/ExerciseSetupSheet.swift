@@ -281,7 +281,10 @@ struct ExerciseSetupSheet: View {
                     .foregroundStyle(AppTheme.ink)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 9)
-                    .background(AppTheme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
+                    .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 9))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 9).strokeBorder(AppTheme.line, lineWidth: 1)
+                    }
             }
 
             TextField(

@@ -77,9 +77,17 @@
       "kind": "namedImage",
       "asset": "ExerciseArtwork-box-jump"
     },
+    "bulgarian-lateral-calf-hop": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-bulgarian-lateral-calf-hop"
+    },
     "cable-arm-curl": {
       "kind": "namedImage",
       "asset": "ExerciseArtwork-cable-arm-curl"
+    },
+    "cable-bent-over-straight-arm-pulldown": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-cable-bent-over-straight-arm-pulldown"
     },
     "cable-pallof-press": {
       "kind": "namedImage",
@@ -145,6 +153,10 @@
       "kind": "namedImage",
       "asset": "ExerciseArtwork-dumbbell-side-lunge"
     },
+    "dumbbell-upward-swing": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-dumbbell-upward-swing"
+    },
     "dumbbell-walking-lunge": {
       "kind": "namedImage",
       "asset": "ExerciseArtwork-dumbbell-walking-lunge"
@@ -180,6 +192,10 @@
     "glute-bridge-heel-walkout": {
       "kind": "namedImage",
       "asset": "ExerciseArtwork-glute-bridge-heel-walkout"
+    },
+    "glute-bridge-kettlebell-rotation": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-glute-bridge-kettlebell-rotation"
     },
     "goblet-dumbbell-squat-deadlift": {
       "kind": "namedImage",
@@ -257,6 +273,10 @@
       "kind": "namedImage",
       "asset": "ExerciseArtwork-landmine-squat-press"
     },
+    "landmine-triple-extension": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-landmine-triple-extension"
+    },
     "landmine-zercher-squat": {
       "kind": "namedImage",
       "asset": "ExerciseArtwork-landmine-zercher-squat"
@@ -293,6 +313,10 @@
       "kind": "legacyTile",
       "tile": 7
     },
+    "lunge-knee-drive-press": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-lunge-knee-drive-press"
+    },
     "machine-preacher-curl": {
       "kind": "namedImage",
       "asset": "ExerciseArtwork-machine-preacher-curl"
@@ -324,6 +348,10 @@
     "neutral-grip-lat-pulldown": {
       "kind": "namedImage",
       "asset": "ExerciseArtwork-neutral-grip-lat-pulldown"
+    },
+    "outdoor-cycling": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-outdoor-cycling"
     },
     "overhead-cable-triceps-extension": {
       "kind": "namedImage",
@@ -377,6 +405,10 @@
       "kind": "namedImage",
       "asset": "ExerciseArtwork-rope-triceps-pushdown"
     },
+    "rotational-dumbbell-thruster": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-rotational-dumbbell-thruster"
+    },
     "seated-chest-press-machine": {
       "kind": "namedImage",
       "asset": "ExerciseArtwork-seated-chest-press-machine"
@@ -405,6 +437,10 @@
       "kind": "namedImage",
       "asset": "ExerciseArtwork-seated-soleus-isometric"
     },
+    "selectorized-hip-thrust": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-selectorized-hip-thrust"
+    },
     "side-plank": {
       "kind": "namedImage",
       "asset": "ExerciseArtwork-side-plank"
@@ -429,9 +465,17 @@
       "kind": "namedImage",
       "asset": "ExerciseArtwork-single-leg-balance-floor-reach"
     },
+    "single-leg-hinge-plate-rotation": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-single-leg-hinge-plate-rotation"
+    },
     "single-leg-pendulum-squat": {
       "kind": "namedImage",
       "asset": "ExerciseArtwork-single-leg-pendulum-squat"
+    },
+    "single-leg-plate-halo": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-single-leg-plate-halo"
     },
     "sit-up": {
       "kind": "namedImage",
@@ -444,6 +488,10 @@
     "smith-single-leg-calf-raise": {
       "kind": "namedImage",
       "asset": "ExerciseArtwork-smith-single-leg-calf-raise"
+    },
+    "spider-jump": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-spider-jump"
     },
     "split-stance-rack-isometric-pull": {
       "kind": "namedImage",
@@ -461,6 +509,10 @@
       "kind": "namedImage",
       "asset": "ExerciseArtwork-standing-calf-raise-machine"
     },
+    "standing-dual-arm-crossed-cable-reverse-fly": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-dual-arm-crossed-cable-reverse-fly"
+    },
     "standing-dumbbell-lateral-raise": {
       "kind": "namedImage",
       "asset": "ExerciseArtwork-standing-dumbbell-lateral-raise"
@@ -472,10 +524,6 @@
     "standing-half-squat-hip-abduction": {
       "kind": "namedImage",
       "asset": "ExerciseArtwork-standing-half-squat-hip-abduction"
-    },
-    "selectorized-hip-thrust": {
-      "kind": "namedImage",
-      "asset": "ExerciseArtwork-selectorized-hip-thrust"
     },
     "standing-hip-thrust-machine": {
       "kind": "namedImage",
@@ -500,6 +548,10 @@
     "standing-plate-chest-rotation": {
       "kind": "namedImage",
       "asset": "ExerciseArtwork-standing-plate-chest-rotation"
+    },
+    "standing-plate-side-bend": {
+      "kind": "namedImage",
+      "asset": "ExerciseArtwork-standing-plate-side-bend"
     },
     "standing-rope-biceps-curl": {
       "kind": "namedImage",
@@ -596,14 +648,6 @@
     "worlds-greatest-stretch": {
       "kind": "namedImage",
       "asset": "ExerciseArtwork-worlds-greatest-stretch"
-    },
-    "outdoor-cycling": {
-      "kind": "namedImage",
-      "asset": "ExerciseArtwork-outdoor-cycling"
-    },
-    "cable-bent-over-straight-arm-pulldown": {
-      "kind": "namedImage",
-      "asset": "ExerciseArtwork-cable-bent-over-straight-arm-pulldown"
     }
   },
   "entries": [
@@ -761,6 +805,13 @@
       "artworkID": "standing-horizontal-cable-chop"
     },
     {
+      "exerciseID": "1B7909D0-369F-4971-BC98-23CF51D83835",
+      "names": [
+        "插销配重式臀推"
+      ],
+      "artworkID": "selectorized-hip-thrust"
+    },
+    {
       "exerciseID": "1E4CDEDF-268C-4095-AE38-BD0897036124",
       "names": [
         "单腿推举"
@@ -883,6 +934,13 @@
       "artworkID": "barbell-thruster"
     },
     {
+      "exerciseID": "2C6DC18B-4666-4DED-AEC1-A9F21C4CFA68",
+      "names": [
+        "地雷杆三关节伸展"
+      ],
+      "artworkID": "landmine-triple-extension"
+    },
+    {
       "exerciseID": "2CAEEDE2-C25B-453B-9565-F89E59224B96",
       "names": [
         "Cable 中束平举"
@@ -910,6 +968,13 @@
         "器械肩推"
       ],
       "artworkID": "machine-shoulder-press"
+    },
+    {
+      "exerciseID": "3189EDE7-FD3A-4414-94B1-71E1793A1986",
+      "names": [
+        "杠铃片侧边挤压"
+      ],
+      "artworkID": "standing-plate-side-bend"
     },
     {
       "exerciseID": "32A4B251-B931-49DB-9891-F72ADDCF87D2",
@@ -982,6 +1047,14 @@
         "步行"
       ],
       "artworkID": "walking"
+    },
+    {
+      "exerciseID": "48E3C897-727D-4ACC-BE9E-FFE8F96FD5AC",
+      "names": [
+        "山羊凳侧屈",
+        "侧屈山羊挺身"
+      ],
+      "artworkID": "roman-chair-side-bend"
     },
     {
       "exerciseID": "4BF17F67-AF34-47C0-AD8B-4EE8AEF3A4DD",
@@ -1083,6 +1156,13 @@
       "artworkID": "barbell-row"
     },
     {
+      "exerciseID": "5C52DA81-1416-5684-A5A0-0D45AE4E6980",
+      "names": [
+        "杠铃片交替曲髋绕颈（单边）"
+      ],
+      "artworkID": "single-leg-plate-halo"
+    },
+    {
       "exerciseID": "5C90B598-3E9D-41DB-A698-598FFD10CFC9",
       "names": [
         "绳索弯举",
@@ -1144,6 +1224,13 @@
       "artworkID": "machine-reverse-fly"
     },
     {
+      "exerciseID": "6286093F-FED4-44C2-974D-F10862BADA3C",
+      "names": [
+        "半蹲髋外展"
+      ],
+      "artworkID": "standing-half-squat-hip-abduction"
+    },
+    {
       "exerciseID": "62B46047-BCE1-45F0-B53E-73A58771C9F9",
       "names": [
         "Leg Curl"
@@ -1174,6 +1261,13 @@
         "低上斜哑铃卧推"
       ],
       "artworkID": "incline-dumbbell-bench-press"
+    },
+    {
+      "exerciseID": "63EA5A3E-8085-49AE-8E6F-3DAF191A0130",
+      "names": [
+        "臀桥壶铃侧旋"
+      ],
+      "artworkID": "glute-bridge-kettlebell-rotation"
     },
     {
       "exerciseID": "64236F01-C07D-4F19-8909-02EA60EBF99B",
@@ -1214,9 +1308,10 @@
       "exerciseID": "67518BD0-1C2E-464C-8753-EB48E62581DB",
       "names": [
         "绳索反向飞鸟",
-        "绳索反向飞鸟，肩后束"
+        "绳索反向飞鸟，肩后束",
+        "站姿双臂交叉反向飞鸟"
       ],
-      "artworkID": "legacy-atlas-6"
+      "artworkID": "standing-dual-arm-crossed-cable-reverse-fly"
     },
     {
       "exerciseID": "68C24268-080D-47D4-9AE6-6516400EC387",
@@ -1238,6 +1333,13 @@
         "地雷管转体"
       ],
       "artworkID": "landmine-rotation"
+    },
+    {
+      "exerciseID": "6E4B410E-45A2-5FC3-BDC8-0FD0717846A8",
+      "names": [
+        "杠铃片铰链曲髋转体（单边）"
+      ],
+      "artworkID": "single-leg-hinge-plate-rotation"
     },
     {
       "exerciseID": "6E5744EC-D08F-4316-B3B9-DC4B36E179C9",
@@ -1393,6 +1495,13 @@
       "artworkID": "dumbbell-hammer-curl"
     },
     {
+      "exerciseID": "7D8FA24F-DF82-48E9-B0C6-8C76E16F811D",
+      "names": [
+        "保加利亚横向踮脚跳"
+      ],
+      "artworkID": "bulgarian-lateral-calf-hop"
+    },
+    {
       "exerciseID": "7DEF3925-CD46-4959-986A-7701342C58F6",
       "names": [
         "双手绳索过顶臂屈伸",
@@ -1509,6 +1618,13 @@
         "绳索夹胸"
       ],
       "artworkID": "legacy-atlas-3"
+    },
+    {
+      "exerciseID": "8DE57B18-75AA-44C1-BD14-4E602F6BAA37",
+      "names": [
+        "户外骑行"
+      ],
+      "artworkID": "outdoor-cycling"
     },
     {
       "exerciseID": "8F3E774F-DFEB-43CA-8755-E12CBC23BEFA",
@@ -1656,6 +1772,14 @@
       "artworkID": "seated-leg-extension"
     },
     {
+      "exerciseID": "A91B4C2E-7D6F-4E81-9A30-5C1E2B4F8D11",
+      "names": [
+        "单车有氧",
+        "固定单车连续骑行"
+      ],
+      "artworkID": "stationary-bicycle"
+    },
+    {
       "exerciseID": "A91FDC88-7A54-4BD4-B88F-CDDB75B9A97D",
       "names": [
         "MTS machine declined bench press"
@@ -1744,20 +1868,20 @@
     {
       "exerciseID": "B14AEC6E-5425-444A-A00E-82DFE44C54EA",
       "names": [
-        "椭圆机",
-        "椭圆机连续训练",
-        "椭圆机 · 稳定有氧40分钟"
-      ],
-      "artworkID": "elliptical"
-    },
-    {
-      "exerciseID": "B14AEC6E-5425-444A-A00E-82DFE44C54EA",
-      "names": [
         "单车有氧",
         "固定单车连续骑行",
         "固定单车 · 稳定有氧35分钟"
       ],
       "artworkID": "stationary-bicycle"
+    },
+    {
+      "exerciseID": "B14AEC6E-5425-444A-A00E-82DFE44C54EA",
+      "names": [
+        "椭圆机",
+        "椭圆机连续训练",
+        "椭圆机 · 稳定有氧40分钟"
+      ],
+      "artworkID": "elliptical"
     },
     {
       "exerciseID": "B2F8BA15-7634-4E12-94D3-EB207A72CDB2",
@@ -1927,6 +2051,13 @@
       "artworkID": "standing-horizontal-cable-chop"
     },
     {
+      "exerciseID": "CE264CE5-4550-4CD8-BF89-9FB59B2A9FB8",
+      "names": [
+        "转体火箭推"
+      ],
+      "artworkID": "rotational-dumbbell-thruster"
+    },
+    {
       "exerciseID": "CE2F1127-F67E-4149-BC2A-2FB5E3DEB600",
       "names": [
         "摇壶铃"
@@ -1953,6 +2084,13 @@
         "农夫走"
       ],
       "artworkID": "farmers-carry"
+    },
+    {
+      "exerciseID": "D3ECDF2D-9BEF-4573-AA4C-350B906DD845",
+      "names": [
+        "哑铃上摇"
+      ],
+      "artworkID": "dumbbell-upward-swing"
     },
     {
       "exerciseID": "D48CA954-3859-4ABE-8D49-32CAC3A6C0A9",
@@ -1986,6 +2124,13 @@
       "artworkID": "dumbbell-walking-lunge"
     },
     {
+      "exerciseID": "D8CAD651-CDFF-409D-BE24-B6083B82F0D5",
+      "names": [
+        "弓步提膝推举"
+      ],
+      "artworkID": "lunge-knee-drive-press"
+    },
+    {
       "exerciseID": "DCD3D3DD-E3AD-4A4F-AECF-211793F25409",
       "names": [
         "提踵中段等长"
@@ -1998,6 +2143,13 @@
         "三头下压"
       ],
       "artworkID": "rope-triceps-pushdown"
+    },
+    {
+      "exerciseID": "DD3BB82E-7B27-42E3-BC51-47164C30B3A7",
+      "names": [
+        "蜘蛛跳"
+      ],
+      "artworkID": "spider-jump"
     },
     {
       "exerciseID": "DE549771-E9BB-40C6-B975-C2C32D62BFBF",
@@ -2014,13 +2166,6 @@
       "artworkID": "hip-thrust-machine"
     },
     {
-      "exerciseID": "1B7909D0-369F-4971-BC98-23CF51D83835",
-      "names": [
-        "插销配重式臀推"
-      ],
-      "artworkID": "selectorized-hip-thrust"
-    },
-    {
       "exerciseID": "E0234C19-749C-4E15-BBFC-3F0696E62BA9",
       "names": [
         "双手壶铃摆动",
@@ -2034,6 +2179,14 @@
         "杠铃片过头侧屈（单边）"
       ],
       "artworkID": "overhead-plate-side-bend"
+    },
+    {
+      "exerciseID": "E42C8A9F-3B51-4D72-8E19-6A4F9C2D7B22",
+      "names": [
+        "椭圆机",
+        "椭圆机连续训练"
+      ],
+      "artworkID": "elliptical"
     },
     {
       "exerciseID": "E4AF4741-65C2-4B1B-8A4A-3618D0969EA6",
@@ -2169,28 +2322,6 @@
         "仰卧反向卷腹"
       ],
       "artworkID": "reverse-crunch"
-    },
-    {
-      "exerciseID": "48E3C897-727D-4ACC-BE9E-FFE8F96FD5AC",
-      "names": [
-        "山羊凳侧屈",
-        "侧屈山羊挺身"
-      ],
-      "artworkID": "roman-chair-side-bend"
-    },
-    {
-      "exerciseID": "6286093F-FED4-44C2-974D-F10862BADA3C",
-      "names": [
-        "半蹲髋外展"
-      ],
-      "artworkID": "standing-half-squat-hip-abduction"
-    },
-    {
-      "exerciseID": "8DE57B18-75AA-44C1-BD14-4E602F6BAA37",
-      "names": [
-        "户外骑行"
-      ],
-      "artworkID": "outdoor-cycling"
     }
   ]
 }

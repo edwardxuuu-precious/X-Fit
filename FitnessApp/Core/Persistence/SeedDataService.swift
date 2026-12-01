@@ -41,6 +41,7 @@ enum SeedDataService {
         try WeightedExerciseIdentityMigration.applyConfirmedCorrections(in: context)
         try ExerciseCatalogService.consolidateConfirmedSquatDuplicate(in: context)
         try ExerciseCatalogService.consolidateConfirmedAliases(in: context)
+        try ExerciseCatalogService.consolidateConfirmedCatalogAndCardioSplit(in: context)
         try BodyweightVolumeMigration.applyConfirmedAllowlist(in: context)
         // A cloud-restore placeholder must remain empty when initial seeding is
         // disabled. Supplements extend an existing catalog; they cannot seed one.
@@ -92,19 +93,23 @@ enum SeedDataService {
     }
 
     private static func seedStarterProgram(in context: ModelContext) throws {
+        let usesCanonicalArtworkIDs = CommandLine.arguments.contains("--ui-testing-real-artwork-plan")
+        func starterID(_ canonical: String) -> UUID {
+            usesCanonicalArtworkIDs ? UUID(uuidString: canonical)! : UUID()
+        }
         let exercises = [
-            Exercise(name: "杠铃卧推", muscleGroup: "胸部", equipment: "杠铃", defaultRestSeconds: 120),
-            Exercise(name: "上斜哑铃卧推", muscleGroup: "胸部", equipment: "哑铃", defaultRestSeconds: 90),
-            Exercise(name: "坐姿推举", muscleGroup: "肩部", equipment: "哑铃", defaultRestSeconds: 90),
-            Exercise(name: "绳索下压", muscleGroup: "手臂", equipment: "龙门架", defaultRestSeconds: 60),
-            Exercise(name: "高位下拉", muscleGroup: "背部", equipment: "器械", defaultRestSeconds: 90),
-            Exercise(name: "坐姿划船", muscleGroup: "背部", equipment: "器械", defaultRestSeconds: 90),
-            Exercise(name: "面拉", muscleGroup: "肩部", equipment: "龙门架", defaultRestSeconds: 60),
-            Exercise(name: "哑铃弯举", muscleGroup: "手臂", equipment: "哑铃", defaultRestSeconds: 60),
+            Exercise(id: starterID("270D5AE7-50F8-41ED-8A7E-8AE62576A607"), name: "杠铃卧推", muscleGroup: "胸部", equipment: "杠铃", defaultRestSeconds: 120),
+            Exercise(id: starterID("63B78B46-BEC4-4710-8590-66A0E22C963D"), name: "上斜哑铃卧推", muscleGroup: "胸部", equipment: "哑铃", defaultRestSeconds: 90),
+            Exercise(id: starterID("7BA6E768-A39E-4320-9940-D3F0C9D16A42"), name: usesCanonicalArtworkIDs ? "坐姿哑铃肩推" : "坐姿推举", muscleGroup: "肩部", equipment: "哑铃", defaultRestSeconds: 90),
+            Exercise(id: starterID("BD28555C-EFC5-49A6-B267-5BF091C103FC"), name: "绳索下压", muscleGroup: "手臂", equipment: "龙门架", defaultRestSeconds: 60),
+            Exercise(id: starterID("0150D49D-47CE-41E6-8E8F-27686C97280D"), name: "高位下拉", muscleGroup: "背部", equipment: "器械", defaultRestSeconds: 90),
+            Exercise(id: starterID("45E9FB98-22C0-42EC-A9F4-FF848B786F2C"), name: "坐姿划船", muscleGroup: "背部", equipment: "器械", defaultRestSeconds: 90),
+            Exercise(id: starterID("419F076E-F9D7-44C2-A6F0-31452FEC7F7A"), name: "面拉", muscleGroup: "肩部", equipment: "龙门架", defaultRestSeconds: 60),
+            Exercise(id: starterID("0F843F55-D5D8-417A-B884-13D133D4CD27"), name: "哑铃弯举", muscleGroup: "手臂", equipment: "哑铃", defaultRestSeconds: 60),
             Exercise(name: "深蹲", muscleGroup: "腿部", equipment: "杠铃", defaultRestSeconds: 150),
-            Exercise(name: "罗马尼亚硬拉", muscleGroup: "腿部", equipment: "杠铃", defaultRestSeconds: 120),
-            Exercise(name: "腿举", muscleGroup: "腿部", equipment: "器械", defaultRestSeconds: 90),
-            Exercise(name: "站姿提踵", muscleGroup: "小腿", equipment: "器械", defaultRestSeconds: 60)
+            Exercise(id: starterID("08F996C2-F996-40FD-B69C-6BDD064EA720"), name: "罗马尼亚硬拉", muscleGroup: "腿部", equipment: "杠铃", defaultRestSeconds: 120),
+            Exercise(id: starterID("906A3E8D-E6FF-4AD1-8BFC-E33B4F471675"), name: "腿举", muscleGroup: "腿部", equipment: "器械", defaultRestSeconds: 90),
+            Exercise(id: starterID("9324DF5F-ADFF-4E7E-ADF9-338E78CCBE9E"), name: "站姿提踵", muscleGroup: "小腿", equipment: "器械", defaultRestSeconds: 60)
         ]
         exercises.forEach(context.insert)
 

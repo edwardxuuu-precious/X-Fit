@@ -624,6 +624,117 @@ enum ExerciseCatalogService {
         }
     }
 
+    static let primaryPullUpID = UUID(uuidString: "4FD39257-55EB-4EB4-BA00-0A1244776784")!
+    static let duplicatePullUpID = UUID(uuidString: "C633E59A-ACD5-457E-A043-F04D44B3589F")!
+    static let countJumpRopeID = UUID(uuidString: "7833AE55-45B9-445C-8234-F780E5C82D3C")!
+    static let secondJumpRopeID = UUID(uuidString: "0CF14BFA-29C7-4154-9BC4-74FB4AD3F1EB")!
+    static let legacyCombinedCardioID = UUID(uuidString: "B14AEC6E-5425-444A-A00E-82DFE44C54EA")!
+    static let indoorBikeExerciseID = UUID(uuidString: "A91B4C2E-7D6F-4E81-9A30-5C1E2B4F8D11")!
+    static let ellipticalExerciseID = UUID(uuidString: "E42C8A9F-3B51-4D72-8E19-6A4F9C2D7B22")!
+
+    private static let confirmedDumbbellEquipmentBackfillIDs: Set<UUID> = [
+        UUID(uuidString: "D3ECDF2D-9BEF-4573-AA4C-350B906DD845")!, // 哑铃上摇
+        UUID(uuidString: "D8CAD651-CDFF-409D-BE24-B6083B82F0D5")!, // 弓步提膝推举
+        UUID(uuidString: "CE264CE5-4550-4CD8-BF89-9FB59B2A9FB8")!  // 转体火箭推
+    ]
+
+    /// Idempotent startup cleanup confirmed under REQ-20261201-131338:
+    /// 1) Rewires duplicate pull-up templates (`C633E59A`) to primary `4FD39257` and archives `C633E59A`.
+    /// 2) Unifies active jump rope to count-based `7833AE55` (muscleGroup -> "心肺") and archives second-based `0CF14BFA`
+    ///    without mutating historical second-based one-off templates.
+    /// 3) Splits combined `B14AEC6E` ("轻松单车／椭圆机") into standalone `单车有氧` and `椭圆机`, archiving `B14AEC6E`
+    ///    while preserving historical session snapshots and past templates untouched.
+    /// 4) Backfills missing `"哑铃"` equipment on the three confirmed dumbbell functional exercises.
+    static func consolidateConfirmedCatalogAndCardioSplit(in modelContext: ModelContext) throws {
+        let hasSessionsEntity = modelContext.container.schema.entities.contains {
+            $0.name == String(describing: WorkoutSession.self)
+        }
+        if hasSessionsEntity {
+            let hasInProgress = try modelContext.fetch(FetchDescriptor<WorkoutSession>())
+                .contains { $0.status == .inProgress }
+            if hasInProgress { return }
+        }
+
+        let exercises = try modelContext.fetch(FetchDescriptor<Exercise>())
+        guard !exercises.isEmpty else { return }
+        let byID = Dictionary(uniqueKeysWithValues: exercises.map { ($0.id, $0) })
+
+        // 1. 引体向上 duplicate consolidation (C633E59A -> 4FD39257)
+        if let primaryPullUp = byID[primaryPullUpID], let duplicatePullUp = byID[duplicatePullUpID] {
+            let hasTemplatesEntity = modelContext.container.schema.entities.contains {
+                $0.name == String(describing: TemplateExercise.self)
+            }
+            if hasTemplatesEntity {
+                let templateItems = try modelContext.fetch(FetchDescriptor<TemplateExercise>())
+                for item in templateItems where item.exerciseID == duplicatePullUp.id {
+                    let alreadyHasPrimary = templateItems.contains {
+                        $0.id != item.id && $0.templateID == item.templateID && $0.exerciseID == primaryPullUp.id
+                    }
+                    if alreadyHasPrimary {
+                        modelContext.delete(item)
+                    } else {
+                        item.exerciseID = primaryPullUp.id
+                    }
+                }
+            }
+            if !duplicatePullUp.isArchived {
+                duplicatePullUp.isArchived = true
+                duplicatePullUp.updatedAt = .now
+            }
+        }
+
+        // 2. 跳绳 unified to count (7833AE55 active as 心肺; 0CF14BFA archived, preserving historical second templates)
+        if let countRope = byID[countJumpRopeID], let secondRope = byID[secondJumpRopeID] {
+            if !secondRope.isArchived {
+                secondRope.isArchived = true
+                secondRope.updatedAt = .now
+            }
+            if countRope.muscleGroup == "其他" {
+                countRope.muscleGroup = "心肺"
+                countRope.updatedAt = .now
+            }
+        }
+
+        // 3. Split legacy combined "轻松单车／椭圆机" (B14AEC6E) into standalone 单车有氧 & 椭圆机
+        if let combinedCardio = byID[legacyCombinedCardioID] {
+            let bikeNameKey = normalizedName("单车有氧")
+            if !exercises.contains(where: { $0.id == indoorBikeExerciseID || normalizedName($0.name) == bikeNameKey }) {
+                modelContext.insert(Exercise(
+                    id: indoorBikeExerciseID,
+                    name: "单车有氧",
+                    muscleGroup: "心肺",
+                    equipment: "固定单车",
+                    isBuiltIn: false,
+                    volumeUnit: .second
+                ))
+            }
+            let ellipticalNameKey = normalizedName("椭圆机")
+            if !exercises.contains(where: { $0.id == ellipticalExerciseID || normalizedName($0.name) == ellipticalNameKey }) {
+                modelContext.insert(Exercise(
+                    id: ellipticalExerciseID,
+                    name: "椭圆机",
+                    muscleGroup: "心肺",
+                    equipment: "椭圆机",
+                    isBuiltIn: false,
+                    volumeUnit: .second
+                ))
+            }
+            if !combinedCardio.isArchived {
+                combinedCardio.isArchived = true
+                combinedCardio.updatedAt = .now
+            }
+        }
+
+        // 4. Backfill confirmed "哑铃" equipment on three previously unrecorded exercises
+        for exercise in exercises where confirmedDumbbellEquipmentBackfillIDs.contains(exercise.id) {
+            let trimmed = exercise.equipment.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty || trimmed == "未记录" {
+                exercise.equipment = "哑铃"
+                exercise.updatedAt = .now
+            }
+        }
+    }
+
     private static func preferredPrimary(in matches: [Exercise], group: ConfirmedAliasGroup) -> Exercise? {
         let approved = matches.filter { $0.approvedCanonicalID == group.canonicalID }
         let identityCandidates = approved.isEmpty ? matches : approved

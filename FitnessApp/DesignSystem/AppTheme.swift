@@ -17,18 +17,18 @@ enum AppTheme {
     static let pageTitle = Font.title2.bold()
     static let metricValue = Font.title.bold().monospacedDigit()
 
-    static let ink = Color(red: 0.067, green: 0.094, blue: 0.106)
+    static let ink = Color(red: 0.067, green: 0.082, blue: 0.094)
     static let accent = Color(red: 0.773, green: 0.957, blue: 0.259)
-    static let accentSoft = Color(red: 0.91, green: 0.98, blue: 0.76)
+    static let accentSoft = Color(red: 0.918, green: 0.937, blue: 0.953)
     static let background = Color.white
-    static let surface = Color(red: 0.961, green: 0.969, blue: 0.965)
-    static let elevatedSurface = Color(red: 0.929, green: 0.945, blue: 0.937)
-    static let line = Color(red: 0.89, green: 0.917, blue: 0.902)
-    static let secondaryText = Color(red: 0.36, green: 0.405, blue: 0.42)
+    static let surface = Color(red: 0.957, green: 0.965, blue: 0.973)
+    static let elevatedSurface = Color(red: 0.918, green: 0.937, blue: 0.953)
+    static let line = Color(red: 0.886, green: 0.906, blue: 0.925)
+    static let secondaryText = Color(red: 0.369, green: 0.400, blue: 0.439)
     static let tabBar = background
     static let posterBackground = surface
     static let posterWarmWhite = ink
-    static let orange = Color(red: 0.72, green: 0.25, blue: 0.055)
+    static let orange = Color(red: 0.851, green: 0.365, blue: 0.086)
 }
 
 struct CardSurface: ViewModifier {
@@ -244,12 +244,109 @@ struct SprintOutlineButtonStyle: ButtonStyle {
     }
 }
 
+struct SprintIconBadge: View {
+    enum Tone {
+        case lime
+        case ink
+        case surface
+        case white
+    }
+
+    let systemName: String
+    var size: CGFloat = 44
+    var tone: Tone = .lime
+    var iconColor: Color? = nil
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+        let fill: Color = switch tone {
+        case .lime: AppTheme.accent
+        case .ink: AppTheme.ink
+        case .surface: AppTheme.surface
+        case .white: AppTheme.background
+        }
+        let defaultForeground: Color = switch tone {
+        case .lime: AppTheme.ink
+        case .ink: AppTheme.accent
+        case .surface: AppTheme.secondaryText
+        case .white: AppTheme.ink
+        }
+        let fg: Color = iconColor ?? defaultForeground
+        Image(systemName: systemName)
+            .font(.system(size: size * 0.44, weight: .semibold))
+            .foregroundStyle(fg)
+            .frame(width: size, height: size)
+            .background(fill, in: shape)
+            .overlay {
+                if tone == .surface || tone == .white {
+                    shape.strokeBorder(AppTheme.line, lineWidth: 1)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+struct SprintActionButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10).padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(AppTheme.ink, in: RoundedRectangle(cornerRadius: AppTheme.primaryButtonCornerRadius, style: .continuous))
+            .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.78 : 1)
+            .contentShape(RoundedRectangle(cornerRadius: AppTheme.primaryButtonCornerRadius))
+    }
+}
+
+struct SprintActionButtonLabel: View {
+    let title: String
+    let icon: String
+    var showsChevron = true
+
+    var body: some View {
+        HStack(spacing: 12) {
+            SprintIconBadge(systemName: icon, size: 36, tone: .lime)
+            Text(title)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.82))
+                    .padding(.trailing, 8)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+struct SprintActionLinkLabel: View {
+    let title: String
+    let icon: String
+    var showsChevron = true
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        SprintActionButtonLabel(title: title, icon: icon, showsChevron: showsChevron)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10).padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(AppTheme.ink, in: RoundedRectangle(cornerRadius: AppTheme.primaryButtonCornerRadius, style: .continuous))
+            .opacity(isEnabled ? 1 : 0.4)
+            .contentShape(RoundedRectangle(cornerRadius: AppTheme.primaryButtonCornerRadius))
+    }
+}
+
 struct SprintContextHeader: View {
     var eyebrow: String? = nil
     var eyebrowIcon: String? = nil
     let title: String
     var subtitle: String? = nil
     var trailingSymbol: String? = nil
+    var trailingTone: SprintIconBadge.Tone = .lime
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -278,11 +375,7 @@ struct SprintContextHeader: View {
             }
             Spacer(minLength: 0)
             if let trailingSymbol {
-                Image(systemName: trailingSymbol)
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(AppTheme.ink)
-                    .padding(.top, 2)
-                    .accessibilityHidden(true)
+                SprintIconBadge(systemName: trailingSymbol, size: 48, tone: trailingTone)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

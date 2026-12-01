@@ -140,9 +140,21 @@ struct CardioWorkoutSummaryView: View {
                         .softCardSurface(padding: 18)
                         if let schedule {
                             Button { editing = true } label: {
-                                EditorialRow(title: "修改记录", icon: "pencil", showsDivider: false)
+                                HStack(spacing: 12) {
+                                    SprintIconBadge(systemName: "pencil", size: 36, tone: .ink)
+                                    Text("修改记录")
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(AppTheme.ink)
+                                    Spacer(minLength: 8)
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(AppTheme.secondaryText)
+                                        .accessibilityHidden(true)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
                             }
-                            .borderedCardSurface(padding: 16)
+                            .borderedCardSurface(padding: 14)
                             .accessibilityIdentifier("有氧-修改记录")
                             .sheet(isPresented: $editing) { CardioWorkoutRecordSheet(schedule: schedule, editingSessionID: session.id) }
                         }
@@ -181,13 +193,47 @@ struct AddCardioWorkoutSheet: View {
         let result = Int((value * 60).rounded())
         return result > 0 ? result : nil
     }
+    private var selectedChoice: Exercise? {
+        choices.first { $0.id == exerciseID }
+    }
+    private var selectedTitle: String {
+        let custom = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !custom.isEmpty { return custom }
+        return selectedChoice?.displayName ?? "户外骑行"
+    }
+    private var selectedSymbol: String {
+        if let selectedChoice,
+           let sym = CardioWorkoutPresentation.symbol(name: selectedChoice.name, muscle: selectedChoice.muscleGroup,
+               equipment: selectedChoice.equipment, unit: selectedChoice.volumeUnit) {
+            return sym
+        }
+        return "figure.outdoor.cycle"
+    }
     var body: some View {
+        let dayLabel = date.formatted(.dateTime.month().day().locale(Locale(identifier: "zh_CN")))
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    HStack(spacing: 14) {
+                        SprintIconBadge(systemName: selectedSymbol, size: 50, tone: .lime)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(selectedTitle)
+                                .font(.headline)
+                                .foregroundStyle(AppTheme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text("添加至 \(dayLabel) · 有氧运动")
+                                .font(.caption)
+                                .foregroundStyle(AppTheme.secondaryText)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .softCardSurface(padding: 16)
+
                     SprintFormSection(title: "运动项目") {
                         VStack(alignment: .leading, spacing: 12) {
-                            HStack {
+                            HStack(spacing: 12) {
+                                SprintIconBadge(systemName: selectedSymbol, size: 32, tone: .surface, iconColor: AppTheme.ink)
                                 Text("运动").font(.subheadline)
                                 Spacer(minLength: 12)
                                 Picker("运动", selection: $exerciseID) {
@@ -199,11 +245,17 @@ struct AddCardioWorkoutSheet: View {
                             }
                             .frame(minHeight: 44)
                             .overlay(alignment: .bottom) { Rectangle().fill(AppTheme.line).frame(height: 0.5) }
-                            TextField("名称（选填）", text: $title)
-                                .trainingEntryField(label: "名称（选填）")
-                            TextField("计划时长（分钟，选填）", text: $minutes)
-                                .keyboardType(.decimalPad)
-                                .trainingEntryField(label: "计划时长（分钟，选填）")
+                            HStack(spacing: 12) {
+                                SprintIconBadge(systemName: "tag", size: 32, tone: .surface)
+                                TextField("名称（选填）", text: $title)
+                                    .trainingEntryField(label: "名称（选填）")
+                            }
+                            HStack(spacing: 12) {
+                                SprintIconBadge(systemName: "clock", size: 32, tone: .surface)
+                                TextField("计划时长（分钟，选填）", text: $minutes)
+                                    .keyboardType(.decimalPad)
+                                    .trainingEntryField(label: "计划时长（分钟，选填）")
+                            }
                         }
                         .padding(16)
                     }
@@ -212,9 +264,11 @@ struct AddCardioWorkoutSheet: View {
                             .font(.caption).foregroundStyle(.red)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    Button("添加运动") { save() }
-                        .buttonStyle(SprintPrimaryButtonStyle())
-                        .disabled(saving || (!trimmedMinutes.isEmpty && seconds == nil))
+                    Button { save() } label: {
+                        SprintActionButtonLabel(title: "添加运动", icon: "plus")
+                    }
+                    .buttonStyle(SprintActionButtonStyle())
+                    .disabled(saving || (!trimmedMinutes.isEmpty && seconds == nil))
                 }
                 .padding(.horizontal, AppTheme.pageMargin)
                 .padding(.vertical, 18)

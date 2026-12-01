@@ -329,7 +329,8 @@ struct ScheduleView: View {
                 .accessibilityLabel("下个月").accessibilityIdentifier("日程-下个月")
             Button { calendarExpanded.toggle() } label: {
                 Image(systemName: "calendar").frame(width: 44, height: 44)
-                    .background(calendarExpanded ? AppTheme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: AppTheme.chipCornerRadius, style: .continuous))
+                    .foregroundStyle(calendarExpanded ? AppTheme.accent : AppTheme.ink)
+                    .background(calendarExpanded ? AppTheme.ink : .clear, in: RoundedRectangle(cornerRadius: AppTheme.chipCornerRadius, style: .continuous))
                     .contentShape(Rectangle())
             }.accessibilityLabel(calendarExpanded ? "收起日历" : "展开日历")
                 .accessibilityValue(calendarExpanded ? "展开" : "折叠").accessibilityIdentifier("日程-折叠日历")
@@ -586,10 +587,12 @@ struct ScheduleView: View {
 
     private func compactLabel(title: String, symbol: String, feedback: TrainingDayFeedback,
                               progress: TrainingWorkSetProgress? = nil, completionVerified: Bool = true) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: symbol == "figure.indoor.cycle" ? "bicycle" : symbol)
-                .font(.system(size: 19, weight: .light))
-                .foregroundStyle(AppTheme.secondaryText).frame(width: 22).accessibilityHidden(true)
+        HStack(spacing: 12) {
+            SprintIconBadge(
+                systemName: symbol == "figure.indoor.cycle" ? "bicycle" : symbol,
+                size: 36,
+                tone: feedback.tone == .green ? .ink : .white
+            )
             Text(title).font(.system(size: cardTitleSize, weight: .semibold)).foregroundStyle(AppTheme.ink)
                 .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             ScheduleStatusGraphic(feedback: feedback, progress: progress, completionVerified: completionVerified).accessibilityHidden(true)
@@ -770,6 +773,12 @@ private struct AddScheduledWorkoutView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    SprintContextHeader(
+                        eyebrow: "日程加练",
+                        title: "从专项模板安排",
+                        subtitle: "选好模板与日期即可加入训练日程",
+                        trailingSymbol: "calendar.badge.plus"
+                    )
                     SprintFormSection(title: "训练计划") {
                         if availableTemplates.isEmpty {
                             Text("请先在“我的 → 动作”创建一个专项模板。")
@@ -777,7 +786,8 @@ private struct AddScheduledWorkoutView: View {
                                 .foregroundStyle(AppTheme.secondaryText)
                                 .padding(16)
                         } else {
-                            HStack {
+                            HStack(spacing: 12) {
+                                SprintIconBadge(systemName: "dumbbell", size: 32, tone: .surface, iconColor: AppTheme.ink)
                                 Text("选择计划").font(.subheadline)
                                 Spacer(minLength: 12)
                                 Picker("选择计划", selection: $selectedTemplateID) {
@@ -789,26 +799,31 @@ private struct AddScheduledWorkoutView: View {
                                 .pickerStyle(.menu)
                             }
                             .padding(.horizontal, 16).padding(.vertical, 10)
-                            .frame(minHeight: 50)
+                            .frame(minHeight: 54)
                         }
                     }
 
                     SprintFormSection(title: "训练日期") {
-                        DatePicker(
-                            "日期",
-                            selection: $selectedDate,
-                            in: Date.now.addingDays(-7)...Date.now.addingDays(90),
-                            displayedComponents: .date
-                        )
-                        .datePickerStyle(.compact)
-                        .font(.subheadline)
+                        HStack(spacing: 12) {
+                            SprintIconBadge(systemName: "calendar", size: 32, tone: .surface)
+                            DatePicker(
+                                "日期",
+                                selection: $selectedDate,
+                                in: Date.now.addingDays(-7)...Date.now.addingDays(90),
+                                displayedComponents: .date
+                            )
+                            .datePickerStyle(.compact)
+                            .font(.subheadline)
+                        }
                         .padding(.horizontal, 16).padding(.vertical, 10)
-                        .frame(minHeight: 50)
+                        .frame(minHeight: 54)
                     }
 
-                    Button("添加") { addSchedule() }
-                        .buttonStyle(SprintPrimaryButtonStyle())
-                        .disabled(selectedTemplateID == nil)
+                    Button { addSchedule() } label: {
+                        SprintActionButtonLabel(title: "添加", icon: "plus")
+                    }
+                    .buttonStyle(SprintActionButtonStyle())
+                    .disabled(selectedTemplateID == nil)
                 }
                 .padding(.horizontal, AppTheme.pageMargin)
                 .padding(.vertical, 18)
@@ -862,7 +877,12 @@ struct RescheduleWorkoutView: View {
     @State private var showPreview = false
     @State private var confirmationDetent = RescheduleWorkoutView.compactConfirmation
 
-    private static let compactConfirmation = PresentationDetent.height(350)
+    private static let compactConfirmation = PresentationDetent.height(390)
+
+    private var scheduleSymbol: String {
+        if schedule.jumpRopePlan != nil || schedule.templateName.contains("跳绳") { return "figure.jumprope" }
+        return TrainingWorkoutPresentation.upcoming(schedule.templateName).symbolName
+    }
 
     private var usesCompactConfirmation: Bool {
         showPreview && !dynamicTypeSize.isAccessibilitySize
@@ -898,12 +918,14 @@ struct RescheduleWorkoutView: View {
                         VStack(spacing: 2) {
                             Text(originalDate, format: .dateTime.month(.defaultDigits).day())
                                 .font(.subheadline.weight(.bold)).monospacedDigit()
+                                .foregroundStyle(.white)
                             Text(originalDate, format: .dateTime.weekday(.short))
-                                .font(.caption2).foregroundStyle(AppTheme.secondaryText)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(AppTheme.accent)
                         }
                         .frame(minWidth: 58, minHeight: 50)
-                        .padding(.horizontal, 6)
-                        .background(AppTheme.accentSoft, in: RoundedRectangle(cornerRadius: AppTheme.chipCornerRadius, style: .continuous))
+                        .padding(.horizontal, 8)
+                        .background(AppTheme.ink, in: RoundedRectangle(cornerRadius: AppTheme.chipCornerRadius, style: .continuous))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("当前课次").font(.caption).foregroundStyle(AppTheme.secondaryText)
                             Text(schedule.templateName)
@@ -911,6 +933,7 @@ struct RescheduleWorkoutView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
+                        SprintIconBadge(systemName: scheduleSymbol, size: 42, tone: .lime)
                     }
                     .softCardSurface(padding: 14)
 
@@ -918,17 +941,20 @@ struct RescheduleWorkoutView: View {
                         title: "新的日期",
                         footer: onSave != nil && cachedValidationMessage == nil ? "仅调整这一场的日期，训练内容和其他安排保留。" : nil
                     ) {
-                        DatePicker(
-                            "日期",
-                            selection: $selectedDate,
-                            in: dateRange,
-                            displayedComponents: .date
-                        )
-                        .datePickerStyle(.compact)
-                        .font(.subheadline)
+                        HStack(spacing: 12) {
+                            SprintIconBadge(systemName: "calendar", size: 32, tone: .surface)
+                            DatePicker(
+                                "日期",
+                                selection: $selectedDate,
+                                in: dateRange,
+                                displayedComponents: .date
+                            )
+                            .datePickerStyle(.compact)
+                            .font(.subheadline)
+                            .accessibilityIdentifier("计划管理-新日期")
+                        }
                         .padding(.horizontal, 16).padding(.vertical, 10)
-                        .frame(minHeight: 50)
-                        .accessibilityIdentifier("计划管理-新日期")
+                        .frame(minHeight: 54)
                     }
 
                     if onSave != nil, let validationMessage = cachedValidationMessage {
@@ -1004,11 +1030,15 @@ struct RescheduleWorkoutView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppTheme.secondaryText)
                     .accessibilityAddTraits(.isHeader)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(schedule.templateName)
-                        .font(.headline)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Divider()
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) {
+                        SprintIconBadge(systemName: scheduleSymbol, size: 40, tone: .lime)
+                        Text(schedule.templateName)
+                            .font(.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    Rectangle().fill(AppTheme.line).frame(height: 0.5)
                     LabeledContent("原日期") {
                         Text(TrainingScheduleDate.displayDate(schedule), format: .dateTime.month().day().weekday())
                     }
@@ -1016,6 +1046,8 @@ struct RescheduleWorkoutView: View {
                     .accessibilityIdentifier("计划管理-原日期")
                     LabeledContent("新日期") {
                         Text(selectedDate, format: .dateTime.month().day().weekday())
+                            .fontWeight(.semibold)
+                            .foregroundStyle(AppTheme.ink)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("计划管理-新日期预览")

@@ -189,7 +189,7 @@ private struct CompletionFireworks: View {
         TimelineView(.animation(minimumInterval: 1.0 / 60)) { timeline in
             Canvas { context, size in
                 let elapsed = timeline.date.timeIntervalSince(startedAt)
-                let colors = [AppTheme.accent, AppTheme.accentSoft, AppTheme.background]
+                let colors = [AppTheme.accent, AppTheme.ink, AppTheme.surface]
                 for burst in 0..<2 {
                     let origin = CGPoint(x: burst == 0 ? 10 : size.width - 10, y: burst == 0 ? 100 : 88)
                     for index in 0..<22 {

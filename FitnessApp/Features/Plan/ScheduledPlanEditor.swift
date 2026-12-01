@@ -276,7 +276,12 @@ struct ScheduledPlanEditor: View {
         NavigationStack {
             let choices = ScheduledPlanEditService.cardioChoices(from: catalog)
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 20) {
+                    SprintContextHeader(
+                        eyebrow: "切换有氧项目",
+                        title: "选择本次有氧",
+                        trailingSymbol: cardioSymbol(for: cardioChoice?.exerciseName ?? "")
+                    )
                     if choices.isEmpty {
                         Text("动作库里没有可选的常规有氧项目")
                             .font(.subheadline)
@@ -284,38 +289,56 @@ struct ScheduledPlanEditor: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .softCardSurface()
                     } else {
-                        SprintFormSection(title: "选择一项有氧运动") {
-                            ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("可选有氧运动")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(AppTheme.secondaryText)
+                                .accessibilityAddTraits(.isHeader)
+                            ForEach(choices) { choice in
                                 let selected = choice == cardioChoice
+                                let shape = RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius, style: .continuous)
                                 Button {
                                     pickCardio(choice)
                                     inputSheet = nil
                                 } label: {
-                                    HStack(spacing: 12) {
-                                        Text(choice.exerciseName)
-                                            .font(.subheadline.weight(selected ? .semibold : .regular))
-                                            .foregroundStyle(AppTheme.ink)
-                                            .fixedSize(horizontal: false, vertical: true)
+                                    HStack(spacing: 14) {
+                                        SprintIconBadge(
+                                            systemName: cardioSymbol(for: choice.exerciseName),
+                                            size: 44,
+                                            tone: selected ? .lime : .surface,
+                                            iconColor: AppTheme.ink
+                                        )
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(choice.exerciseName)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(AppTheme.ink)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                            Text(cardioSubtitle(for: choice.exerciseName))
+                                                .font(.caption)
+                                                .foregroundStyle(AppTheme.secondaryText)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
                                         Spacer(minLength: 8)
                                         if selected {
                                             Image(systemName: "checkmark")
                                                 .font(.caption.weight(.bold))
                                                 .foregroundStyle(AppTheme.ink)
-                                                .frame(width: 24, height: 24)
-                                                .background(AppTheme.accentSoft, in: Circle())
+                                                .frame(width: 26, height: 26)
+                                                .background(AppTheme.accent, in: Circle())
                                                 .accessibilityHidden(true)
                                         }
                                     }
-                                    .padding(.horizontal, 16).padding(.vertical, 12)
-                                    .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-                                    .contentShape(Rectangle())
+                                    .padding(14)
+                                    .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
+                                    .background(AppTheme.background, in: shape)
+                                    .overlay {
+                                        shape.strokeBorder(selected ? AppTheme.ink : AppTheme.line, lineWidth: selected ? 1.5 : 1)
+                                    }
+                                    .contentShape(shape)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityAddTraits(selected ? .isSelected : [])
                                 .accessibilityIdentifier("计划编辑-有氧选项-" + choice.exerciseName)
-                                if index < choices.count - 1 {
-                                    SprintFormDivider()
-                                }
                             }
                         }
                     }
@@ -326,6 +349,21 @@ struct ScheduledPlanEditor: View {
             .sprintPage().navigationTitle("选择有氧项目").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { inputSheet = nil } } }
         }
+    }
+
+    private func cardioSymbol(for name: String) -> String {
+        if name.contains("椭圆") { return "figure.elliptical" }
+        if name.contains("跑") || name.contains("爬坡") || name.contains("走") { return "figure.run" }
+        if name.contains("户外") || name.contains("骑行") { return "figure.outdoor.cycle" }
+        return CardioWorkoutPresentation.symbol(name: name, muscle: "有氧", equipment: "", unit: .second) ?? "figure.indoor.cycle"
+    }
+
+    private func cardioSubtitle(for name: String) -> String {
+        if name.contains("椭圆") { return "低冲击全身有氧 · 关节友好" }
+        if name.contains("跑") || name.contains("爬坡") || name.contains("走") { return "坡度有氧 · 持续燃脂与下肢耐力" }
+        if name.contains("户外") || name.contains("骑行") { return "户外耐力骑行 · 同步心率与距离" }
+        if name.contains("单车") { return "室内固定单车 · 稳定心率与阻力控制" }
+        return "常规有氧训练"
     }
 
     private func exerciseSubtitle(_ input: DailyPlanExerciseInput, equipment: String?) -> String {
@@ -352,22 +390,84 @@ struct ScheduledPlanEditor: View {
     }
 
     @ViewBuilder private func previewContent(_ draft: ScheduledPlanDraft) -> some View {
-        Text(draft.kind.title)
-            .font(.title.bold()).accessibilityAddTraits(.isHeader)
-        if draft.kind != baseline.kind {
-            Text("将这堂\(baseline.kind.title)改为\(draft.kind.title)")
-                .font(.subheadline).foregroundStyle(AppTheme.secondaryText)
+        let headerSymbol: String = switch draft {
+        case .strength: "dumbbell"
+        case .cardio(let cardio): cardioSymbol(for: cardio.exerciseName)
+        case .jumpRope: "figure.jumprope"
         }
+        SprintContextHeader(
+            title: draft.kind.title,
+            subtitle: draft.kind != baseline.kind ? "将这堂\(baseline.kind.title)改为\(draft.kind.title)" : nil,
+            trailingSymbol: headerSymbol
+        )
         switch draft {
         case .strength(let draft):
             strengthPreview(draft)
         case .cardio(let draft):
-            Text(draft.exerciseName).font(.headline)
-            Text(draft.targetSeconds.map { Self.minutes($0) + " 分钟" } ?? "计划时长待定").font(.subheadline)
-            if !draft.notes.isEmpty { Text(draft.notes).font(.subheadline) }
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    SprintIconBadge(systemName: cardioSymbol(for: draft.exerciseName), size: 42, tone: .white)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(draft.exerciseName).font(.headline).foregroundStyle(AppTheme.ink)
+                        Text("计划变更确认").font(.caption).foregroundStyle(AppTheme.secondaryText)
+                    }
+                    Spacer(minLength: 0)
+                }
+                Rectangle().fill(AppTheme.line).frame(height: 0.5)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Label("计划时长", systemImage: "clock")
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.secondaryText)
+                    Spacer()
+                    if let seconds = draft.targetSeconds {
+                        (Text(Self.minutes(seconds))
+                            .font(.title2.bold().monospacedDigit())
+                            .foregroundStyle(AppTheme.ink)
+                         + Text(" 分钟")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.secondaryText))
+                    } else {
+                        Text("计划时长待定").font(.subheadline.weight(.medium)).foregroundStyle(AppTheme.ink)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .softCardSurface(padding: 16)
+            if !draft.notes.isEmpty {
+                SprintFormSection(title: "训练说明") {
+                    HStack(alignment: .top, spacing: 12) {
+                        SprintIconBadge(systemName: "note.text", size: 34, tone: .surface, iconColor: AppTheme.ink)
+                        Text(draft.notes)
+                            .font(.subheadline)
+                            .foregroundStyle(AppTheme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(14)
+                }
+            }
         case .jumpRope(let draft):
-            Text(draft.summary).font(.headline)
-            if !draft.notes.isEmpty { Text(draft.notes).font(.subheadline) }
+            HStack(spacing: 12) {
+                SprintIconBadge(systemName: "figure.jumprope", size: 42, tone: .white)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(draft.summary).font(.headline).foregroundStyle(AppTheme.ink)
+                    Text("计划变更确认").font(.caption).foregroundStyle(AppTheme.secondaryText)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .softCardSurface(padding: 16)
+            if !draft.notes.isEmpty {
+                SprintFormSection(title: "训练说明") {
+                    HStack(alignment: .top, spacing: 12) {
+                        SprintIconBadge(systemName: "note.text", size: 34, tone: .surface, iconColor: AppTheme.ink)
+                        Text(draft.notes)
+                            .font(.subheadline)
+                            .foregroundStyle(AppTheme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(14)
+                }
+            }
         }
     }
 
@@ -676,10 +776,10 @@ struct TrainingPlanDateSwapSheet: View {
     private func sourceCard(_ source: ScheduledWorkout) -> some View {
         let day = TrainingScheduleDate.localDay(source)
         return dateAndTitleLayout {
-            dayStamp(day)
+            dayStamp(day, inverted: true)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
-                .background(AppTheme.accentSoft.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+                .background(AppTheme.ink, in: RoundedRectangle(cornerRadius: AppTheme.chipCornerRadius, style: .continuous))
                 .accessibilityLabel(day)
                 .accessibilityIdentifier("计划互换-当前日期")
 
@@ -847,9 +947,9 @@ struct TrainingPlanDateSwapSheet: View {
     private var swapBadge: some View {
         Image(systemName: dynamicTypeSize.isAccessibilitySize ? "arrow.up.arrow.down" : "arrow.left.arrow.right")
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(AppTheme.ink)
-            .frame(width: 26, height: 26)
-            .background(AppTheme.accentSoft, in: Circle())
+            .foregroundStyle(AppTheme.accent)
+            .frame(width: 28, height: 28)
+            .background(AppTheme.ink, in: Circle())
             .accessibilityHidden(true)
     }
 
@@ -878,11 +978,13 @@ struct TrainingPlanDateSwapSheet: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func dayStamp(_ key: String, prominent: Bool = false) -> some View {
+    private func dayStamp(_ key: String, prominent: Bool = false, inverted: Bool = false) -> some View {
         let day = dateParts(key)
         let font: Font = prominent ? .title3.weight(.bold) : .subheadline.weight(.semibold)
-        let date = Text(day.date).font(font.monospacedDigit()).foregroundColor(AppTheme.ink)
-        let weekday = Text(day.weekday).font(.caption).foregroundColor(AppTheme.secondaryText)
+        let date = Text(day.date).font(font.monospacedDigit()).foregroundColor(inverted ? .white : AppTheme.ink)
+        let weekday = Text(day.weekday)
+            .font(inverted ? .caption.weight(.semibold) : .caption)
+            .foregroundColor(inverted ? AppTheme.accent : AppTheme.secondaryText)
         let separator = prominent && !dynamicTypeSize.isAccessibilitySize ? "  " : "\n"
         return (day.weekday.isEmpty ? date : Text("\(date)\(separator)\(weekday)"))
             .fixedSize(horizontal: false, vertical: true)
@@ -948,19 +1050,25 @@ struct ScheduledPlanExerciseOrderEditor: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    SprintContextHeader(
+                        eyebrow: previewing ? "保存前预览" : "待练计划排序",
+                        title: previewing ? "确认后的顺序" : "调整动作顺序",
+                        trailingSymbol: "arrow.up.arrow.down"
+                    )
                     SprintFormSection(
-                        title: previewing ? "确认后的顺序" : "按点按箭头调整顺序",
+                        title: previewing ? "排序结果" : "点按箭头调整顺序",
                         footer: previewing ? "仅更新这堂课的动作顺序，原有重量与次数目标保留。" : nil,
                         soft: previewing
                     ) {
                         ForEach(Array(draft.exercises.enumerated()), id: \.element.exerciseID) { index, input in
                             let snapshot = snapshots.first { $0.exerciseID == input.exerciseID }
-                            TrainingExerciseOrderRow(rank: index + 1, rawName: snapshot?.exerciseName ?? "未知动作",
+                            TrainingExerciseOrderRow(rank: index + 1, exerciseID: input.exerciseID,
+                                rawName: snapshot?.exerciseName ?? "未知动作",
                                 title: snapshot?.displayName ?? "未知动作",
                                 controls: previewing ? .preview : .move(
                                     up: index > 0 ? { move(input.exerciseID, by: -1) } : nil,
                                     down: index + 1 < draft.exercises.count ? { move(input.exerciseID, by: 1) } : nil))
-                            .padding(.horizontal, 16).padding(.vertical, 6)
+                            .padding(.horizontal, 16).padding(.vertical, 8)
                             if index < draft.exercises.count - 1 {
                                 SprintFormDivider()
                             }

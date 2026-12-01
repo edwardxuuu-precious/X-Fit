@@ -97,9 +97,9 @@ struct PlanView: View {
                 Spacer()
                 Image(systemName: "chart.bar.fill")
                     .font(.headline)
-                    .foregroundStyle(AppTheme.ink)
+                    .foregroundStyle(AppTheme.accent)
                     .frame(width: 44, height: 44)
-                    .background(AppTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 11))
+                    .background(AppTheme.ink, in: RoundedRectangle(cornerRadius: 11))
             }
 
             HStack(spacing: 0) {
@@ -243,10 +243,10 @@ struct PlanView: View {
         HStack(spacing: 14) {
             Image(systemName: icon)
                 .font(.title3.bold())
-                .foregroundStyle(empty ? AppTheme.secondaryText : AppTheme.ink)
+                .foregroundStyle(empty ? AppTheme.secondaryText : AppTheme.accent)
                 .frame(width: 48, height: 48)
                 .background(
-                    (empty ? AppTheme.elevatedSurface : AppTheme.accent.opacity(0.12)),
+                    (empty ? AppTheme.elevatedSurface : AppTheme.ink),
                     in: RoundedRectangle(cornerRadius: 14)
                 )
 

@@ -145,8 +145,11 @@ enum TrainingPlanUITestFixture {
         let firstID = UUID(uuidString: "EBAE7A90-2026-4118-8000-000000000001")!
         let catalogID = UUID(uuidString: "EB0E7A90-2026-4118-8000-000000000010")!
         let testsReplacementSets = CommandLine.arguments.contains("--ui-testing-plan-replacement-sets")
+        let usesRealArtwork = CommandLine.arguments.contains("--ui-testing-real-artwork-plan")
         if testsReplacementSets {
             guard try context.fetch(FetchDescriptor<WorkoutSession>()).allSatisfy({ $0.templateName != "高翻历史样本" }) else { return }
+        } else if usesRealArtwork {
+            guard try context.fetch(FetchDescriptor<ScheduledWorkout>()).allSatisfy({ $0.templateName != "胸部" }) else { return }
         } else {
             guard try context.fetch(FetchDescriptor<Exercise>()).allSatisfy({ $0.id != catalogID }) else { return }
         }
@@ -161,13 +164,31 @@ enum TrainingPlanUITestFixture {
         if testsReplacementSets {
             try prepareStrengthReplacement(on: today, in: context)
         } else if startsStrength || showsStrengthOrder {
-            let exercise = Exercise(id: catalogID, name: "验证卧推", muscleGroup: "胸部", equipment: "杠铃")
-            context.insert(exercise)
-            let accessories: [Exercise] = showsStrengthOrder ? [
-                Exercise(name: "验证划船", muscleGroup: "背部", equipment: "哑铃"),
-                Exercise(name: "验证弯举", muscleGroup: "二头", equipment: "哑铃")
-            ] : []
-            accessories.forEach { context.insert($0) }
+            let exercise: Exercise
+            let accessories: [Exercise]
+            if usesRealArtwork {
+                let existing = try context.fetch(FetchDescriptor<Exercise>())
+                func resolve(_ idString: String, name: String, muscle: String, equipment: String) -> Exercise {
+                    let id = UUID(uuidString: idString)!
+                    if let hit = existing.first(where: { $0.id == id }) { return hit }
+                    let created = Exercise(id: id, name: name, muscleGroup: muscle, equipment: equipment)
+                    context.insert(created)
+                    return created
+                }
+                exercise = resolve("270D5AE7-50F8-41ED-8A7E-8AE62576A607", name: "杠铃卧推", muscle: "胸部", equipment: "杠铃")
+                accessories = showsStrengthOrder ? [
+                    resolve("45E9FB98-22C0-42EC-A9F4-FF848B786F2C", name: "坐姿划船", muscle: "背部", equipment: "器械"),
+                    resolve("0F843F55-D5D8-417A-B884-13D133D4CD27", name: "哑铃弯举", muscle: "手臂", equipment: "哑铃")
+                ] : []
+            } else {
+                exercise = Exercise(id: catalogID, name: "验证卧推", muscleGroup: "胸部", equipment: "杠铃")
+                context.insert(exercise)
+                accessories = showsStrengthOrder ? [
+                    Exercise(name: "验证划船", muscleGroup: "背部", equipment: "哑铃"),
+                    Exercise(name: "验证弯举", muscleGroup: "二头", equipment: "哑铃")
+                ] : []
+                accessories.forEach { context.insert($0) }
+            }
             try context.save()
             let input = DailyPlanExerciseInput(exerciseID: exercise.id, plannedSets: [
                 .init(weight: 20, reps: 8, actualDefaultPolicy: .plan),

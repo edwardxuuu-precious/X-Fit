@@ -6,6 +6,7 @@ struct TrainingExerciseHeader<Actions: View>: View {
     let title: String
     var subtitle: String? = nil
     var symbol: String? = nil
+    var symbolBadgeTone: SprintIconBadge.Tone? = nil
     var expanded = false
     var completed = false
     var disabled = false
@@ -68,9 +69,13 @@ struct TrainingExerciseHeader<Actions: View>: View {
         let size: CGFloat = artworkSize ?? (expanded && !completed ? 58 : 52)
         return Group {
             if let symbol {
-                Image(systemName: symbol)
-                    .font(.system(size: size * 0.43, weight: .medium))
-                    .frame(width: size, height: size)
+                if let symbolBadgeTone {
+                    SprintIconBadge(systemName: symbol, size: size, tone: symbolBadgeTone)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: size * 0.43, weight: .medium))
+                        .frame(width: size, height: size)
+                }
             } else if let exerciseID {
                 ExerciseArtworkView(exerciseID: exerciseID, name: name, size: size)
             } else {
@@ -154,9 +159,11 @@ struct TrainingRecordLayout<Fields: View, Footer: View>: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 5) {
                     Image(systemName: "calendar").font(.caption).accessibilityHidden(true)
-                    Text(date, format: .dateTime.year().month().day()).font(.caption.weight(.medium))
+                    Text(date.formatted(.dateTime.year().month().day().locale(Locale(identifier: "zh_CN"))))
+                        .font(.caption.weight(.medium))
                 }.foregroundStyle(AppTheme.secondaryText)
                 TrainingExerciseHeader(exerciseID: nil, name: name, title: name, symbol: symbol,
+                    symbolBadgeTone: .lime,
                     expanded: expanded, identifier: "训练记录-动作", announcesExpansion: true,
                     onToggle: { expanded.toggle() }) { EmptyView() }
                 if expanded {
@@ -217,6 +224,7 @@ struct TrainingExerciseOrderRow: View {
     }
 
     let rank: Int
+    var exerciseID: UUID? = nil
     let rawName: String
     let title: String
     let controls: Controls
@@ -225,18 +233,31 @@ struct TrainingExerciseOrderRow: View {
 
     var body: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout(spacing: 8))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 10))
         layout {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 Text("\(rank)")
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(AppTheme.secondaryText)
-                    .frame(minWidth: 20)
+                    .font(.caption.weight(.bold).monospacedDigit())
+                    .foregroundStyle(AppTheme.ink)
+                    .frame(width: 24, height: 24)
+                    .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .strokeBorder(AppTheme.line, lineWidth: 1)
+                    }
                     .accessibilityLabel("第 \(rank) 个动作")
                     .accessibilityIdentifier("排序位置-\(rawName)")
+                if let exerciseID {
+                    ExerciseArtworkView(exerciseID: exerciseID, name: rawName, size: 44)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 44 * 0.21, style: .continuous)
+                                .strokeBorder(AppTheme.line, lineWidth: 1)
+                                .allowsHitTesting(false)
+                        }
+                }
                 Text(title)
-                    .font(.subheadline)
+                    .font(.subheadline.weight(.medium))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -248,8 +248,11 @@ struct TrainingDateMenuView: View {
         let linked = (summary.activeSessions + summary.recordedSessions).first { $0.scheduledWorkoutID == schedule.id }
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Image(systemName: ropeProject ? "figure.jumprope" : TrainingWorkoutPresentation.upcoming(schedule.templateName).symbolName)
-                    .font(.system(size: 24)).frame(width: 30).accessibilityHidden(true)
+                SprintIconBadge(
+                    systemName: ropeProject ? "figure.jumprope" : TrainingWorkoutPresentation.upcoming(schedule.templateName).symbolName,
+                    size: 44,
+                    tone: .lime
+                )
                 VStack(alignment: .leading, spacing: 4) {
                     Text(TrainingWorkoutPresentation.upcoming(schedule.templateName).title).font(.headline)
                     Text(statusLabel(schedule.status)).font(.caption).foregroundStyle(AppTheme.secondaryText)
@@ -307,9 +310,11 @@ struct TrainingDateMenuView: View {
                     EditorialRow(title: "查看与调整", subtitle: schedule.planSnapshot.isEmpty ? nil : "\(schedule.planSnapshot.count) 个动作", icon: "list.bullet")
                 }
                 if localDay == TrainingLocalDate.key(.now) {
-                    Button(starting ? "准备中…" : "开始训练") { start(schedule) }
-                        .buttonStyle(SprintPrimaryButtonStyle())
-                        .disabled(starting).accessibilityIdentifier("日期菜单-开始力量")
+                    Button { start(schedule) } label: {
+                        SprintActionButtonLabel(title: starting ? "准备中…" : "开始训练", icon: "play.fill")
+                    }
+                    .buttonStyle(SprintActionButtonStyle())
+                    .disabled(starting).accessibilityIdentifier("日期菜单-开始力量")
                 }
             } else {
                 NavigationLink {
@@ -358,15 +363,17 @@ struct TrainingDateMenuView: View {
     private func recordRow(_ entry: JumpRopeEntry) -> some View {
         NavigationLink { JumpRopeMenuRecordDetail(entry: entry) } label: {
             HStack(spacing: 12) {
-                Image(systemName: "checkmark.circle").accessibilityHidden(true)
+                SprintIconBadge(systemName: "figure.jumprope", size: 38, tone: .ink)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("跳绳 · 已记录").font(.subheadline.weight(.semibold))
                     Text(entry.displaySummary).font(.caption).foregroundStyle(AppTheme.secondaryText)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(AppTheme.secondaryText).accessibilityHidden(true)
-            }.frame(minHeight: 44).contentShape(Rectangle())
-        }.accessibilityIdentifier("日期菜单-跳绳记录-" + entry.id.uuidString)
+            }.frame(minHeight: 48).contentShape(Rectangle())
+        }
+        .borderedCardSurface(padding: 12)
+        .accessibilityIdentifier("日期菜单-跳绳记录-" + entry.id.uuidString)
     }
 
     private func reloadProgress() {
@@ -554,11 +561,13 @@ struct JumpRopeMenuPlanSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    SprintFormSection(soft: true) {
-                        LabeledContent("训练日期", value: localDay)
-                            .font(.subheadline)
-                            .padding(.horizontal, 16).padding(.vertical, 14)
-                    }
+                    SprintContextHeader(
+                        eyebrow: localDay,
+                        eyebrowIcon: "calendar",
+                        title: editing == nil ? "安排跳绳" : "调整跳绳",
+                        subtitle: "规划本次跳绳目标与间歇备注",
+                        trailingSymbol: "figure.jumprope"
+                    )
                     SprintFormSection(
                         title: "计划目标",
                         footer: "填写次数或时长之一。这里保存训练计划，实际完成后再记录。"
@@ -571,10 +580,12 @@ struct JumpRopeMenuPlanSheet: View {
                         }
                         .padding(16)
                     }
-                    Button("保存安排") { save() }
-                        .buttonStyle(SprintPrimaryButtonStyle())
-                        .disabled(saving || !input.isValid)
-                        .accessibilityIdentifier("跳绳菜单-保存安排")
+                    Button { save() } label: {
+                        SprintActionButtonLabel(title: "保存安排", icon: "checkmark")
+                    }
+                    .buttonStyle(SprintActionButtonStyle())
+                    .disabled(saving || !input.isValid)
+                    .accessibilityIdentifier("跳绳菜单-保存安排")
                 }
                 .padding(.horizontal, AppTheme.pageMargin)
                 .padding(.vertical, 18)

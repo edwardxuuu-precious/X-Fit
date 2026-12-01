@@ -97,11 +97,16 @@ final class TrainingExperienceTests: XCTestCase {
             XCTAssertNil(ExerciseArtwork.image(exerciseID: UUID(), name: name))
             let image = ExerciseArtwork.image(exerciseID: identity, name: name)
             XCTAssertNotNil(image, "图示必须随包离线可用")
-            XCTAssertEqual(image?.cgImage?.width, index % 4 % 2 == 0 ? 443 : 444)
-            XCTAssertEqual(image?.cgImage?.height, index < 4 ? 443 : 444)
-            XCTAssertEqual(image?.imageOrientation, .up)
-            XCTAssertEqual(image?.scale, 1)
-            XCTAssertEqual(artworkPixels(image?.cgImage), artworkPixels(legacyArtworkCrop(index)), "原8张图示不得改色或改变裁片")
+            if id == "67518BD0-1C2E-464C-8753-EB48E62581DB" {
+                let expected = UIImage(named: "ExerciseArtwork-standing-dual-arm-crossed-cable-reverse-fly")?.cgImage
+                XCTAssertEqual(artworkPixels(image?.cgImage), artworkPixels(expected), "绳索反向飞鸟已替换为审核通过的站姿双臂交叉反向飞鸟图示")
+            } else {
+                XCTAssertEqual(image?.cgImage?.width, index % 4 % 2 == 0 ? 443 : 444)
+                XCTAssertEqual(image?.cgImage?.height, index < 4 ? 443 : 444)
+                XCTAssertEqual(image?.imageOrientation, .up)
+                XCTAssertEqual(image?.scale, 1)
+                XCTAssertEqual(artworkPixels(image?.cgImage), artworkPixels(legacyArtworkCrop(index)), "原图示不得改色或改变裁片")
+            }
         }
     }
 
@@ -120,7 +125,12 @@ final class TrainingExperienceTests: XCTestCase {
             let identity = UUID(uuidString: alias.0)!
             let image = ExerciseArtwork.image(exerciseID: identity, name: alias.1)
             XCTAssertNotNil(image)
-            XCTAssertEqual(artworkPixels(image?.cgImage), artworkPixels(legacyArtworkCrop(tile)))
+            if alias.0 == "67518BD0-1C2E-464C-8753-EB48E62581DB" {
+                let expected = UIImage(named: "ExerciseArtwork-standing-dual-arm-crossed-cable-reverse-fly")?.cgImage
+                XCTAssertEqual(artworkPixels(image?.cgImage), artworkPixels(expected))
+            } else {
+                XCTAssertEqual(artworkPixels(image?.cgImage), artworkPixels(legacyArtworkCrop(tile)))
+            }
             XCTAssertNil(ExerciseArtwork.image(exerciseID: identity, name: alias.1 + "其他动作"))
             XCTAssertNil(ExerciseArtwork.image(exerciseID: UUID(), name: alias.1))
             let otherIdentity = UUID(uuidString: aliases[(tile + 1) % aliases.count].0)!

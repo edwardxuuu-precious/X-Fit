@@ -166,13 +166,17 @@ struct DailyWorkoutBuilderView: View {
         let exerciseLookup = exerciseByID
         return List {
             Section {
-                DatePicker("训练日期", selection: $selectedDate, displayedComponents: .date)
-                    .disabled(loadedScheduleID != nil)
-                    .font(.subheadline)
-                    .accessibilityIdentifier("今日编排-日期")
-                    .listRowBackground(AppTheme.surface)
-                    .listRowSeparatorTint(AppTheme.line)
-                HStack {
+                HStack(spacing: 12) {
+                    SprintIconBadge(systemName: "calendar", size: 30, tone: .ink)
+                    DatePicker("训练日期", selection: $selectedDate, displayedComponents: .date)
+                        .disabled(loadedScheduleID != nil)
+                        .font(.subheadline)
+                        .accessibilityIdentifier("今日编排-日期")
+                }
+                .listRowBackground(AppTheme.surface)
+                .listRowSeparatorTint(AppTheme.line)
+                HStack(spacing: 12) {
+                    SprintIconBadge(systemName: "dumbbell", size: 30, tone: .white)
                     Text("已选动作").font(.subheadline)
                     Spacer()
                     Text("\(items.count) 个动作 · \(totalSets) 组")
@@ -226,10 +230,9 @@ struct DailyWorkoutBuilderView: View {
                 Button {
                     savePlan(andStart: false)
                 } label: {
-                    Text(loadedScheduleID == nil ? "保存为当天训练" : "保存修改")
-                        .frame(maxWidth: .infinity)
+                    SprintActionButtonLabel(title: loadedScheduleID == nil ? "保存为当天训练" : "保存修改", icon: "checkmark")
                 }
-                .buttonStyle(SprintPrimaryButtonStyle())
+                .buttonStyle(SprintActionButtonStyle())
                 .disabled(items.isEmpty || isSaving)
                 .accessibilityIdentifier("今日编排-保存计划")
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 6, trailing: 0))
@@ -272,7 +275,12 @@ struct DailyWorkoutBuilderView: View {
         } label: {
             HStack(spacing: 12) {
                 if let exercise {
-                    ExerciseArtworkView(exerciseID: exercise.id, name: exercise.name, size: 44)
+                    ExerciseArtworkView(exerciseID: exercise.id, name: exercise.name, size: 46)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 46 * 0.21, style: .continuous)
+                                .strokeBorder(AppTheme.line, lineWidth: 1)
+                                .allowsHitTesting(false)
+                        }
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(name)
