@@ -2,15 +2,16 @@
 
 - 需求 ID：`REQ-20261201-131338`
 - 创建时间：`2026-12-01 13:13:38 +0800`
-- 最后更新：`2026-12-01 15:55:00 +0800`
+- 最后更新：`2026-12-01 16:50:00 +0800`
 - 来源：用户直接请求
 - 用户确认状态：`已确认`
-- 用户确认时间：`2026-12-01 13:13:15 +0800`（需求确认单）；`2026-12-01 15:24:27 +0800`（12 张配图逐张核对终确：除 `#02` 外其余 11 张全部通过，`#02 轻松单车／椭圆机` 拆分为两个独立动作并归档原合体动作）
-- 用户确认摘要：`用户确认开始并完成配图视觉核对：A1 绳索反向飞鸟新画准确配图并取消隐藏；A2 轻松单车／椭圆机（B14AEC6E）不保留合体动作，拆分为独立活跃动作「单车有氧」与「椭圆机」并归档 B14AEC6E；B1 引体向上迁模板至主记录 4FD39257 并归档空壳 C633E59A；B2 跳绳统一按次数计量（保留 7833AE55 并将部位更新为心肺，归档 0CF14BFA 保留历史 9–10 月过期秒数模板不篡改）；C 组 10 个缺图动作全保留，全部 10 张新配图核对通过并入库、补齐说明与哑铃器械口径。`
-- 状态：`本地已验证`
+- 用户确认时间：`2026-12-01 13:13:15 +0800`（需求确认单）；`2026-12-01 15:24:27 +0800`（12 张配图逐张核对终确：除 `#02` 外其余 11 张全部通过，`#02 轻松单车／椭圆机` 拆分为两个独立动作并归档原合体动作）；`2026-12-01 16:40:53 +0800` & `16:44:45 +0800`（授权与 `REQ-20261130-071853` 合并打包 Build 103 真机覆盖安装并 `git commit && push main`）
+- 用户确认摘要：`用户确认开始并完成配图视觉核对：A1 绳索反向飞鸟新画准确配图并取消隐藏；A2 轻松单车／椭圆机（B14AEC6E）不保留合体动作，拆分为独立活跃动作「单车有氧」与「椭圆机」并归档 B14AEC6E；B1 引体向上迁模板至主记录 4FD39257 并归档空壳 C633E59A；B2 跳绳统一按次数计量（保留 7833AE55 并将部位更新为心肺，归档 0CF14BFA 保留历史 9–10 月过期秒数模板不篡改）；C 组 10 个缺图动作全保留，全部 10 张新配图核对通过并入库、补齐说明与哑铃器械口径；与 REQ-20261130-071853 合并升至 0.5.0 (103) 完成真机安全覆盖安装与推送。`
+- 状态：`真机待验收`
 - 关联需求：
   - `REQ-20261130-160655`（[160655_post-slimming-core-bug-fixes.md](file:///Users/edward/Documents/ChatGPT/Fitness%20App/docs/requirements/2026-11-30/160655_post-slimming-core-bug-fixes.md)，C-02 明确将常用缺图/重名收敛拆为本独立需求）
-- 目标版本/阶段：Build 102 候选（仅在用户明确授权后再执行 git commit、tag、主预览模拟器刷新或真机覆盖安装）
+  - `REQ-20261130-071853`（[071853_ui-standards-training-batch1.md](file:///Users/edward/Documents/ChatGPT/Fitness%20App/docs/requirements/2026-11-30/071853_ui-standards-training-batch1.md)，同包整合发布 `0.5.0 (103)`）
+- 目标版本/阶段：`0.5.0 (103)`（已合并提交并完成真机覆盖安装）
 
 ## 用户原始需求
 
@@ -82,8 +83,10 @@
 | AC-02~05 / 独立模拟器全量单元测试 | `FitnessAppTests` 全绿 | **621 tests executed, 11 skipped, 0 failures**（`** TEST SUCCEEDED **`） | PASS | `/tmp/xfit-batch2-verify-$$` + `iPhone 17 Test` (`EBCB2217-DCC8-4432-9298-4E6A81366362`) | 含新增 2 项回归单测与更新的 3 项既有测试 |
 | AC-02, AC-04, AC-05 / 模拟器相关 UI 测试 | 动作展示名/配图/详情与可编辑训练计划 UI 套件全绿 | `ExerciseDisplayNamesUITests`（10/10，2 skipped）+ `ExerciseDetailCardsUITests`（6/6）+ `EditableTrainingPlanUITests`（11/11）共 **27 executed, 2 skipped, 0 failures** | PASS | 独立 `iPhone 17 Test` 模拟器，测后已 `Shutdown`；主预览模拟器 `iPhone 17` 全程未触碰 | 实测验证 `67518BD0` 选择器与设置页显示真图 |
 | AC-05 / 通用 iPhoneOS Release 构建 | 无签名 Release 编译通过 | `** BUILD SUCCEEDED **` | PASS | `/tmp/xfit-batch2-verify-$$-rel` `generic/platform=iOS` Release | 无编译错误 |
-| 真机覆盖安装与数据守恒 | 用户授权后执行 `scripts/xfit-stage-validation.sh device` | 未授权，未执行 | NOT_RUN | - | 禁止卸载或清容器 |
-| 真人体验验收 | 真机安装后由用户勾选 | 未开始 | BLOCKED_HUMAN | `docs/X-Fit_真机人工测试清单.md` | 待真机覆盖安装后确认 |
+| 主预览模拟器（`iPhone 17`） | 保留手机真实数据覆盖安装 `0.5.0 (103)` 并实测迁移 | 覆盖安装与正常启动通过，SQLite `quick_check=ok`，核心记录零丢失，启动迁移后活跃动作 `203` 个（拆分/归档/补器械全生效） | PASS | `iPhone 17` (`E4ECE7C1-87AA-4A9D-AA8E-147CA4DE3E29`) 实库回读 | 手机只读，未污染 |
+| 真机覆盖安装与数据守恒（`D00–D06C`） | 经用户授权执行 `scripts/xfit-stage-validation.sh device`（Run ID `20261201-build103-phone`） | `D00–D06C` 全过：`Edward_iPhone` 覆盖安装并自动启动回读 `0.5.0 (103)`；安装前后 9 张核心表（`81` 场/`510` 动作/`2034` 组/`114` 日程/`40` 餐/`22` 身体记录/`4` 跳绳/`11` 偏好/`6` 计划）与餐食原图 100% 守恒；真机安装后实库确认迁移落盘（`EXERCISES_ACTIVE=203`、`单车有氧`/`椭圆机` 拆分活跃、`B14AEC6E`/`C633E59A`/`0CF14BFA` 归档、`7833AE55` 心肺按次、3 项哑铃器械补齐） | PASS | `outputs/stage-validation/20261201-build103-phone/summary.md`、`artifacts/stage-validation/20261201-build103-phone/device-audit/pre-install-to-post-install.txt` | 未卸载、未清容器 |
+| 真机自动化（`D07`） | 用户授权后执行 | 未启用 `XFIT_ALLOW_DEVICE_TESTS=1`，未执行 | NOT_RUN | `outputs/stage-validation/20261201-build103-phone/summary.md` | - |
+| 真人体验验收（`D09`） | 真机安装后由用户勾选 | 等待真机上手确认 | BLOCKED_HUMAN | `outputs/stage-validation/20261201-build103-phone/真机人工测试清单.md` | 待真机体验确认 |
 
 ## 已执行动作
 
@@ -91,11 +94,12 @@
 - `2026-12-01 13:15 – 13:23`：按现有 143 套离线图示统一风格生成 12 张配图并逐张自检，交付 4×3 总览拼图、逐张轮播核对文档与离线 HTML 核对页。
 - `2026-12-01 15:24`：用户核对确认除 `#02` 外其余 11 张全部准确，`#02 轻松单车／椭圆机` 拆分为两个独立动作且不单独保留合体动作。
 - `2026-12-01 15:29 – 15:33`：打包 11 套 `384×384` HEIC 入库 `Assets.xcassets`，更新 `ExerciseArtworkCatalog.json` 与 `ExerciseTechniqueCatalog.json`，实现 `ExerciseCatalogService.consolidateConfirmedCatalogAndCardioSplit`（接入 `SeedDataService`）与 `ScheduledPlanEditService` 兼容解析，补齐并更新全部 Swift 单元与 UI 测试。
-- `2026-12-01 15:33 – 15:54`：完成静态映射复核（`203/203` 覆盖）、Python 80/80 测试、独立模拟器全量 621 项单元测试、27 项相关 UI 测试与通用 `iPhoneOS` Release 构建，全部 0 失败通过；需求状态更新为 **`本地已验证`**。
+- `2026-12-01 15:33 – 15:54`：完成静态映射复核（`203/203` 覆盖）、Python 80/80 测试、独立模拟器全量 621 项单元测试、27 项相关 UI 测试与通用 `iPhoneOS` Release 构建，全部 0 失败通过。
+- `2026-12-01 16:40 – 16:50`：按用户授权整合 `REQ-20261130-071853` 递升版本至 `0.5.0 (103)` 并提交 `711c807e`；先在主预览模拟器 `iPhone 17` 实库预演迁移通过，随后执行 `scripts/xfit-stage-validation.sh device`（`20261201-build103-phone`）完成真机安全覆盖安装、自动启动回读 `0.5.0 (103)`、9 张核心表与餐食原图 100% 守恒核对以及真机实库迁移回读确认；状态更新为 **`真机待验收`** 并推送 `origin/main`。
 
 ## 结果与遗留项
 
-- **当前结论**：本需求全部非真机验证层（人工看图核对、静态与真机库模拟映射校验、Python 80 项测试、Swift 621 项单元测试、3 个核心 UI 测试套件 27 项与通用 `iPhoneOS` Release 构建）全部通过，需求状态更新为 **`本地已验证`**。
-- **待用户授权的下一步**：
-  1. 是否执行 `git commit` 存档本次改动（注意工作区中另有其他并行 UI 规范任务的 4 个未提交文件，提交时需仅暂存本需求范围文件）；
-  2. 是否同步覆盖安装到主预览模拟器 `iPhone 17` 与真机 `Edward_iPhone`（如升级真机，将先递增版本号并按 `scripts/xfit-stage-validation.sh device` 全程备份与守恒验证，绝不卸载或清容器）。
+- **当前结论**：本需求已与 `REQ-20261130-071853` 整合为 **`0.5.0 (103)`** 安全覆盖安装至 `Edward_iPhone`（`D00–D06C` 全过，真机实库迁移与数据 100% 守恒验证通过），状态更新为 **`真机待验收`**。
+- **遗留门禁**：
+  1. `D07`（真机 XCTest）为 `NOT_RUN`；
+  2. `D09`（真人真机体验验收）为 `BLOCKED_HUMAN`，待你在真机日常体验后确认 [真机人工测试清单.md](file:///Users/edward/Documents/ChatGPT/Fitness%20App/outputs/stage-validation/20261201-build103-phone/真机人工测试清单.md)。
