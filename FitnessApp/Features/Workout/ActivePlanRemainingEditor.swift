@@ -24,9 +24,13 @@ struct ActivePlanRemainingEditor: View {
         var reps: String?
 
         func target(for group: Group) -> ActiveRemainingPlanChanges.Target? {
-            let load = weight.map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".") }
             let count = reps?.trimmingCharacters(in: .whitespaces)
-            guard let kg = load == nil ? group.targetWeight : Double(load ?? ""),
+            let parsedWeight: Double? = if let weight {
+                TrainingNumericInput.parseDecimal(weight)
+            } else {
+                group.targetWeight
+            }
+            guard let kg = parsedWeight,
                   let repetitions = count == nil ? group.targetReps : Int(count ?? ""),
                   kg.isFinite, kg >= 0, (1...86_400).contains(repetitions) else { return nil }
             return .init(weight: kg, reps: repetitions)
@@ -45,30 +49,52 @@ struct ActivePlanRemainingEditor: View {
         NavigationStack {
             ScrollView {
                 if let review {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(TrainingWorkoutPresentation.title(review.title))
-                            .font(.title2.bold())
+                    VStack(alignment: .leading, spacing: 18) {
+                        SprintContextHeader(
+                            eyebrow: mode == .order ? "调整尚未开始的动作顺序" : "调整剩余未完成目标",
+                            title: TrainingWorkoutPresentation.title(review.title)
+                        )
                         switch mode {
                         case .remaining:
+                            if let invalidInputMessage {
+                                Label(invalidInputMessage, systemImage: "exclamationmark.circle")
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.orange)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .softCardSurface(padding: 12)
+                            }
                             ForEach(orderedMovements) { movement in
                                 movementRow(movement)
                             }
                             if !review.movements.contains(where: { !$0.editableSets.isEmpty }) {
-                                Text("本次没有可调整的剩余组。").foregroundStyle(.secondary)
+                                Text("本次没有可调整的剩余组。")
+                                    .font(.subheadline).foregroundStyle(AppTheme.secondaryText)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .softCardSurface()
                             }
                         case .order:
                             let movable = movableIDs
                             if movable.count < 2 {
                                 Text("至少需要两个尚未开始且没有录入的动作才能调整顺序。")
-                                    .foregroundStyle(.secondary)
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.secondaryText)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .softCardSurface(padding: 14)
                                     .accessibilityIdentifier("remaining-order-unavailable")
                             }
-                            ForEach(Array(orderedMovements.enumerated()), id: \.element.id) { index, movement in
-                                orderRow(movement, rank: index + 1, movable: movable)
+                            SprintFormSection(title: "本次动作顺序") {
+                                ForEach(Array(orderedMovements.enumerated()), id: \.element.id) { index, movement in
+                                    orderRow(movement, rank: index + 1, movable: movable)
+                                        .padding(.horizontal, 16).padding(.vertical, 6)
+                                    if index < orderedMovements.count - 1 {
+                                        SprintFormDivider()
+                                    }
+                                }
                             }
                         }
                     }
-                    .padding(20)
+                    .padding(.horizontal, mode == .remaining ? AppTheme.trainingPageMargin : AppTheme.pageMargin)
+                    .padding(.vertical, 18)
                 }
             }
             .scrollDismissesKeyboard(.interactively)
@@ -110,7 +136,7 @@ struct ActivePlanRemainingEditor: View {
 
     private var orderedMovements: [Movement] {
         guard let review else { return [] }
-        let byID = Dictionary(uniqueKeysWithValues: review.movements.map { ($0.id, $0) })
+        let byID = Dictionary(review.movements.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return order.compactMap { byID[$0] }
     }
 
@@ -237,6 +263,17 @@ struct ActivePlanRemainingEditor: View {
             draft[keyPath: field] = value == fallback ? nil : value
             edits[group.id] = draft.weight == nil && draft.reps == nil ? nil : draft
         }
+    }
+
+    private var invalidInputMessage: String? {
+        guard let review else { return nil }
+        for group in review.movements.flatMap(\.editableSets) {
+            guard let edit = edits[group.id] else { continue }
+            if edit.target(for: group) == nil {
+                return "请填写有效目标：重量需大于等于 0，次数或数值需在 1 至 86400 之间。"
+            }
+        }
+        return nil
     }
 
     private var changes: ActiveRemainingPlanChanges? {

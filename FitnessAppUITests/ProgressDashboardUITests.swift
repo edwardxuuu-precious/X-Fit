@@ -51,15 +51,10 @@ final class ProgressDashboardUITests: XCTestCase {
         let rowID = rows.firstMatch.identifier
         XCTAssertNotNil(UUID(uuidString: String(rowID.dropFirst("训练历史-记录-".count))))
         reveal(rows.firstMatch, in: app); rows.firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["训练总结"].waitForExistence(timeout: 6))
-        XCTAssertTrue(app.buttons["复盘-次晨恢复"].exists)
-        XCTAssertTrue(app.buttons["复盘-下一次计划"].exists)
-        XCTAssertFalse(app.buttons["反馈-下一步或保存"].exists)
-        let raw = app.buttons["原始记录"]
-        reveal(raw, in: app); raw.tap()
         let edit = app.buttons["编辑历史"]
         XCTAssertTrue(edit.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["测试腿举"].exists)
+        XCTAssertFalse(app.buttons["复盘-下一次计划"].exists)
         app.buttons["主导航-我的"].tap()
         let history = app.buttons["训练历史"]
         XCTAssertTrue(history.waitForExistence(timeout: 5)); reveal(history, in: app); history.tap()
@@ -107,10 +102,13 @@ final class ProgressDashboardUITests: XCTestCase {
         capture("progress-muscle-source", app)
     }
     func testOriginalMoreDestinations() {
-        let destinations = [("训练历史", "训练历史"), ("原统计与趋势", "训练趋势"), ("目标与周期", "目标与周期"), ("肌群统计", "实际训练分布"), ("身体记录与录入", "身体数据")]
+        let destinations = [("训练历史", "训练历史"), ("身体记录与录入", "身体数据")]
         for (entry, title) in destinations {
             let app = launch()
             app.buttons["进展-更多"].tap()
+            XCTAssertFalse(app.buttons["原统计与趋势"].exists)
+            XCTAssertFalse(app.buttons["目标与周期"].exists)
+            XCTAssertFalse(app.buttons["肌群统计"].exists)
             XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5)); app.buttons[entry].tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 8))
             app.terminate()
@@ -145,10 +143,10 @@ final class ProgressDashboardUITests: XCTestCase {
         let more = app.buttons["进展-更多"]
         if !more.isHittable { app.scrollViews.firstMatch.swipeDown() }
         assertTouchTarget(more)
-        more.tap(); XCTAssertTrue(app.buttons["目标与周期"].waitForExistence(timeout: 5))
+        more.tap(); XCTAssertTrue(app.buttons["身体记录与录入"].waitForExistence(timeout: 5))
         capture("progress-large-original-entries", app)
-        app.buttons["目标与周期"].tap()
-        XCTAssertTrue(app.navigationBars["目标与周期"].waitForExistence(timeout: 5))
+        app.buttons["身体记录与录入"].tap()
+        XCTAssertTrue(app.navigationBars["身体数据"].waitForExistence(timeout: 5))
     }
     func testRealPersistentCopyTrainingBodyAndSourcesWithoutFixture() throws {
         guard ProcessInfo.processInfo.environment["XFIT_PROGRESS_REAL_COPY"] == "1" else {

@@ -117,7 +117,11 @@ struct ScheduledPlanEditor: View {
                     }
                     ToolbarItemGroup(placement: .keyboard) {
                         Spacer()
-                        Button("完成") { textInputFocused = false }
+                        Button("完成") {
+                            textInputFocused = false
+                            KeyboardDismissal.dismiss()
+                        }
+                        .accessibilityIdentifier(kind == .jumpRope ? "跳绳菜单-收起键盘" : "计划编辑-收起键盘")
                     }
                 }
                 .sheet(item: $inputSheet) { sheet in
@@ -194,11 +198,11 @@ struct ScheduledPlanEditor: View {
                 .accessibilityLabel("计划时长（分钟）").accessibilityIdentifier("计划编辑-有氧时长")
                 .trainingEntryField(label: "计划时长（分钟）")
             TextField("分段与备注（可选）", text: $cardioNotes, axis: .vertical)
-                .lineLimit(3...7).trainingEntryField().accessibilityIdentifier("计划编辑-有氧备注")
+                .lineLimit(3...7).focused($textInputFocused).trainingEntryField().accessibilityIdentifier("计划编辑-有氧备注")
         case .jumpRope:
-            JumpRopeMenuFields(input: $rope, scope: "计划", flatRows: true)
+            JumpRopeMenuFields(input: $rope, scope: "计划", flatRows: true, showsKeyboardToolbar: false)
             TextField("间歇或训练备注（可选）", text: $ropeNotes, axis: .vertical)
-                .lineLimit(3...7).trainingEntryField().accessibilityIdentifier("计划编辑-跳绳备注")
+                .lineLimit(3...7).focused($textInputFocused).trainingEntryField().accessibilityIdentifier("计划编辑-跳绳备注")
         }
     }
 
@@ -270,25 +274,57 @@ struct ScheduledPlanEditor: View {
 
     private var cardioPicker: some View {
         NavigationStack {
-            List {
-                let choices = ScheduledPlanEditService.cardioChoices(from: catalog)
-                if choices.isEmpty { Text("动作库里没有可选的常规有氧项目") }
-                ForEach(choices) { choice in
-                    Button {
-                        pickCardio(choice)
-                        inputSheet = nil
-                    } label: {
-                        HStack {
-                            Text(choice.exerciseName)
-                            Spacer()
-                            if choice == cardioChoice { Image(systemName: "checkmark").accessibilityHidden(true) }
-                        }.frame(minHeight: 44)
+            let choices = ScheduledPlanEditService.cardioChoices(from: catalog)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if choices.isEmpty {
+                        Text("动作库里没有可选的常规有氧项目")
+                            .font(.subheadline)
+                            .foregroundStyle(AppTheme.secondaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .softCardSurface()
+                    } else {
+                        SprintFormSection(title: "选择一项有氧运动") {
+                            ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
+                                let selected = choice == cardioChoice
+                                Button {
+                                    pickCardio(choice)
+                                    inputSheet = nil
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Text(choice.exerciseName)
+                                            .font(.subheadline.weight(selected ? .semibold : .regular))
+                                            .foregroundStyle(AppTheme.ink)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        Spacer(minLength: 8)
+                                        if selected {
+                                            Image(systemName: "checkmark")
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(AppTheme.ink)
+                                                .frame(width: 24, height: 24)
+                                                .background(AppTheme.accentSoft, in: Circle())
+                                                .accessibilityHidden(true)
+                                        }
+                                    }
+                                    .padding(.horizontal, 16).padding(.vertical, 12)
+                                    .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(selected ? .isSelected : [])
+                                .accessibilityIdentifier("计划编辑-有氧选项-" + choice.exerciseName)
+                                if index < choices.count - 1 {
+                                    SprintFormDivider()
+                                }
+                            }
+                        }
                     }
-                    .accessibilityAddTraits(choice == cardioChoice ? .isSelected : [])
-                    .accessibilityIdentifier("计划编辑-有氧选项-" + choice.exerciseName)
                 }
-            }.listStyle(.plain).sprintPage().navigationTitle("选择有氧项目").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { inputSheet = nil } } }
+                .padding(.horizontal, AppTheme.pageMargin)
+                .padding(.vertical, 18)
+            }
+            .sprintPage().navigationTitle("选择有氧项目").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { inputSheet = nil } } }
         }
     }
 
@@ -475,8 +511,8 @@ struct ScheduledPlanEditor: View {
             let value = minutes.trimmingCharacters(in: .whitespacesAndNewlines)
             var seconds: Int?
             if !value.isEmpty {
-                guard let amount = Double(value.replacingOccurrences(of: ",", with: ".")),
-                      amount.isFinite, (1...86_400).contains((amount * 60).rounded()) else { return nil }
+                guard let amount = TrainingNumericInput.parseDecimal(value),
+                      (1...86_400).contains((amount * 60).rounded()) else { return nil }
                 seconds = Int((amount * 60).rounded())
             }
             return .cardio(.init(exerciseID: cardioChoice.exerciseID, exerciseName: cardioChoice.exerciseName,
@@ -499,6 +535,9 @@ struct ScheduledPlanEditor: View {
                 if before.reps != updated.reps {
                     prescription.repsLower = updated.reps
                     prescription.repsUpper = updated.reps
+                }
+                if before.weight != updated.weight {
+                    prescription.effortCue = nil
                 }
                 if prior?.restSeconds != setup.restSeconds {
                     prescription.restLowerSeconds = setup.restSeconds
@@ -908,15 +947,24 @@ struct ScheduledPlanExerciseOrderEditor: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(draft.exercises.enumerated()), id: \.element.exerciseID) { index, input in
-                        let snapshot = snapshots.first { $0.exerciseID == input.exerciseID }
-                        TrainingExerciseOrderRow(rank: index + 1, rawName: snapshot?.exerciseName ?? "未知动作",
-                            title: snapshot?.displayName ?? "未知动作",
-                            controls: previewing ? .preview : .move(
-                                up: index > 0 ? { move(input.exerciseID, by: -1) } : nil,
-                                down: index + 1 < draft.exercises.count ? { move(input.exerciseID, by: 1) } : nil))
-                        Divider()
+                VStack(alignment: .leading, spacing: 20) {
+                    SprintFormSection(
+                        title: previewing ? "确认后的顺序" : "按点按箭头调整顺序",
+                        footer: previewing ? "仅更新这堂课的动作顺序，原有重量与次数目标保留。" : nil,
+                        soft: previewing
+                    ) {
+                        ForEach(Array(draft.exercises.enumerated()), id: \.element.exerciseID) { index, input in
+                            let snapshot = snapshots.first { $0.exerciseID == input.exerciseID }
+                            TrainingExerciseOrderRow(rank: index + 1, rawName: snapshot?.exerciseName ?? "未知动作",
+                                title: snapshot?.displayName ?? "未知动作",
+                                controls: previewing ? .preview : .move(
+                                    up: index > 0 ? { move(input.exerciseID, by: -1) } : nil,
+                                    down: index + 1 < draft.exercises.count ? { move(input.exerciseID, by: 1) } : nil))
+                            .padding(.horizontal, 16).padding(.vertical, 6)
+                            if index < draft.exercises.count - 1 {
+                                SprintFormDivider()
+                            }
+                        }
                     }
                     if previewing {
                         Button("保存顺序", action: save)
@@ -929,8 +977,8 @@ struct ScheduledPlanExerciseOrderEditor: View {
                             .accessibilityIdentifier("计划编辑-预览")
                     }
                 }
-                .padding(.horizontal, AppTheme.trainingPageMargin)
-                .padding(.vertical, 16)
+                .padding(.horizontal, AppTheme.pageMargin)
+                .padding(.vertical, 18)
             }
             .sprintPage()
             .navigationTitle(previewing ? "确认动作顺序" : "动作顺序")

@@ -200,8 +200,14 @@ enum TrainingMetrics {
     static func setVolume(
         for log: SetLog,
         unit: ExerciseVolumeUnit,
-        exerciseName: String? = nil
+        exerciseName: String? = nil,
+        bodyWeightKg: Double? = nil
     ) -> TrainingVolumeReading {
+        if unit == .bodyweight {
+            let effectiveWeight = bodyWeightKg ?? (log.actualWeight > 0 ? log.actualWeight : nil)
+            let raw = unit.volume(weight: effectiveWeight, reps: log.actualReps) ?? 0
+            return TrainingVolumeReading(amount: raw)
+        }
         let raw = unit.volume(weight: log.actualWeight, reps: log.actualReps)
         guard unit == .kilogram else { return TrainingVolumeReading(amount: raw) }
         if let reps = reviewedLandmineRepetitions(log) {
@@ -221,14 +227,14 @@ enum TrainingMetrics {
         unit: ExerciseVolumeUnit = .kilogram
     ) -> TrainingVolumeReading {
         let snapshots = sessionExercises.map {
-            Dictionary($0.filter { $0.volumeUnit == unit }.map { ($0.id, $0.exerciseName) },
+            Dictionary($0.filter { $0.volumeUnit == unit }.map { ($0.id, ($0.exerciseName, $0.bodyWeightKgSnapshot)) },
                        uniquingKeysWith: { first, _ in first })
         }
         return logs.reduce(into: TrainingVolumeReading()) { total, log in
             guard log.isCompleted, !log.isWarmup else { return }
-            let name = snapshots?[log.sessionExerciseID]
-            guard snapshots == nil || name != nil else { return }
-            total.add(setVolume(for: log, unit: unit, exerciseName: name))
+            let info = snapshots?[log.sessionExerciseID]
+            guard snapshots == nil || info != nil else { return }
+            total.add(setVolume(for: log, unit: unit, exerciseName: info?.0, bodyWeightKg: info?.1))
         }
     }
 
@@ -236,13 +242,13 @@ enum TrainingMetrics {
         sessionExercises: [SessionExercise],
         setLogs: [SetLog]
     ) -> [ExerciseVolumeUnit: Double] {
-        let snapshotsByID = Dictionary(uniqueKeysWithValues: sessionExercises.map { ($0.id, $0) })
+        let snapshotsByID = Dictionary(sessionExercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return setLogs
             .filter { $0.isCompleted && !$0.isWarmup }
             .reduce(into: [:]) { result, log in
                 guard let snapshot = snapshotsByID[log.sessionExerciseID] else { return }
                 let weight = snapshot.volumeUnit == .bodyweight
-                    ? snapshot.bodyWeightKgSnapshot
+                    ? (snapshot.bodyWeightKgSnapshot ?? (log.actualWeight > 0 ? log.actualWeight : nil))
                     : log.actualWeight
                 guard let volume = snapshot.volumeUnit.volume(weight: weight, reps: log.actualReps) else { return }
                 result[snapshot.volumeUnit, default: 0] += snapshot.volumeUnit == .kilogram
@@ -270,16 +276,23 @@ enum TrainingMetrics {
         for logs: [SetLog],
         sessionExercises: [SessionExercise]
     ) -> [ExerciseVolumeUnit: Double] {
-        Dictionary(uniqueKeysWithValues: ExerciseVolumeUnit.allCases.map { unit in
-            (
-                unit,
-                volume(for: logs, sessionExercises: sessionExercises, unit: unit)
-            )
-        })
+        let snapshotsByID = Dictionary(sessionExercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var totals = Dictionary(uniqueKeysWithValues: ExerciseVolumeUnit.allCases.map { ($0, 0.0) })
+        for log in logs where log.isCompleted && !log.isWarmup {
+            guard let snapshot = snapshotsByID[log.sessionExerciseID] else { continue }
+            totals[snapshot.volumeUnit, default: 0] += setVolume(
+                for: log,
+                unit: snapshot.volumeUnit,
+                exerciseName: snapshot.exerciseName,
+                bodyWeightKg: snapshot.bodyWeightKgSnapshot
+            ).amount
+        }
+        return totals
     }
 
     static func estimatedOneRepMax(weight: Double, reps: Int) -> Double {
         guard weight > 0, reps > 0 else { return 0 }
+        if reps == 1 { return weight }
         return weight * (1 + Double(reps) / 30)
     }
 
@@ -299,6 +312,7 @@ enum TrainingMetrics {
         var snapshotNameByID: [UUID: String] = [:]
         var snapshotRawNameByID: [UUID: String] = [:]
         var snapshotUnitByID: [UUID: ExerciseVolumeUnit] = [:]
+        var snapshotBodyWeightByID: [UUID: Double] = [:]
         for snapshot in sessionExercises where snapshotNameByID[snapshot.id] == nil {
             let name = snapshot.exerciseName.trimmingCharacters(in: .whitespacesAndNewlines)
             snapshotRawNameByID[snapshot.id] = snapshot.exerciseName
@@ -306,6 +320,9 @@ enum TrainingMetrics {
                 snapshotNameByID[snapshot.id] = name
             }
             snapshotUnitByID[snapshot.id] = snapshot.volumeUnit
+            if let bodyWeight = snapshot.bodyWeightKgSnapshot {
+                snapshotBodyWeightByID[snapshot.id] = bodyWeight
+            }
         }
 
         var exerciseNameByID: [UUID: String] = [:]
@@ -355,7 +372,12 @@ enum TrainingMetrics {
                 ?? exerciseUnitByID[log.exerciseID]
                 ?? .kilogram
             let rawName = snapshotRawNameByID[log.sessionExerciseID] ?? exerciseRawNameByID[log.exerciseID]
-            let reading = setVolume(for: log, unit: unit, exerciseName: rawName)
+            let reading = setVolume(
+                for: log,
+                unit: unit,
+                exerciseName: rawName,
+                bodyWeightKg: snapshotBodyWeightByID[log.sessionExerciseID]
+            )
             if unit == .kilogram {
                 var overall = overallByDay[day] ?? TrainingVolumeAccumulator()
                 overall.add(reading, sessionID: session.id)
@@ -546,7 +568,7 @@ enum TrainingMetrics {
             title = recommendation.title(for: goalMode)
             switch (goalMode, recommendation) {
             case (.cuttingVolume, .increase(let percent)):
-                detail = "训练容量稳定，完成表现支持小幅调整，可微加重 \(Int(percent * 1000) / 10)%，但不要减少组数。"
+                detail = "训练容量稳定，完成表现支持小幅调整，可微加重 \(formattedPercent(percent))%，但不要减少组数。"
             case (.cuttingVolume, .maintain):
                 if let previousVolume, previousVolume > 0 {
                     let ratio = Int((currentVolume / previousVolume * 100).rounded())
@@ -557,7 +579,7 @@ enum TrainingMetrics {
             case (.cuttingVolume, .reduce):
                 detail = "建议减重并保留原定组数。"
             case (.balancedProgression, .increase(let percent)):
-                detail = "完成组达到次数上限且负荷可控，可尝试增加约 \(Int(percent * 1000) / 10)% 重量。"
+                detail = "完成组达到次数上限且负荷可控，可尝试增加约 \(formattedPercent(percent))% 重量。"
             case (.balancedProgression, .maintain):
                 detail = "当前表现适合维持重量，先让各组稳定达到次数上限。"
             case (.balancedProgression, .reduce):
@@ -573,6 +595,12 @@ enum TrainingMetrics {
             previousVolume: previousVolume,
             hasCompleteRIR: hasCompleteRIR
         )
+    }
+
+    private static func formattedPercent(_ ratio: Double) -> String {
+        let value = (ratio * 1000).rounded() / 10
+        if value.rounded() == value { return String(Int(value)) }
+        return String(format: "%.1f", value)
     }
 
     static func workingWeight(weights: [Double], reps: [Int]) -> Double {
@@ -609,27 +637,46 @@ enum TrainingMetrics {
             start: previousInterval.start,
             end: min(previousInterval.end, previousInterval.start.addingTimeInterval(elapsed))
         )
+        func containsHalfOpen(_ date: Date, in range: DateInterval) -> Bool {
+            date >= range.start && date < range.end
+        }
         let completedSessions = sessions.filter {
-            $0.status == .completed && interval.contains($0.startedAt)
+            $0.status == .completed && containsHalfOpen($0.startedAt, in: interval)
         }
         let completedSessionIDs = Set(completedSessions.map(\.id))
         let workingLogs = setLogs.filter {
             $0.isCompleted && !$0.isWarmup && completedSessionIDs.contains($0.sessionID)
         }
+        let superseded = ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: schedules)
         let eligibleSchedules = schedules.filter {
-            interval.contains($0.plannedDate) && $0.status != .skipped
+            containsHalfOpen($0.plannedDate, in: interval)
+                && $0.status != .skipped
+                && !superseded.contains($0.id)
         }
         let targetWorkouts = eligibleSchedules.count
 
         let previousSessionIDs = Set(sessions.filter {
-            $0.status == .completed && previousComparisonInterval.contains($0.startedAt)
+            $0.status == .completed && containsHalfOpen($0.startedAt, in: previousComparisonInterval)
         }.map(\.id))
         let previousLogs = setLogs.filter {
             $0.isCompleted && !$0.isWarmup && previousSessionIDs.contains($0.sessionID)
         }
-        let snapshots = sessionExercises.isEmpty ? nil : sessionExercises
-        let previous = volumeReading(for: previousLogs, sessionExercises: snapshots)
-        let current = volumeReading(for: workingLogs, sessionExercises: snapshots)
+        let snapshotNameByID: [UUID: String]? = sessionExercises.isEmpty
+            ? nil
+            : Dictionary(
+                sessionExercises.filter { $0.volumeUnit == .kilogram }.map { ($0.id, $0.exerciseName) },
+                uniquingKeysWith: { first, _ in first }
+            )
+        func kilogramReading(for logs: [SetLog]) -> TrainingVolumeReading {
+            logs.reduce(into: TrainingVolumeReading()) { total, log in
+                guard log.isCompleted, !log.isWarmup else { return }
+                let name = snapshotNameByID?[log.sessionExerciseID]
+                guard snapshotNameByID == nil || name != nil else { return }
+                total.add(setVolume(for: log, unit: .kilogram, exerciseName: name))
+            }
+        }
+        let previous = kilogramReading(for: previousLogs)
+        let current = kilogramReading(for: workingLogs)
         let previousVolume = previous.amount
         let currentVolume = current.amount
         let volumeChangePercent = previousVolume > 0
@@ -648,7 +695,7 @@ enum TrainingMetrics {
                 currentInterval: interval,
                 calendar: calendar
             )
-            let bucketSessions = completedSessions.filter { bucketInterval.contains($0.startedAt) }
+            let bucketSessions = completedSessions.filter { containsHalfOpen($0.startedAt, in: bucketInterval) }
             let bucketSessionIDs = Set(bucketSessions.map(\.id))
             let bucketLogs = workingLogs.filter { bucketSessionIDs.contains($0.sessionID) }
 
@@ -657,7 +704,7 @@ enum TrainingMetrics {
                 label: progressBucketLabel(for: bucketStart, period: period, calendar: calendar),
                 completedSessions: bucketSessions.count,
                 workingSets: bucketLogs.count,
-                volume: volumeReading(for: bucketLogs, sessionExercises: snapshots).amount,
+                volume: kilogramReading(for: bucketLogs).amount,
                 activeMinutes: activeMinutes(for: bucketSessions)
             )
         }

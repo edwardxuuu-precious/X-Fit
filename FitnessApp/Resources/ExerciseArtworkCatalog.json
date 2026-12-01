@@ -1744,6 +1744,8 @@
     {
       "exerciseID": "B14AEC6E-5425-444A-A00E-82DFE44C54EA",
       "names": [
+        "椭圆机",
+        "椭圆机连续训练",
         "椭圆机 · 稳定有氧40分钟"
       ],
       "artworkID": "elliptical"
@@ -1751,6 +1753,8 @@
     {
       "exerciseID": "B14AEC6E-5425-444A-A00E-82DFE44C54EA",
       "names": [
+        "单车有氧",
+        "固定单车连续骑行",
         "固定单车 · 稳定有氧35分钟"
       ],
       "artworkID": "stationary-bicycle"
@@ -2080,6 +2084,7 @@
     {
       "exerciseID": "F16408B6-8C53-581D-AA5E-D461E5381A42",
       "names": [
+        "跑步机爬坡",
         "跑步机坡度走"
       ],
       "artworkID": "incline-treadmill-walk"

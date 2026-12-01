@@ -10,6 +10,10 @@ enum AppTheme {
     static let trainingSetSpacing: CGFloat = 10
     static let minimumTouchTarget: CGFloat = 44
     static let sectionSpacing: CGFloat = 24
+    static let cardCornerRadius: CGFloat = 16
+    static let primaryButtonCornerRadius: CGFloat = 15
+    static let secondaryButtonCornerRadius: CGFloat = 14
+    static let chipCornerRadius: CGFloat = 10
     static let pageTitle = Font.title2.bold()
     static let metricValue = Font.title.bold().monospacedDigit()
 
@@ -25,61 +29,30 @@ enum AppTheme {
     static let posterBackground = surface
     static let posterWarmWhite = ink
     static let orange = Color(red: 0.72, green: 0.25, blue: 0.055)
-    static let purple = Color(red: 0.43, green: 0.29, blue: 0.66)
-
-    static let heroGradient = LinearGradient(
-        colors: [background.opacity(0), background.opacity(0.96)],
-        startPoint: .top,
-        endPoint: .bottom
-    )
-
-    static let screenGradient = LinearGradient(
-        colors: [background, background],
-        startPoint: .top,
-        endPoint: .center
-    )
-
-    static let homeBackgroundGradient = LinearGradient(
-        stops: [
-            .init(color: background, location: 0),
-            .init(color: background, location: 0.42),
-            .init(color: background, location: 1)
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
-
-    static let homeAmbientGlow = RadialGradient(
-        colors: [.clear, .clear],
-        center: UnitPoint(x: 0.78, y: 0.04),
-        startRadius: 0,
-        endRadius: 340
-    )
-
-    static let homeAccentGlow = RadialGradient(
-        colors: [.clear, .clear],
-        center: UnitPoint(x: 0.10, y: 0.42),
-        startRadius: 0,
-        endRadius: 300
-    )
-
-    static let homeCoolGlow = RadialGradient(
-        colors: [.clear, .clear],
-        center: UnitPoint(x: 0.90, y: 0.48),
-        startRadius: 0,
-        endRadius: 320
-    )
 }
 
 struct CardSurface: ViewModifier {
     var padding: CGFloat = 16
-    var cornerRadius: CGFloat = 12
+    var cornerRadius: CGFloat = AppTheme.cardCornerRadius
 
     func body(content: Content) -> some View {
         content
             .padding(padding)
             .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
 
+struct BorderedCardSurface: ViewModifier {
+    var padding: CGFloat = 16
+    var cornerRadius: CGFloat = AppTheme.cardCornerRadius
+    var fill: Color = AppTheme.background
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .padding(padding)
+            .background(fill, in: shape)
+            .overlay { shape.strokeBorder(AppTheme.line, lineWidth: 1) }
     }
 }
 
@@ -106,8 +79,16 @@ struct FloatingGlassSurface: ViewModifier {
 }
 
 extension View {
-    func cardSurface(padding: CGFloat = 16, cornerRadius: CGFloat = 12) -> some View {
+    func cardSurface(padding: CGFloat = 16, cornerRadius: CGFloat = AppTheme.cardCornerRadius) -> some View {
         modifier(CardSurface(padding: padding, cornerRadius: cornerRadius))
+    }
+
+    func borderedCardSurface(padding: CGFloat = 16, cornerRadius: CGFloat = AppTheme.cardCornerRadius) -> some View {
+        modifier(BorderedCardSurface(padding: padding, cornerRadius: cornerRadius, fill: AppTheme.background))
+    }
+
+    func softCardSurface(padding: CGFloat = 16, cornerRadius: CGFloat = AppTheme.cardCornerRadius) -> some View {
+        modifier(BorderedCardSurface(padding: padding, cornerRadius: cornerRadius, fill: AppTheme.surface))
     }
 
     func screenBackground() -> some View {
@@ -120,14 +101,6 @@ extension View {
 
     func floatingGlassSurface(cornerRadius: CGFloat) -> some View {
         modifier(FloatingGlassSurface(cornerRadius: cornerRadius))
-    }
-
-    func neonButtonStyle() -> some View {
-        font(.subheadline.bold())
-            .foregroundStyle(.white)
-            .padding(.vertical, 15)
-            .frame(maxWidth: .infinity, minHeight: AppTheme.minimumTouchTarget)
-            .background(AppTheme.ink, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
     }
 }
 
@@ -211,9 +184,33 @@ struct SprintPrimaryButtonStyle: ButtonStyle {
             .foregroundStyle(.white)
             .padding(.horizontal, 18).padding(.vertical, 15)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .background(AppTheme.ink, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .background(AppTheme.ink, in: RoundedRectangle(cornerRadius: AppTheme.primaryButtonCornerRadius, style: .continuous))
             .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.78 : 1)
-            .contentShape(RoundedRectangle(cornerRadius: 15))
+            .contentShape(RoundedRectangle(cornerRadius: AppTheme.primaryButtonCornerRadius))
+    }
+}
+
+struct SprintPrimaryLabel: View {
+    let title: String
+    var icon: String? = nil
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.subheadline.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 18).padding(.vertical, 15)
+        .frame(maxWidth: .infinity, minHeight: 54)
+        .background(AppTheme.ink, in: RoundedRectangle(cornerRadius: AppTheme.primaryButtonCornerRadius, style: .continuous))
+        .opacity(isEnabled ? 1 : 0.4)
+        .contentShape(RoundedRectangle(cornerRadius: AppTheme.primaryButtonCornerRadius))
     }
 }
 
@@ -225,9 +222,110 @@ struct SprintSecondaryButtonStyle: ButtonStyle {
             .foregroundStyle(AppTheme.ink)
             .padding(.horizontal, 16).padding(.vertical, 13)
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: AppTheme.secondaryButtonCornerRadius, style: .continuous))
             .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
-            .contentShape(RoundedRectangle(cornerRadius: 14))
+            .contentShape(RoundedRectangle(cornerRadius: AppTheme.secondaryButtonCornerRadius))
+    }
+}
+
+struct SprintOutlineButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: AppTheme.secondaryButtonCornerRadius, style: .continuous)
+        configuration.label
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(AppTheme.ink)
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(AppTheme.background, in: shape)
+            .overlay { shape.strokeBorder(AppTheme.line, lineWidth: 1) }
+            .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
+            .contentShape(shape)
+    }
+}
+
+struct SprintContextHeader: View {
+    var eyebrow: String? = nil
+    var eyebrowIcon: String? = nil
+    let title: String
+    var subtitle: String? = nil
+    var trailingSymbol: String? = nil
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                if let eyebrow, !eyebrow.isEmpty {
+                    HStack(spacing: 5) {
+                        if let eyebrowIcon {
+                            Image(systemName: eyebrowIcon).font(.caption).accessibilityHidden(true)
+                        }
+                        Text(eyebrow).font(.caption.weight(.medium))
+                    }
+                    .foregroundStyle(AppTheme.secondaryText)
+                }
+                Text(title)
+                    .font(.title2.bold())
+                    .tracking(-0.4)
+                    .foregroundStyle(AppTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+            if let trailingSymbol {
+                Image(systemName: trailingSymbol)
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(AppTheme.ink)
+                    .padding(.top, 2)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct SprintFormSection<Content: View>: View {
+    var title: String? = nil
+    var footer: String? = nil
+    var soft = false
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let title, !title.isEmpty {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                content()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(BorderedCardSurface(padding: 0, cornerRadius: AppTheme.cardCornerRadius, fill: soft ? AppTheme.surface : AppTheme.background))
+            if let footer, !footer.isEmpty {
+                Text(footer)
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct SprintFormDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(AppTheme.line)
+            .frame(height: 0.5)
+            .padding(.leading, 16)
+            .accessibilityHidden(true)
     }
 }
 
@@ -289,6 +387,7 @@ struct StableNumericTextField: UIViewRepresentable {
     private let placeholder: String
     private let accessibilityIdentifier: String
     private let commitDelay: TimeInterval
+    private let onClear: (() -> Void)?
     private let onCommit: () -> Void
     private let showsEmptyValue: Bool
 
@@ -299,6 +398,7 @@ struct StableNumericTextField: UIViewRepresentable {
         accessibilityIdentifier: String,
         commitDelay: TimeInterval = 0,
         showsEmptyValue: Bool = false,
+        onClear: (() -> Void)? = nil,
         onCommit: @escaping () -> Void = {}
     ) {
         decimalValue = value
@@ -307,6 +407,7 @@ struct StableNumericTextField: UIViewRepresentable {
         self.placeholder = placeholder
         self.accessibilityIdentifier = accessibilityIdentifier
         self.commitDelay = commitDelay
+        self.onClear = onClear
         self.onCommit = onCommit
         self.showsEmptyValue = showsEmptyValue
     }
@@ -324,6 +425,7 @@ struct StableNumericTextField: UIViewRepresentable {
         self.placeholder = placeholder
         self.accessibilityIdentifier = accessibilityIdentifier
         self.commitDelay = commitDelay
+        self.onClear = nil
         self.onCommit = onCommit
         self.showsEmptyValue = false
     }
@@ -342,10 +444,9 @@ struct StableNumericTextField: UIViewRepresentable {
         field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
         field.textColor = .label
-        field.tintColor = UIColor(AppTheme.accent)
+        field.tintColor = UIColor(AppTheme.ink)
         field.keyboardType = keyboardType
-        let toolbar = UIToolbar()
-        toolbar.sizeToFit()
+        let toolbar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
         toolbar.items = [
             UIBarButtonItem(systemItem: .flexibleSpace),
             UIBarButtonItem(
@@ -355,6 +456,7 @@ struct StableNumericTextField: UIViewRepresentable {
                 action: #selector(Coordinator.dismissKeyboard)
             )
         ]
+        toolbar.sizeToFit()
         field.inputAccessoryView = toolbar
         field.text = formattedValue
         context.coordinator.field = field
@@ -393,27 +495,37 @@ struct StableNumericTextField: UIViewRepresentable {
 
     private func accepts(_ candidate: String) -> Bool {
         guard !candidate.isEmpty else { return true }
-        let normalized = candidate.replacingOccurrences(of: ",", with: ".")
         switch kind {
         case let .decimal(maximumFractionDigits):
-            guard normalized.allSatisfy({ $0.isNumber || $0 == "." }) else { return false }
-            let pieces = normalized.split(separator: ".", omittingEmptySubsequences: false)
-            guard pieces.count <= 2 else { return false }
-            return pieces.count == 1 || pieces[1].count <= maximumFractionDigits
+            return TrainingNumericInput.acceptsDecimal(candidate, maximumFractionDigits: maximumFractionDigits)
         case .integer:
-            return normalized.allSatisfy(\.isNumber)
+            return candidate.allSatisfy { $0.isASCII && $0.isNumber }
         }
     }
 
-    private func commit(_ text: String) {
-        let normalized = text.replacingOccurrences(of: ",", with: ".")
-        guard !normalized.isEmpty else { return }
+    private func commit(_ text: String, isFinalFlush: Bool = false) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            if let onClear {
+                onClear()
+                return
+            }
+            if showsEmptyValue || !isFinalFlush { return }
+            switch kind {
+            case .decimal:
+                if decimalValue?.wrappedValue != 0 { decimalValue?.wrappedValue = 0 }
+            case .integer:
+                if integerValue?.wrappedValue != 0 { integerValue?.wrappedValue = 0 }
+            }
+            onCommit()
+            return
+        }
         switch kind {
         case .decimal:
-            guard let value = Double(normalized), value.isFinite else { return }
+            guard let value = TrainingNumericInput.parseDecimal(trimmed) else { return }
             if decimalValue?.wrappedValue != value { decimalValue?.wrappedValue = value }
         case .integer:
-            guard let value = Int(normalized) else { return }
+            guard let value = Int(trimmed) else { return }
             if integerValue?.wrappedValue != value { integerValue?.wrappedValue = value }
         }
         onCommit()
@@ -427,8 +539,10 @@ struct StableNumericTextField: UIViewRepresentable {
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: StableNumericTextField
         weak var field: UITextField?
+        private var isFlushingFinal = false
         lazy var draft = WorkoutInputDraft(delay: parent.commitDelay) { [weak self] text in
-            self?.parent.commit(text.isEmpty ? "0" : text)
+            guard let self else { return }
+            self.parent.commit(text, isFinalFlush: self.isFlushingFinal)
         }
 
         init(parent: StableNumericTextField) {
@@ -449,6 +563,8 @@ struct StableNumericTextField: UIViewRepresentable {
                 field.unmarkText()
                 draft.edit(field.text ?? "", isComposing: false)
             }
+            isFlushingFinal = true
+            defer { isFlushingFinal = false }
             draft.flush()
         }
 
@@ -457,15 +573,21 @@ struct StableNumericTextField: UIViewRepresentable {
         }
 
         func textFieldDidBeginEditing(_ field: UITextField) {
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak field] in
+                guard let field, field.isFirstResponder else { return }
                 field.selectAll(nil)
             }
         }
 
         func textFieldDidEndEditing(_ field: UITextField) {
             self.field = field
+            let wasEmpty = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             flush()
-            field.text = parent.formattedValue
+            if wasEmpty && parent.onClear != nil {
+                field.text = ""
+            } else {
+                field.text = parent.formattedValue
+            }
         }
 
         func textField(
@@ -486,6 +608,7 @@ struct WorkoutSaveIssue: Identifiable {
     let id: UUID
     let sessionID: UUID
     let contextID: ObjectIdentifier
+    var retryFailedCount: Int = 0
 }
 
 @MainActor @Observable
@@ -535,7 +658,13 @@ final class WorkoutSaveIssueState {
             #endif
             return true
         } catch {
-            issue = WorkoutSaveIssue(id: UUID(), sessionID: pending.sessionID, contextID: pending.contextID)
+            issue = WorkoutSaveIssue(
+                id: UUID(),
+                sessionID: pending.sessionID,
+                contextID: pending.contextID,
+                retryFailedCount: pending.retryFailedCount + 1
+            )
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
             return false
         }
     }
@@ -621,21 +750,52 @@ struct BufferedWorkoutTextEditor: UIViewRepresentable {
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
         view.delegate = context.coordinator
-        view.font = .preferredFont(forTextStyle: .body)
+        view.font = .preferredFont(forTextStyle: .subheadline)
         view.adjustsFontForContentSizeCategory = true
         view.backgroundColor = .clear
         view.textColor = .label
-        view.tintColor = UIColor(AppTheme.accent)
+        view.tintColor = UIColor(AppTheme.ink)
         view.text = text
         view.accessibilityIdentifier = accessibilityIdentifier
         view.accessibilityLabel = placeholder
         view.textContainerInset = UIEdgeInsets(top: 6, left: 0, bottom: 6, right: 0)
+        let toolbar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
+        toolbar.items = [
+            UIBarButtonItem(systemItem: .flexibleSpace),
+            UIBarButtonItem(
+                title: "完成",
+                style: .done,
+                target: context.coordinator,
+                action: #selector(Coordinator.dismissKeyboard)
+            )
+        ]
+        toolbar.sizeToFit()
+        view.inputAccessoryView = toolbar
+
+        let placeholderLabel = UILabel()
+        placeholderLabel.text = placeholder
+        placeholderLabel.font = .preferredFont(forTextStyle: .subheadline)
+        placeholderLabel.adjustsFontForContentSizeCategory = true
+        placeholderLabel.textColor = UIColor(AppTheme.secondaryText).withAlphaComponent(0.72)
+        placeholderLabel.numberOfLines = 0
+        placeholderLabel.isAccessibilityElement = false
+        placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
+        placeholderLabel.isHidden = !text.isEmpty
+        view.addSubview(placeholderLabel)
+        NSLayoutConstraint.activate([
+            placeholderLabel.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
+            placeholderLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
+            placeholderLabel.trailingAnchor.constraint(lessThanOrEqualTo: view.frameLayoutGuide.trailingAnchor, constant: -5)
+        ])
+        context.coordinator.placeholderLabel = placeholderLabel
         context.coordinator.view = view
         return view
     }
     func updateUIView(_ view: UITextView, context: Context) {
         context.coordinator.parent = self
         if !view.isFirstResponder, view.text != text { view.text = text }
+        context.coordinator.placeholderLabel?.text = placeholder
+        context.coordinator.placeholderLabel?.isHidden = !(view.text ?? "").isEmpty
     }
     static func dismantleUIView(_ view: UITextView, coordinator: Coordinator) {
         coordinator.flush()
@@ -644,6 +804,7 @@ struct BufferedWorkoutTextEditor: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: BufferedWorkoutTextEditor
         weak var view: UITextView?
+        weak var placeholderLabel: UILabel?
         lazy var draft = WorkoutInputDraft { [weak self] text in
             guard let self, self.parent.text != text else { return }
             self.parent.text = text
@@ -658,12 +819,17 @@ struct BufferedWorkoutTextEditor: UIViewRepresentable {
         }
         func textViewDidChange(_ textView: UITextView) {
             view = textView
+            placeholderLabel?.isHidden = !(textView.text ?? "").isEmpty
             WorkoutInputProfiler.shared.inputReceived()
             draft.edit(textView.text, isComposing: textView.markedTextRange != nil)
         }
         func textViewDidEndEditing(_ textView: UITextView) {
             flush()
+            placeholderLabel?.isHidden = !(textView.text ?? "").isEmpty
             parent.onEditingChanged(false)
+        }
+        @objc func dismissKeyboard() {
+            KeyboardDismissal.dismiss()
         }
         @objc func flush() {
             if let view, view.markedTextRange != nil {
@@ -738,43 +904,6 @@ final class WorkoutInputProfiler: NSObject {
     }
 }
 
-struct ScreenHeader: View {
-    let eyebrow: String?
-    let title: String
-    var trailingSystemImage: String? = nil
-    var trailingAccessibilityLabel: String? = nil
-    var trailingAction: (() -> Void)? = nil
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                if let eyebrow {
-                    Text(eyebrow)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppTheme.secondaryText)
-                }
-                Text(title)
-                    .font(AppTheme.pageTitle)
-                    .foregroundStyle(AppTheme.posterWarmWhite)
-            }
-
-            Spacer()
-
-            if let trailingSystemImage {
-                Button(action: trailingAction ?? {}) {
-                    Image(systemName: trailingSystemImage)
-                        .font(.subheadline.bold())
-                        .foregroundStyle(AppTheme.ink)
-                        .frame(width: 44, height: 44)
-                        .background(AppTheme.elevatedSurface, in: Circle())
-                        .overlay(Circle().stroke(AppTheme.line, lineWidth: 1))
-                }
-                .accessibilityLabel(trailingAccessibilityLabel ?? trailingSystemImage)
-            }
-        }
-    }
-}
-
 struct SectionHeader: View {
     let title: String
     var actionTitle: String? = nil
@@ -790,178 +919,6 @@ struct SectionHeader: View {
                     .font(.caption.bold())
                     .foregroundStyle(AppTheme.ink)
             }
-        }
-    }
-}
-
-struct NeonProgressRing: View {
-    let progress: Double
-    let value: String
-    let detail: String
-    var size: CGFloat = 82
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .stroke(AppTheme.elevatedSurface, lineWidth: 8)
-            Circle()
-                .trim(from: 0, to: min(max(progress, 0), 1))
-                .stroke(
-                    AngularGradient(colors: [AppTheme.accentSoft, AppTheme.accent], center: .center),
-                    style: StrokeStyle(lineWidth: 8, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-            VStack(spacing: 1) {
-                Text(value)
-                    .font(.headline.weight(.black).monospacedDigit())
-                    .foregroundStyle(AppTheme.ink)
-                Text(detail)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(AppTheme.secondaryText)
-            }
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-struct MetricCard: View {
-    let title: String
-    let value: String
-    let detail: String
-    let systemImage: String
-    var tint: Color = AppTheme.accent
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Image(systemName: systemImage)
-                .font(.subheadline.bold())
-                .foregroundStyle(AppTheme.ink)
-                .frame(width: 32, height: 32)
-                .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 10))
-            Text(value)
-                .font(.title3.weight(.black).monospacedDigit())
-                .foregroundStyle(AppTheme.ink)
-                .contentTransition(.numericText())
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AppTheme.ink)
-            Text(detail)
-                .font(.caption2)
-                .foregroundStyle(AppTheme.secondaryText)
-                .lineLimit(2)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface(padding: 14, cornerRadius: 16)
-    }
-}
-
-enum WorkoutHeroKind: String, CaseIterable {
-    case push
-    case pull
-    case legs
-    case core
-    case full
-
-    var assetName: String {
-        switch self {
-        case .push: "WorkoutHeroPush"
-        case .pull: "WorkoutHeroPull"
-        case .legs: "WorkoutHeroLegs"
-        case .core: "WorkoutHeroCore"
-        case .full: "WorkoutHero"
-        }
-    }
-
-    var accessibilityLabel: String {
-        switch self {
-        case .push: "推训练背景图"
-        case .pull: "拉训练背景图"
-        case .legs: "下肢训练背景图"
-        case .core: "核心训练背景图"
-        case .full: "综合训练背景图"
-        }
-    }
-
-    var imageAlignment: Alignment {
-        switch self {
-        case .push, .pull, .core: .leading
-        case .legs, .full: .center
-        }
-    }
-
-    static func resolve(workoutName: String, muscleGroups: [String]) -> WorkoutHeroKind {
-        if workoutName.contains("全身") || workoutName.contains("综合") {
-            return .full
-        }
-
-        var scores: [WorkoutHeroKind: Int] = [
-            .push: 0,
-            .pull: 0,
-            .legs: 0,
-            .core: 0
-        ]
-
-        addNameScore(to: &scores, kind: .push, terms: ["推", "胸", "肩", "三头"], name: workoutName)
-        addNameScore(to: &scores, kind: .pull, terms: ["拉", "背", "二头"], name: workoutName)
-        addNameScore(to: &scores, kind: .legs, terms: ["腿", "下肢", "臀", "小腿"], name: workoutName)
-        addNameScore(to: &scores, kind: .core, terms: ["核心", "腹"], name: workoutName)
-
-        for group in muscleGroups {
-            if containsAny(group, terms: ["胸", "肩", "三头"]) { scores[.push, default: 0] += 1 }
-            if containsAny(group, terms: ["背", "二头"]) { scores[.pull, default: 0] += 1 }
-            if containsAny(group, terms: ["腿", "下肢", "臀", "小腿"]) { scores[.legs, default: 0] += 1 }
-            if containsAny(group, terms: ["核心", "腹"]) { scores[.core, default: 0] += 1 }
-        }
-
-        let ranked = scores.sorted { left, right in
-            if left.value != right.value { return left.value > right.value }
-            return left.key.rawValue < right.key.rawValue
-        }
-        guard let best = ranked.first, best.value > 0 else { return .full }
-        guard ranked.dropFirst().first?.value != best.value else { return .full }
-        return best.key
-    }
-
-    private static func addNameScore(
-        to scores: inout [WorkoutHeroKind: Int],
-        kind: WorkoutHeroKind,
-        terms: [String],
-        name: String
-    ) {
-        scores[kind, default: 0] += terms.filter(name.contains).count * 2
-    }
-
-    private static func containsAny(_ value: String, terms: [String]) -> Bool {
-        terms.contains(where: value.contains)
-    }
-}
-
-struct HeroWorkoutImage: View {
-    let kind: WorkoutHeroKind
-
-    init(kind: WorkoutHeroKind = .full) {
-        self.kind = kind
-    }
-
-    var body: some View {
-        GeometryReader { proxy in
-            SprintIcon(systemName: symbol, size: min(proxy.size.width * 0.44, proxy.size.height * 0.68), prominent: true)
-                .rotationEffect(.degrees(-8))
-                .frame(width: proxy.size.width, height: proxy.size.height)
-                .background(AppTheme.background)
-                .accessibilityLabel(kind.accessibilityLabel)
-        }
-    }
-
-    private var symbol: String {
-        switch kind {
-        case .push: "figure.strengthtraining.traditional"
-        case .pull: "dumbbell"
-        case .legs: "figure.strengthtraining.functional"
-        case .core: "figure.core.training"
-        case .full: "figure.cross.training"
         }
     }
 }
@@ -1431,9 +1388,102 @@ private extension ExerciseGlyphKind {
     }
 }
 
+enum TrainingNumericInput {
+    /// Parses a decimal input string without misinterpreting thousands grouping
+    /// commas (such as "1,000" or "1,250.5") as a decimal point.
+    static func parseDecimal(_ raw: String, locale: Locale = .current) -> Double? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let commaCount = trimmed.filter { $0 == "," }.count
+        let dotCount = trimmed.filter { $0 == "." }.count
+        let normalized: String
+        if commaCount > 0 && dotCount > 0 {
+            guard dotCount == 1,
+                  let lastComma = trimmed.lastIndex(of: ","),
+                  let firstDot = trimmed.firstIndex(of: "."),
+                  lastComma < firstDot else {
+                return nil
+            }
+            let integerPart = String(trimmed[..<firstDot])
+            guard isValidGroupedInteger(integerPart, separator: ",") else { return nil }
+            normalized = integerPart.replacingOccurrences(of: ",", with: "") + String(trimmed[firstDot...])
+        } else if commaCount > 1 {
+            guard isValidGroupedInteger(trimmed, separator: ",") else { return nil }
+            normalized = trimmed.replacingOccurrences(of: ",", with: "")
+        } else if commaCount == 1 {
+            let decimalSeparator = locale.decimalSeparator ?? "."
+            let groupingSeparator = locale.groupingSeparator ?? ","
+            if decimalSeparator == "." && groupingSeparator == "," && isValidGroupedInteger(trimmed, separator: ",") {
+                normalized = trimmed.replacingOccurrences(of: ",", with: "")
+            } else {
+                normalized = trimmed.replacingOccurrences(of: ",", with: ".")
+            }
+        } else {
+            guard dotCount <= 1 else { return nil }
+            normalized = trimmed
+        }
+        guard normalized.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }),
+              normalized != ".",
+              let value = Double(normalized),
+              value.isFinite else {
+            return nil
+        }
+        return value
+    }
+
+    static func acceptsDecimal(_ candidate: String, maximumFractionDigits: Int, locale: Locale = .current) -> Bool {
+        guard !candidate.isEmpty else { return true }
+        guard candidate.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == "." || $0 == ",") }) else {
+            return false
+        }
+        let commaCount = candidate.filter { $0 == "," }.count
+        let dotCount = candidate.filter { $0 == "." }.count
+        if dotCount > 1 { return false }
+        if commaCount > 0 && dotCount > 0 {
+            guard let lastComma = candidate.lastIndex(of: ","),
+                  let firstDot = candidate.firstIndex(of: "."),
+                  lastComma < firstDot else {
+                return false
+            }
+            let integerPart = String(candidate[..<firstDot])
+            guard isValidGroupedInteger(integerPart, separator: ",") else { return false }
+            let fraction = candidate[candidate.index(after: firstDot)...]
+            return fraction.count <= maximumFractionDigits
+        }
+        if commaCount > 1 {
+            return isValidGroupedInteger(candidate, separator: ",")
+        }
+        if commaCount == 1 {
+            let decimalSeparator = locale.decimalSeparator ?? "."
+            let groupingSeparator = locale.groupingSeparator ?? ","
+            if decimalSeparator == "." && groupingSeparator == "," && isValidGroupedInteger(candidate, separator: ",") {
+                return true
+            }
+            let pieces = candidate.split(separator: ",", omittingEmptySubsequences: false)
+            return pieces.count == 2 && pieces[1].count <= maximumFractionDigits
+        }
+        let pieces = candidate.split(separator: ".", omittingEmptySubsequences: false)
+        return pieces.count <= 1 || pieces[1].count <= maximumFractionDigits
+    }
+
+    private static func isValidGroupedInteger(_ text: String, separator: Character) -> Bool {
+        let groups = text.split(separator: separator, omittingEmptySubsequences: false)
+        guard groups.count >= 2,
+              let first = groups.first,
+              (1...3).contains(first.count),
+              first.first != "0",
+              first.allSatisfy({ $0.isASCII && $0.isNumber }) else {
+            return false
+        }
+        return groups.dropFirst().allSatisfy { group in
+            group.count == 3 && group.allSatisfy({ $0.isASCII && $0.isNumber })
+        }
+    }
+}
+
 enum TrainingFormatters {
     static func weight(_ value: Double) -> String {
-        value.formatted(.number.precision(.fractionLength(0...3)))
+        value.formatted(.number.grouping(.never).precision(.fractionLength(0...3)))
     }
 
     static func duration(from start: Date, to end: Date) -> String {

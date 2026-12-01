@@ -375,7 +375,7 @@ final class EditableTrainingPlanUITests: XCTestCase {
         let replace = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "计划-替换-")).firstMatch
         reveal(replace, in: app)
         replace.tap()
-        let choice = app.buttons["计划编辑-有氧选项-椭圆机连续训练"]
+        let choice = app.buttons["计划编辑-有氧选项-椭圆机"]
         if !choice.waitForExistence(timeout: 3) {
             let openChoice = app.buttons["计划编辑-有氧项目"]
             reveal(openChoice, in: app)
@@ -392,14 +392,14 @@ final class EditableTrainingPlanUITests: XCTestCase {
         reveal(save, in: app)
         save.tap()
         XCTAssertTrue(app.staticTexts["计划-标题"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.staticTexts["计划-标题"].label, "椭圆机连续训练")
+        XCTAssertEqual(app.staticTexts["计划-标题"].label, "椭圆机")
         app.navigationBars["查看计划"].buttons.firstMatch.tap()
         XCTAssertFalse(app.buttons["训练-查看计划-" + bike].exists)
         let record = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练-记录有氧-")).firstMatch
         reveal(record, in: app)
         record.tap()
         XCTAssertTrue(app.navigationBars["记录有氧"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["训练记录-动作"].label.contains("椭圆机连续训练"))
+        XCTAssertTrue(app.buttons["训练记录-动作"].label.contains("椭圆机"))
         let minutes = app.textFields["有氧-实际分钟"]
         reveal(minutes, in: app)
         minutes.tap()
@@ -415,7 +415,7 @@ final class EditableTrainingPlanUITests: XCTestCase {
         reveal(recordSummary, in: app)
         recordSummary.tap()
         XCTAssertTrue(app.navigationBars["训练总结"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["椭圆机连续训练"].exists)
+        XCTAssertTrue(app.staticTexts["椭圆机"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["有氧-实际摘要"].label.contains("40 分钟"))
     }
 

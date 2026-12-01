@@ -23,11 +23,21 @@ enum ConfirmedTrainingPlanUITestFixture {
             return
         }
         guard isEnabled else { return }
-        guard let program = try context.fetch(FetchDescriptor<FatLossProgram>()).first else { return }
         let today = FatLossCalendar.day(.now)
         let weekday = FatLossCalendar.calendar.component(.weekday, from: today)
         let start = FatLossCalendar.adding(-((weekday + 5) % 7), to: today)
-        program.startDate = start
+        let program: FatLossProgram
+        if let existing = try context.fetch(FetchDescriptor<FatLossProgram>()).first {
+            program = existing
+            program.startDate = start
+        } else {
+            let created = FatLossProgram(
+                startDate: start,
+                endDate: FatLossCalendar.adding(91, to: start)
+            )
+            context.insert(created)
+            program = created
+        }
         var preference = TrainingPreferenceSnapshot.postTravelRestoration
         preference.revisionCode = "TP-IMPORT-UI"
         preference.strengthDaysPerWeek = 1

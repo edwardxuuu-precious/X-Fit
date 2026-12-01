@@ -7,11 +7,6 @@ struct ExercisePickerSheet: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
-    @Query(sort: \WorkoutSession.startedAt, order: .reverse) private var sessions: [WorkoutSession]
-    @Query private var sessionExercises: [SessionExercise]
-    @Query private var setLogs: [SetLog]
-    @Query private var schedules: [ScheduledWorkout]
-    @Query private var preferences: [TrainingPreferenceRevision]
 
     private let title: String
     private let initialMuscleGroup: String
@@ -23,10 +18,11 @@ struct ExercisePickerSheet: View {
 
     @State private var searchText: String
     @State private var cachedSearchResults: [Exercise] = []
+    @State private var cachedDuplicateNames: Set<String> = []
+    @State private var cachedGroupedMemberIDs: Set<UUID> = []
     @State private var showExerciseEditor = false
     @State private var editingExercise: Exercise?
     @State private var explainedExercise: Exercise?
-    @State private var showEquipmentRecognition = false
     @State private var pendingSelection: Exercise?
     @State private var pendingSetupExercise: Exercise?
     @State private var errorMessage: String?
@@ -72,7 +68,8 @@ struct ExercisePickerSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        let visibleExercises = availableExercises
+        return NavigationStack {
             List {
                 Section {
                     SprintPageHeader(title: title, icon: "dumbbell")
@@ -99,24 +96,13 @@ struct ExercisePickerSheet: View {
                     if !selectedGroups.isEmpty {
                         Button("清除肌群筛选") { selectedGroups.removeAll() }.font(.caption)
                     }
-                    if !existingCatalogOnly {
-                        NavigationLink {
-                            ExternalExerciseCatalogView(initialQuery: searchText,
-                                excludedExerciseIDs: excludedExerciseIDs) { exercise in
-                                selectAndDismiss(exercise)
-                            }
-                        } label: {
-                            Label("扩展动作库 · 1,324", systemImage: "books.vertical")
-                        }
-                        .accessibilityIdentifier("打开扩展动作库")
-                    }
                 }
-                if availableExercises.isEmpty {
+                if visibleExercises.isEmpty {
                     emptyState
                         .listRowBackground(Color.clear)
                 } else {
                     Section {
-                        ForEach(availableExercises) { exercise in
+                        ForEach(visibleExercises) { exercise in
                             exerciseButton(exercise)
                         }
                     } footer: {
@@ -142,7 +128,7 @@ struct ExercisePickerSheet: View {
                 else { WorkoutInputProfiler.shared.stop(owner: profilingOwner) }
             }
             .onChange(of: searchText) { _, _ in refreshSearchResults() }
-            .onChange(of: exercises.map(ExerciseSearchRevision.init)) { _, _ in refreshSearchResults() }
+            .onChange(of: exercisesCatalogToken) { _, _ in refreshSearchResults() }
             .onChange(of: excludedExerciseIDs) { _, _ in refreshSearchResults() }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -151,12 +137,7 @@ struct ExercisePickerSheet: View {
                     Button("取消") { dismiss() }
                 }
                 if !existingCatalogOnly {
-                    ToolbarItemGroup(placement: .primaryAction) {
-                        Button {
-                            showEquipmentRecognition = true
-                        } label: {
-                            Label("拍照识别器械", systemImage: "camera.viewfinder")
-                        }
+                    ToolbarItem(placement: .primaryAction) {
                         Button {
                             KeyboardDismissal.dismiss()
                             showExerciseEditor = true
@@ -185,12 +166,6 @@ struct ExercisePickerSheet: View {
                         onClose: { explainedExercise = nil })
                 }
             }
-            .sheet(isPresented: $showEquipmentRecognition) {
-            EquipmentRecognitionSheet(defaultSetCount: defaultSetCount, excludedExerciseIDs: excludedExerciseIDs) { exercise, draft in
-                showEquipmentRecognition = false
-                finishConfiguredSelection(exercise, draft: draft)
-            }
-        }
             .sheet(item: $pendingSetupExercise) { exercise in
             ExerciseSetupSheet(
                 exercise: exercise,
@@ -256,25 +231,64 @@ struct ExercisePickerSheet: View {
         .padding(.vertical, 24)
     }
 
+    private var exercisesCatalogToken: Int {
+        var hasher = Hasher()
+        hasher.combine(exercises.count)
+        for exercise in exercises {
+            hasher.combine(exercise.id)
+            hasher.combine(exercise.updatedAt)
+            hasher.combine(exercise.isArchived)
+            hasher.combine(exercise.name)
+            hasher.combine(exercise.muscleGroup)
+            hasher.combine(exercise.equipment)
+            hasher.combine(exercise.retiredExerciseIDsJSON)
+        }
+        return hasher.finalize()
+    }
+
     private func refreshSearchResults() {
+        cachedDuplicateNames = ExerciseSelectionCatalog.duplicateDisplayNames(in: exercises)
+        cachedGroupedMemberIDs = ExerciseSelectionCatalog.validatedGroupMemberIDs(in: exercises)
         cachedSearchResults = ExerciseSelectionCatalog.options(
             in: exercises, query: searchText, excluding: excludedExerciseIDs
         )
     }
 
     private func setupDraft(for exercise: Exercise) -> ExerciseSetupDraft {
-        ExerciseSetupDraft.suggested(
-            for: exercise, sessions: sessions, sessionExercises: sessionExercises,
+        let familyIDs = Array(exercise.historyIdentityIDs)
+        let snapshots = (try? modelContext.fetch(FetchDescriptor<SessionExercise>(
+            predicate: #Predicate { familyIDs.contains($0.exerciseID) }
+        ))) ?? []
+        let sessionIDs = Array(Set(snapshots.map(\.sessionID)))
+        let completedStatus = WorkoutSessionStatus.completed.rawValue
+        let sessions = sessionIDs.isEmpty ? [] : ((try? modelContext.fetch(FetchDescriptor<WorkoutSession>(
+            predicate: #Predicate { sessionIDs.contains($0.id) && $0.statusRaw == completedStatus },
+            sortBy: [SortDescriptor(\WorkoutSession.startedAt, order: .reverse)]
+        ))) ?? [])
+        let snapshotIDs = snapshots.map(\.id)
+        let setLogs = snapshotIDs.isEmpty ? [] : ((try? modelContext.fetch(FetchDescriptor<SetLog>(
+            predicate: #Predicate { snapshotIDs.contains($0.sessionExerciseID) && $0.isCompleted && !$0.isWarmup }
+        ))) ?? [])
+        let scheduleIDs = Array(Set(sessions.compactMap(\.scheduledWorkoutID)))
+        let schedules = scheduleIDs.isEmpty ? [] : ((try? modelContext.fetch(FetchDescriptor<ScheduledWorkout>(
+            predicate: #Predicate { scheduleIDs.contains($0.id) }
+        ))) ?? [])
+        let preferences = (try? modelContext.fetch(FetchDescriptor<TrainingPreferenceRevision>())) ?? []
+        let effectivePreference = TrainingPreferenceService.effective(preferences)?.snapshot
+        return ExerciseSetupDraft.suggested(
+            for: exercise, sessions: sessions, sessionExercises: snapshots,
             setLogs: setLogs, schedules: schedules,
             fallbackSets: defaultSetCount
-                ?? TrainingPreferenceService.effective(preferences)?.snapshot?.defaultSetCount(for: exercise.muscleGroup) ?? 3,
+                ?? effectivePreference?.defaultSetCount(for: exercise.muscleGroup) ?? 3,
             preferredSetCount: defaultSetCount,
-            defaultPattern: TrainingPreferenceService.effective(preferences)?.snapshot?.defaultPattern(for: exercise) ?? .fixed
+            defaultPattern: effectivePreference?.defaultPattern(for: exercise) ?? .fixed
         ).withSetCount(defaultSetCount)
     }
 
     private func exerciseButton(_ exercise: Exercise) -> some View {
-        let mergedPrimary = ExerciseCatalogService.mergedPrimary(for: exercise, among: exercises)
+        let mergedPrimary = exercise.isArchived
+            ? ExerciseCatalogService.mergedPrimary(for: exercise, among: exercises)
+            : nil
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 12))
@@ -286,14 +300,15 @@ struct ExercisePickerSheet: View {
             }
         }
         return layout {
-            ExerciseArtworkView(exerciseID: exercise.id, name: exercise.name, previewTitle: exercise.displayName)
-                .onTapGesture(perform: select)
-
             Button(action: select) {
                 HStack(spacing: 12) {
+                    ExerciseArtworkView(exerciseID: exercise.id, name: exercise.name, previewTitle: exercise.displayName)
+                        .accessibilityHidden(true)
+
                     Image(systemName: exercise.isArchived ? "arrow.uturn.backward.circle.fill" : "plus.circle.fill")
                         .font(.title3)
                         .foregroundStyle(exercise.isArchived ? .orange : AppTheme.ink)
+                        .accessibilityHidden(true)
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 7) {
@@ -326,7 +341,12 @@ struct ExercisePickerSheet: View {
                         if let summary = ExerciseCatalogService.muscleSummary(for: exercise) {
                             Text(summary).font(.caption2).foregroundStyle(.secondary)
                         }
-                        if let distinction = ExerciseSelectionCatalog.distinction(for: exercise, in: exercises) {
+                        if let distinction = ExerciseSelectionCatalog.distinction(
+                            for: exercise,
+                            in: exercises,
+                            duplicateNames: cachedDuplicateNames,
+                            groupedMemberIDs: cachedGroupedMemberIDs
+                        ) {
                             Text(distinction).font(.caption2).foregroundStyle(.secondary)
                                 .accessibilityIdentifier("exercise-picker-distinction-\(exercise.id.uuidString)")
                         }

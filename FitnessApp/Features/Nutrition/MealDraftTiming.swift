@@ -49,6 +49,13 @@ struct MealDraftTiming {
     }
     mutating func userSetMealType(_ value: MealType) { mealType = value; mealTypeWasEdited = true }
     mutating func confirmDisplayedTime() { timeWasEdited = true; timeConfirmed = true; origin = .user }
+    mutating func resetIfEmpty() {
+        firstSource = nil
+        if !timeWasEdited {
+            origin = .awaitingPhoto
+            timeConfirmed = false
+        }
+    }
     var canSave: Bool { timeConfirmed }
     var hasUserEdits: Bool { timeWasEdited || mealTypeWasEdited }
     var explanation: String {

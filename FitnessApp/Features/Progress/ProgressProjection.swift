@@ -78,6 +78,7 @@ struct ProgressProjection {
 
     @MainActor static func read(sessions: [WorkoutSession], snapshots: [SessionExercise], sets: [SetLog],
                                schedules: [ScheduledWorkout], rope: [JumpRopeEntry], measurements: [BodyMeasurement],
+                               exercises: [Exercise] = [],
                                asOf: Date = .now, calendar input: Calendar = .current) -> Self {
         var calendar = input
         calendar.firstWeekday = 2
@@ -89,11 +90,26 @@ struct ProgressProjection {
         let uniquePlans = unique(schedules, id: \.id)
         let uniqueRope = unique(rope, id: \.id)
         let uniqueSets = unique(sets, id: \.id)
+        let resolvedCatalog = ExerciseIdentityIndex.resolvedCatalog(exercises)
+        func canonicalExerciseID(_ id: UUID) -> UUID {
+            resolvedCatalog[id]?.id ?? id
+        }
         let snapshotByID = Dictionary(uniqueKeysWithValues: unique(snapshots, id: \.id).map { ($0.id, $0) })
         let planByID = Dictionary(uniqueKeysWithValues: uniquePlans.map { ($0.id, $0) })
-        func day(_ session: WorkoutSession) -> Date {
+        let supersededScheduleIDs = ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: uniquePlans)
+        var sessionDayByID: [UUID: Date] = [:]
+        sessionDayByID.reserveCapacity(uniqueSessions.count)
+        var sessionsByLocalDay: [String: [WorkoutSession]] = [:]
+        var sessionLocalDayByID: [UUID: String] = [:]
+        for session in uniqueSessions {
             let key = TrainingHistoryDate.localDay(session, schedule: session.scheduledWorkoutID.flatMap { planByID[$0] }, timeZone: calendar.timeZone)
-            return calendar.startOfDay(for: TrainingLocalDate.date(key, timeZone: calendar.timeZone) ?? session.plannedDate)
+            let resolvedDate = calendar.startOfDay(for: TrainingLocalDate.date(key, timeZone: calendar.timeZone) ?? session.plannedDate)
+            sessionDayByID[session.id] = resolvedDate
+            sessionLocalDayByID[session.id] = key
+            sessionsByLocalDay[key, default: []].append(session)
+        }
+        func day(_ session: WorkoutSession) -> Date {
+            sessionDayByID[session.id] ?? calendar.startOfDay(for: session.plannedDate)
         }
         let completed = uniqueSessions.filter { $0.status == .completed && day($0) <= today }
         let completedByID = Dictionary(uniqueKeysWithValues: completed.map { ($0.id, $0) })
@@ -101,20 +117,69 @@ struct ProgressProjection {
             CardioWorkoutPresentation.symbol(name: $0.exerciseName, muscle: $0.muscleGroup,
                 equipment: $0.equipmentSnapshot ?? "", unit: $0.volumeUnit) != nil
         }.map(\.id))
-        let cardioSessionIDs = Set(snapshotByID.values.filter { cardioSnapshotIDs.contains($0.id) }.map(\.sessionID))
-        let strengthSessionIDs = Set(snapshotByID.values.filter { !cardioSnapshotIDs.contains($0.id) }.map(\.sessionID))
-        let mixedSessionIDs = cardioSessionIDs.intersection(strengthSessionIDs)
         let actualSets = uniqueSets.filter { log in
             guard log.isCompleted, !log.isWarmup, completedByID[log.sessionID] != nil,
                   let item = snapshotByID[log.sessionExerciseID] else { return false }
             return item.sessionID == log.sessionID && item.exerciseID == log.exerciseID
         }
+        let actualSetsBySessionID = Dictionary(grouping: actualSets, by: \.sessionID)
+        let snapshotsBySessionID = Dictionary(grouping: Array(snapshotByID.values), by: \.sessionID)
+        var cardioSessionIDs = Set<UUID>()
+        var strengthSessionIDs = Set<UUID>()
+        for session in completed {
+            if let sessionActuals = actualSetsBySessionID[session.id], !sessionActuals.isEmpty {
+                if sessionActuals.contains(where: { cardioSnapshotIDs.contains($0.sessionExerciseID) }) {
+                    cardioSessionIDs.insert(session.id)
+                }
+                if sessionActuals.contains(where: { !cardioSnapshotIDs.contains($0.sessionExerciseID) }) {
+                    strengthSessionIDs.insert(session.id)
+                }
+            } else if let sessionSnapshots = snapshotsBySessionID[session.id] {
+                if sessionSnapshots.contains(where: { cardioSnapshotIDs.contains($0.id) }) {
+                    cardioSessionIDs.insert(session.id)
+                }
+                if sessionSnapshots.contains(where: { !cardioSnapshotIDs.contains($0.id) }) {
+                    strengthSessionIDs.insert(session.id)
+                }
+            }
+        }
+        let mixedSessionIDs = cardioSessionIDs.intersection(strengthSessionIDs)
         let strengthSets = actualSets.filter { !cardioSnapshotIDs.contains($0.sessionExerciseID) }
+        let strengthSetsByExerciseID = Dictionary(grouping: strengthSets) { canonicalExerciseID($0.exerciseID) }
+        let actualCardioSetsBySessionID = Dictionary(
+            grouping: actualSets.filter { cardioSnapshotIDs.contains($0.sessionExerciseID) },
+            by: \.sessionID
+        )
+        var normalizedEquipmentBySnapshotID: [UUID: String] = [:]
+        normalizedEquipmentBySnapshotID.reserveCapacity(snapshotByID.count)
+        for (snapshotID, snapshot) in snapshotByID {
+            if let stored = normalizedEquipment(snapshot.equipmentSnapshot) {
+                normalizedEquipmentBySnapshotID[snapshotID] = stored
+                continue
+            }
+            guard let scheduleID = completedByID[snapshot.sessionID]?.scheduledWorkoutID,
+                  let schedule = planByID[scheduleID] else { continue }
+            let raw = schedule.planSnapshot
+                .first(where: { $0.exerciseID == snapshot.exerciseID && $0.volumeUnit == snapshot.volumeUnit })?
+                .equipment
+            if let normalized = normalizedEquipment(raw) {
+                normalizedEquipmentBySnapshotID[snapshotID] = normalized
+            }
+        }
         func evidence(_ log: SetLog) -> ProgressEvidence {
             let item = snapshotByID[log.sessionExerciseID]!
             let date = day(completedByID[log.sessionID]!)
             let kind = log.reductionOrder.map { "递减子组 \($0)" } ?? "工作组 \(log.setNumber)"
-            let amount = item.volumeUnit.recordsSingleAmount ? "\(log.actualReps) \(item.volumeUnit.symbol)" : "\(log.isActualWeightBlank ? "负重未知" : TrainingFormatters.weight(log.actualWeight) + " " + item.volumeUnit.symbol) × \(log.actualReps)"
+            let amount: String
+            if item.volumeUnit.recordsSingleAmount {
+                amount = "\(log.actualReps) \(item.volumeUnit.symbol)"
+            } else if item.volumeUnit == .bodyweight {
+                amount = log.isActualWeightBlank || log.actualWeight <= 0
+                    ? "自重 × \(log.actualReps)"
+                    : "自重 \(TrainingFormatters.weight(log.actualWeight)) kg × \(log.actualReps)"
+            } else {
+                amount = "\(log.isActualWeightBlank ? "负重未知" : TrainingFormatters.weight(log.actualWeight) + " " + item.volumeUnit.symbol) × \(log.actualReps)"
+            }
             return ProgressEvidence(id: log.id.uuidString, title: "\(date.formatted(date: .abbreviated, time: .omitted)) · \(item.displayName)",
                 detail: "\(kind) · \(amount)\n组 ID \(log.id.uuidString)\n动作 ID \(log.exerciseID.uuidString)", sessionID: log.sessionID)
         }
@@ -122,14 +187,49 @@ struct ProgressProjection {
             let item = snapshotByID[log.sessionExerciseID]!
             let mapped = MuscleCoverageService.groups(in: item.muscleGroup)
             let original = item.muscleGroup.trimmingCharacters(in: .whitespacesAndNewlines)
-            return WorkSet(id: log.id, sessionID: log.sessionID, exerciseID: log.exerciseID, name: item.displayName,
+            return WorkSet(id: log.id, sessionID: log.sessionID, exerciseID: canonicalExerciseID(log.exerciseID), name: item.displayName,
                 date: day(completedByID[log.sessionID]!), groups: mapped.isEmpty ? [original.isEmpty ? "未标注肌群" : original] : mapped, evidence: evidence(log))
         }
+        let plansByLocalDay = Dictionary(grouping: uniquePlans) {
+            TrainingScheduleDate.localDay($0, timeZone: calendar.timeZone)
+        }
+        let ropeByLocalDay = Dictionary(grouping: uniqueRope) { entry -> String in
+            if let explicit = entry.trainingLocalDay { return explicit }
+            if let id = entry.scheduledWorkoutID, let schedule = planByID[id] {
+                return TrainingScheduleDate.localDay(schedule, timeZone: calendar.timeZone)
+            }
+            return TrainingLocalDate.key(entry.date, timeZone: calendar.timeZone)
+        }
+        var crossDayRepresentedScheduleIDs = Set<UUID>()
+        for session in uniqueSessions where session.status != .discarded {
+            if let scheduleID = session.scheduledWorkoutID, let schedule = planByID[scheduleID] {
+                let scheduleDay = TrainingScheduleDate.localDay(schedule, timeZone: calendar.timeZone)
+                if let actualDay = sessionLocalDayByID[session.id], actualDay != scheduleDay {
+                    crossDayRepresentedScheduleIDs.insert(scheduleID)
+                }
+            }
+        }
+        for entry in uniqueRope {
+            if let scheduleID = entry.scheduledWorkoutID, let schedule = planByID[scheduleID] {
+                let scheduleDay = TrainingScheduleDate.localDay(schedule, timeZone: calendar.timeZone)
+                let entryDay = entry.trainingLocalDay ?? TrainingLocalDate.key(entry.date, timeZone: calendar.timeZone)
+                if entryDay != scheduleDay {
+                    crossDayRepresentedScheduleIDs.insert(scheduleID)
+                }
+            }
+        }
+        let excludedScheduleIDs = supersededScheduleIDs.union(crossDayRepresentedScheduleIDs)
         let days = (0..<7).map { offset -> Day in
             let date = shifted(weekStart, offset)
             let localDay = TrainingLocalDate.key(date, timeZone: calendar.timeZone)
-            let entries = TrainingLocalDayEntries(localDay: localDay, schedules: uniquePlans, sessions: uniqueSessions,
-                jumpRopeEntries: uniqueRope, timeZone: calendar.timeZone).entries
+            let entries = TrainingLocalDayEntries(
+                localDay: localDay,
+                schedules: plansByLocalDay[localDay] ?? [],
+                sessions: sessionsByLocalDay[localDay] ?? [],
+                jumpRopeEntries: ropeByLocalDay[localDay] ?? [],
+                excludedScheduleIDs: excludedScheduleIDs,
+                timeZone: calendar.timeZone
+            ).entries
             var done = 0, planned = 0, inProgress = 0
             let rows = entries.map { entry -> ProgressEvidence in
                 switch entry {
@@ -150,14 +250,20 @@ struct ProgressProjection {
             return Day(date: date, entries: rows, completed: done, planned: planned, inProgress: inProgress)
         }
         let weeklySessions = completed.filter { day($0) >= weekStart && day($0) < weekEnd }
-        let weeklyRope = uniqueRope.filter {
-            let key = TrainingJumpRopeDate.localDay($0, schedules: uniquePlans, timeZone: calendar.timeZone)
+        let weeklyRope = uniqueRope.filter { entry in
+            let key: String
+            if let explicit = entry.trainingLocalDay { key = explicit }
+            else if let id = entry.scheduledWorkoutID, let schedule = planByID[id] {
+                key = TrainingScheduleDate.localDay(schedule, timeZone: calendar.timeZone)
+            } else {
+                key = TrainingLocalDate.key(entry.date, timeZone: calendar.timeZone)
+            }
             guard let date = TrainingLocalDate.date(key, timeZone: calendar.timeZone) else { return false }
             return date >= weekStart && date < weekEnd && calendar.startOfDay(for: date) <= today
         }
         let weeklyPlans = uniquePlans.filter {
             let date = TrainingScheduleDate.displayDate($0, timeZone: calendar.timeZone)
-            return date >= weekStart && date < weekEnd && $0.status != .skipped
+            return date >= weekStart && date < weekEnd && $0.status != .skipped && !supersededScheduleIDs.contains($0.id)
         }
         let represented = Set(completed.compactMap(\.scheduledWorkoutID) + uniqueRope.compactMap(\.scheduledWorkoutID))
         let durationKinds = ["力量用时 · 含休息", "有氧实际时长", "跳绳有效时长", "跳绳含休息时长", "跳绳旧口径时长", "混合场次用时 · 含休息"]
@@ -175,9 +281,8 @@ struct ProgressProjection {
                         let difference = session.completedAt.map { $0.timeIntervalSince(session.startedAt) }
                         seconds = difference.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
                     } else {
-                        let total = actualSets.filter {
-                            $0.sessionID == session.id && cardioSnapshotIDs.contains($0.sessionExerciseID)
-                        }.reduce(0.0) { $0 + Double(max(0, $1.actualReps)) }
+                        let total = (actualCardioSetsBySessionID[session.id] ?? [])
+                            .reduce(0.0) { $0 + Double(max(0, $1.actualReps)) }
                         seconds = total > 0 ? total : nil
                     }
                     if let seconds { values.append(seconds) } else { missing += 1 }
@@ -196,7 +301,7 @@ struct ProgressProjection {
             return Duration(id: label, rows: rows, seconds: values.isEmpty ? nil : values.reduce(0, +), missing: missing)
         }
         let performanceSnapshots = snapshotByID.values.filter { completedByID[$0.sessionID] != nil && !cardioSnapshotIDs.contains($0.id) }
-        let performanceGroups = Dictionary(grouping: performanceSnapshots, by: \.exerciseID)
+        let performanceGroups = Dictionary(grouping: performanceSnapshots) { canonicalExerciseID($0.exerciseID) }
         let performances: [Performance] = performanceGroups.map { exerciseID, exerciseSnapshots -> Performance in
             let orderedSnapshots = exerciseSnapshots.sorted {
                 let left = completedByID[$0.sessionID]!.startedAt, right = completedByID[$1.sessionID]!.startedAt
@@ -206,7 +311,7 @@ struct ProgressProjection {
             }
             let latestSessionID = orderedSnapshots.last!.sessionID
             let latestItem = orderedSnapshots.first { $0.sessionID == latestSessionID }!
-            let ordered = strengthSets.filter { $0.exerciseID == exerciseID }.sorted {
+            let ordered = (strengthSetsByExerciseID[exerciseID] ?? []).sorted {
                 let left = completedByID[$0.sessionID]!.startedAt, right = completedByID[$1.sessionID]!.startedAt
                 if left != right { return left < right }
                 if $0.sessionID != $1.sessionID { return $0.sessionID.uuidString < $1.sessionID.uuidString }
@@ -215,21 +320,22 @@ struct ProgressProjection {
             let latestSessionLogs = ordered.filter { $0.sessionID == latestSessionID && $0.reductionOrder == nil }
             let first = latestSessionLogs.first
             let item = first.flatMap { snapshotByID[$0.sessionExerciseID] } ?? latestItem
-            let reason = first.map { comparisonReason($0, snapshot: item, sessions: completed, schedules: uniquePlans) } ?? "最新训练没有常规工作组"
-            guard let first, reason == nil else {
+            let displayName = resolvedCatalog[exerciseID]?.displayName ?? item.displayName
+            let reason = first.map { comparisonReason($0, snapshot: item, normalizedEquipment: normalizedEquipmentBySnapshotID[item.id]) } ?? "最新训练没有常规工作组"
+            guard let first, reason == nil, let equipment = normalizedEquipmentBySnapshotID[item.id] else {
                 var sources = first.map { [evidence($0)] } ?? ordered.filter { $0.sessionID == latestSessionID }.map { evidence($0) }
                 if sources.isEmpty {
-                    sources = [ProgressEvidence(id: latestItem.id.uuidString, title: latestItem.displayName,
+                    sources = [ProgressEvidence(id: latestItem.id.uuidString, title: displayName,
                         detail: "最新已完成场次没有实际常规工作组。\n动作快照 ID \(latestItem.id.uuidString)", sessionID: latestSessionID)]
                 }
-                return Performance(id: exerciseID, name: item.displayName, basis: "第 1 常规工作组", points: [], unavailable: reason,
+                return Performance(id: exerciseID, name: displayName, basis: "第 1 常规工作组", points: [], unavailable: reason,
                     evidence: sources)
             }
-            let equipment = normalizedEquipment(WorkoutHistoryResolver.equipment(for: item, sessions: completed, schedules: uniquePlans))!
             let points: [Point] = Dictionary(grouping: ordered.filter { $0.reductionOrder == nil }, by: \.sessionID).values.compactMap { rows -> Point? in
                 guard let log = rows.first, let snapshot = snapshotByID[log.sessionExerciseID],
-                      comparisonReason(log, snapshot: snapshot, sessions: completed, schedules: uniquePlans) == nil,
-                      normalizedEquipment(WorkoutHistoryResolver.equipment(for: snapshot, sessions: completed, schedules: uniquePlans)) == equipment,
+                      let snapshotEquipment = normalizedEquipmentBySnapshotID[snapshot.id],
+                      comparisonReason(log, snapshot: snapshot, normalizedEquipment: snapshotEquipment) == nil,
+                      snapshotEquipment == equipment,
                       snapshot.volumeUnit == item.volumeUnit, log.actualWeight == first.actualWeight,
                       log.actualWeightSideRaw == first.actualWeightSideRaw, log.actualRepsSideRaw == first.actualRepsSideRaw else { return nil }
                 return Point(id: log.id, date: day(completedByID[log.sessionID]!), value: Double(log.actualReps), evidence: evidence(log), observedAt: completedByID[log.sessionID]!.startedAt)
@@ -239,10 +345,12 @@ struct ProgressProjection {
             }
             let weightSide = MeasurementSide(rawValue: first.actualWeightSideRaw!)!.title
             let repsSide = MeasurementSide(rawValue: first.actualRepsSideRaw!)!.title
-            let loadLabel = TrainingFormatters.weight(first.actualWeight) + " " + item.volumeUnit.symbol
+            let loadLabel = item.volumeUnit == .bodyweight
+                ? "自重 \(TrainingFormatters.weight(first.actualWeight)) kg"
+                : "\(TrainingFormatters.weight(first.actualWeight)) \(item.volumeUnit.symbol)"
             let basis = loadLabel + " · " + equipment + " · 第 1 常规组\n重量" + weightSide + "／次数" + repsSide
             let sources: [ProgressEvidence] = points.map { $0.evidence }
-            return Performance(id: exerciseID, name: item.displayName, basis: basis,
+            return Performance(id: exerciseID, name: displayName, basis: basis,
                 points: points, unavailable: nil, evidence: sources)
         }.sorted { $0.name == $1.name ? $0.id.uuidString < $1.id.uuidString : $0.name < $1.name }
         let representatives = BodyMeasurementService.dailyRepresentativeWeights(from: measurements.filter { $0.date <= asOf }, calendar: calendar)
@@ -283,8 +391,8 @@ struct ProgressProjection {
               !["", "器械", "机器", "其他", "未知", "未记录", "unknown", "not recorded", "n/a"].contains(value) else { return nil }
         return value
     }
-    private static func comparisonReason(_ log: SetLog, snapshot: SessionExercise, sessions: [WorkoutSession], schedules: [ScheduledWorkout]) -> String? {
-        guard normalizedEquipment(WorkoutHistoryResolver.equipment(for: snapshot, sessions: sessions, schedules: schedules)) != nil else { return "最新记录的器械未知" }
+    private static func comparisonReason(_ log: SetLog, snapshot: SessionExercise, normalizedEquipment: String?) -> String? {
+        guard normalizedEquipment != nil else { return "最新记录的器械未知" }
         guard let weight = log.actualWeightSideRaw.flatMap(MeasurementSide.init(rawValue:)), weight != .unknown,
               let reps = log.actualRepsSideRaw.flatMap(MeasurementSide.init(rawValue:)), reps != .unknown else { return "最新记录的实际侧别未知" }
         guard snapshot.volumeUnit == .kilogram || snapshot.volumeUnit == .bodyweight else { return "此计量单位暂不提供同负重次数曲线" }

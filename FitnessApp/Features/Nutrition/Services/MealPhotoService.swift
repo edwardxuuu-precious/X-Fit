@@ -2,16 +2,67 @@ import CryptoKit
 import Foundation
 import ImageIO
 import SwiftData
+import UIKit
 
 /// Owns persistent local photo files. No operation uploads an image.
 @MainActor
 struct MealPhotoService {
-    static let maximumPhotosPerMeal = 12
-    static let maximumPhotoBytes = 20 * 1_024 * 1_024
+    nonisolated static let maximumPhotosPerMeal = 12
+    nonisolated static let maximumPhotoBytes = 20 * 1_024 * 1_024
+    nonisolated(unsafe) private static let displayImageCache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 128
+        cache.totalCostLimit = 24 * 1_024 * 1_024
+        return cache
+    }()
     private let injectedRootURL: URL?
 
     nonisolated init(rootURL: URL? = nil) {
         injectedRootURL = rootURL
+    }
+
+    nonisolated static func cachedDisplayImage(for attachment: MealPhotoAttachment, maxPixelSize: Int) -> UIImage? {
+        let key = "\(attachment.id.uuidString):\(maxPixelSize)" as NSString
+        return displayImageCache.object(forKey: key)
+    }
+
+    /// Reads, verifies integrity, and downsamples off the main thread without decoding the full bitmap.
+    nonisolated static func loadDisplayImage(
+        url: URL,
+        attachment: MealPhotoAttachment,
+        maxPixelSize: Int
+    ) throws -> UIImage {
+        let key = "\(attachment.id.uuidString):\(maxPixelSize)" as NSString
+        if let cached = displayImageCache.object(forKey: key) {
+            return cached
+        }
+        guard let data = try? Data(contentsOf: url) else { throw MealPhotoError.corruptPhoto }
+        guard attachment.byteCount == data.count,
+              attachment.sha256 == Self.digest(data),
+              let timeZone = TimeZone(identifier: attachment.timeZoneIdentifier),
+              MealLocalDay.string(for: attachment.capturedAt, timeZone: timeZone) == attachment.localDay else {
+            throw MealPhotoError.corruptPhoto
+        }
+        guard !data.isEmpty, data.count <= Self.maximumPhotoBytes,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetCount(source) == 1,
+              CGImageSourceGetType(source) as String? == "public.jpeg" else {
+            throw MealPhotoError.invalidPhoto
+        }
+        let targetPixels = max(64, maxPixelSize)
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: targetPixels
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            throw MealPhotoError.corruptPhoto
+        }
+        let image = UIImage(cgImage: cgImage)
+        let cost = max(1, cgImage.bytesPerRow * cgImage.height)
+        displayImageCache.setObject(image, forKey: key, cost: cost)
+        return image
     }
 
     private var rootURL: URL {

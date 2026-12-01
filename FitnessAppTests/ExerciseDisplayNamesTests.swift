@@ -378,18 +378,6 @@ final class ExerciseSelectionCatalogTests: XCTestCase {
         XCTAssertEqual(snapshots.map(\.exerciseID), [raiseID, aliasID])
     }
 
-    func testExternalRawMatchAndCreationProtectionDoNotBecomeSelectionApproval() throws {
-        let catalog = raises()
-        let entry = try XCTUnwrap(ExternalExerciseCatalogService.load().entries.first { $0.sourceID == "0334" })
-        let original = ExternalExerciseCatalogService.matches(for: entry, among: catalog)
-        XCTAssertEqual(Set(original.map { $0.exercise.id }), [raiseID, aliasID])
-        XCTAssertTrue(original.contains(where: \.isExact))
-        XCTAssertEqual(ExerciseSelectionCatalog.project(original.map(\.exercise), in: catalog).map(\.id), [raiseID])
-        XCTAssertTrue(ExerciseSelectionCatalog.project(original.map(\.exercise), in: catalog, excluding: [aliasID]).isEmpty)
-        let after = ExternalExerciseCatalogService.matches(for: entry, among: catalog)
-        XCTAssertEqual(original.map(\.isExact), after.map(\.isExact))
-        XCTAssertEqual(original.map { $0.exercise.id }, after.map { $0.exercise.id })
-    }
 
     func testExistingCanonicalArchivedAliasStillHonorsPrimaryExclusion() {
         let primary = Exercise(name: "坐姿器械臂屈伸", muscleGroup: "手臂", equipment: "器械",

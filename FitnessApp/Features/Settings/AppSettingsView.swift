@@ -18,9 +18,7 @@ struct AppSettingsView: View {
     @Environment(AppleWatchCyclingSync.self) private var cycling
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Query private var schedules: [ScheduledWorkout]
-    @Query private var bodyMeasurements: [BodyMeasurement]
-    @Query private var exercises: [Exercise]
+    @Environment(\.scenePhase) private var scenePhase
 
     @AppStorage(NotificationService.workoutEnabledKey) private var workoutRemindersEnabled = false
     @AppStorage(NotificationService.workoutHourKey) private var workoutReminderHour = 18
@@ -30,6 +28,8 @@ struct AppSettingsView: View {
 
     @State private var notificationStatus = "未检查"
     @State private var healthStatus = "未连接"
+    @State private var isImportingHealth = false
+    @State private var isBusyWithData = false
     @State private var backupURL: URL?
     @State private var csvURL: URL?
     @State private var showImporter = false
@@ -45,12 +45,13 @@ struct AppSettingsView: View {
         } set: { date in
             workoutReminderHour = Calendar.current.component(.hour, from: date)
             workoutReminderMinute = Calendar.current.component(.minute, from: date)
+            let schedules = fetchSchedulesForReminders()
             Task { await NotificationService.syncWorkoutReminders(schedules) }
         }
     }
 
     private var dataStorageDescription: String {
-        if CloudSyncRuntime.isConfigured {
+        if !CloudSyncRuntime.isDisabled {
             return "训练、营养和身体数据保存在本机，并通过你的私人 iCloud 自动同步。你仍可随时导出完整 JSON 备份或 CSV 训练记录。"
         }
         return "训练、营养和身体数据保存在本机。你仍可随时导出完整 JSON 备份或 CSV 训练记录。"
@@ -103,15 +104,17 @@ struct AppSettingsView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 28)
             }
-            .id(selectedMode)
         }
         .sprintPage()
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .task {
-            await refreshNotificationStatus()
-            healthStatus = healthKitEnabled ? "已授权；完成训练后写入 Apple 健康" : "未启用"
+            await refreshExternalStatuses()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active else { return }
+            Task { await refreshExternalStatuses() }
         }
         .fileImporter(
             isPresented: $showImporter,
@@ -126,7 +129,10 @@ struct AppSettingsView: View {
             titleVisibility: .visible
         ) {
             Button("导入缺失记录") { importPendingBackup() }
-            Button("取消", role: .cancel) { pendingBackupData = nil }
+            Button("取消", role: .cancel) {
+                pendingBackupData = nil
+                backupPreview = nil
+            }
         } message: {
             if let preview = backupPreview {
                 Text("将检查 \(preview.total) 条主要记录；相同 UUID 的现有数据会跳过，不会静默覆盖。")
@@ -259,9 +265,11 @@ struct AppSettingsView: View {
     private var healthActions: some View {
         Button(healthKitEnabled ? "重新授权" : "连接") { connectHealthKit() }
             .buttonStyle(SprintSecondaryButtonStyle())
+            .disabled(isImportingHealth)
         if healthKitEnabled {
-            Button("导入身体数据") { importHealthBodyData() }
+            Button(isImportingHealth ? "正在导入…" : "导入身体数据") { importHealthBodyData() }
                 .buttonStyle(SprintSecondaryButtonStyle())
+                .disabled(isImportingHealth)
         }
     }
 
@@ -270,9 +278,10 @@ struct AppSettingsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 SprintPageHeader(title: "数据", icon: "externaldrive")
                 Button { prepareBackup() } label: {
-                    Label("生成 JSON 备份", systemImage: "arrow.up.doc")
+                    Label(isBusyWithData ? "正在处理…" : "生成 JSON 备份", systemImage: "arrow.up.doc")
                 }
                 .buttonStyle(SprintPrimaryButtonStyle())
+                .disabled(isBusyWithData)
                 .accessibilityIdentifier("设置-生成备份")
                 if let backupURL {
                     ShareLink(item: backupURL) {
@@ -287,17 +296,17 @@ struct AppSettingsView: View {
                     settingsAction("导入历史训练", detail: "预览并核对逐组记录", icon: "square.and.arrow.down")
                 }.accessibilityIdentifier("设置-导入历史训练")
                 Divider().overlay(AppTheme.line).padding(.leading, 64)
-                NavigationLink { ProgramDataExportView().legacyTrainingScreen() } label: {
-                    settingsAction("导出减脂周期", detail: "导出周期计划与记录", icon: "square.and.arrow.up")
-                }.accessibilityIdentifier("设置-导出减脂周期")
-                Divider().overlay(AppTheme.line).padding(.leading, 64)
                 Button { showImporter = true } label: {
                     settingsAction("导入 JSON", detail: "预检后补入缺失记录", icon: "arrow.down.doc")
-                }.accessibilityIdentifier("设置-导入备份")
+                }
+                .disabled(isBusyWithData)
+                .accessibilityIdentifier("设置-导入备份")
                 Divider().overlay(AppTheme.line).padding(.leading, 64)
                 Button { prepareCSV() } label: {
                     settingsAction("导出训练 CSV", detail: "逐组重量、次数与 RIR", icon: "tablecells")
-                }.accessibilityIdentifier("设置-生成训练CSV")
+                }
+                .disabled(isBusyWithData)
+                .accessibilityIdentifier("设置-生成训练CSV")
                 if let csvURL {
                     ShareLink(item: csvURL) {
                         Label("分享最新 CSV", systemImage: "square.and.arrow.up")
@@ -305,14 +314,6 @@ struct AppSettingsView: View {
                     }.tint(AppTheme.ink).padding(.bottom, 8)
                 }
             }.buttonStyle(.plain).cardSurface(padding: 0)
-
-            VStack(alignment: .leading, spacing: 10) {
-                SprintSectionHeading(title: "动作库维护", icon: "character.book.closed")
-                Text("确认动作名称、别名与动作身份。未唯一解析的动作属于待审核的一部分；请逐项核对后决定。")
-                    .font(.caption).foregroundStyle(AppTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                terminologyCard
-            }
 
             DisclosureGroup("备份与恢复说明") {
                 Text("完整 JSON 用于恢复本地数据；训练 CSV 用于查看逐组记录。导入前会先预检，相同 UUID 的现有记录会跳过。")
@@ -330,41 +331,6 @@ struct AppSettingsView: View {
                 .font(dynamicTypeSize.isAccessibilitySize ? .system(size: 16, weight: .bold) : .caption2.weight(.bold))
                 .foregroundStyle(AppTheme.secondaryText).accessibilityHidden(true)
         }.padding(16).frame(minHeight: 64).contentShape(Rectangle())
-    }
-
-    private var terminologyCard: some View {
-        let active = exercises.filter { !$0.isArchived }
-        let pending = active.filter { $0.terminologyDecision == .pending }.count
-        let unresolved = active.filter {
-            $0.terminologyDecision == .pending && $0.terminologyReviewStatus == .unresolved
-        }.count
-
-        return NavigationLink {
-            ExerciseTerminologyReviewView()
-        } label: {
-            if dynamicTypeSize.isAccessibilitySize {
-                settingsLabel("动作名称审核", detail: "待审核 \(pending) 个，其中 \(unresolved) 个未唯一解析", icon: "character.book.closed")
-            } else {
-              HStack(spacing: 12) {
-                SprintIcon(systemName: "character.book.closed", size: 40)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("动作名称审核")
-                        .font(.subheadline.bold())
-                        .foregroundStyle(AppTheme.ink)
-                    Text("待审核 \(pending) 个，其中 \(unresolved) 个未唯一解析")
-                        .font(.caption2)
-                        .foregroundStyle(AppTheme.secondaryText)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.bold())
-                    .foregroundStyle(AppTheme.secondaryText)
-            }
-            }
-        }
-        .buttonStyle(.plain)
-        .cardSurface()
-        .accessibilityIdentifier("设置-动作名称审核")
     }
 
     @ViewBuilder
@@ -390,9 +356,14 @@ struct AppSettingsView: View {
         }
     }
 
+    private func fetchSchedulesForReminders() -> [ScheduledWorkout] {
+        (try? modelContext.fetch(FetchDescriptor<ScheduledWorkout>())) ?? []
+    }
+
     private func setWorkoutReminders(_ enabled: Bool) {
         guard enabled else {
             workoutRemindersEnabled = false
+            let schedules = fetchSchedulesForReminders()
             Task {
                 await NotificationService.syncWorkoutReminders(schedules)
                 await refreshNotificationStatus()
@@ -400,6 +371,7 @@ struct AppSettingsView: View {
             return
         }
 
+        let schedules = fetchSchedulesForReminders()
         Task {
             do {
                 let granted = try await NotificationService.requestAuthorization()
@@ -416,6 +388,7 @@ struct AppSettingsView: View {
     private func setRestNotifications(_ enabled: Bool) {
         guard enabled else {
             restNotificationsEnabled = false
+            NotificationService.cancelAllRestEnd()
             return
         }
         Task {
@@ -427,6 +400,27 @@ struct AppSettingsView: View {
                 restNotificationsEnabled = false
                 errorMessage = error.localizedDescription
             }
+        }
+    }
+
+    private func refreshExternalStatuses() async {
+        await refreshNotificationStatus()
+        refreshHealthStatus()
+    }
+
+    private func refreshHealthStatus() {
+        guard HealthKitService.shared.isAvailable else {
+            healthStatus = "当前设备不支持 Apple 健康"
+            return
+        }
+        guard healthKitEnabled else {
+            healthStatus = "未启用"
+            return
+        }
+        if HealthKitService.shared.isWorkoutWriteAuthorized {
+            healthStatus = "已授权；完成训练后自动写入"
+        } else {
+            healthStatus = "已连接（仅读取身体数据；可在“健康”中开启训练写入）"
         }
     }
 
@@ -446,9 +440,11 @@ struct AppSettingsView: View {
     private func connectHealthKit() {
         Task {
             do {
-                try await HealthKitService.shared.requestAuthorization()
+                let writeAuthorized = try await HealthKitService.shared.requestAuthorization()
                 healthKitEnabled = true
-                healthStatus = "已授权；完成训练后自动写入"
+                healthStatus = writeAuthorized
+                    ? "已授权；完成训练后自动写入"
+                    : "已连接（仅读取身体数据；可在“健康”中开启训练写入）"
             } catch {
                 healthKitEnabled = false
                 healthStatus = "授权失败"
@@ -458,30 +454,46 @@ struct AppSettingsView: View {
     }
 
     private func importHealthBodyData() {
+        guard !isImportingHealth else { return }
+        isImportingHealth = true
         Task {
+            defer { isImportingHealth = false }
             do {
                 guard let snapshot = try await HealthKitService.shared.latestBodySnapshot() else {
                     resultMessage = "Apple 健康里暂时没有可读取的体重或体脂数据。"
                     return
                 }
-                let alreadyImported = bodyMeasurements.contains {
-                    $0.source == .healthKit
-                        && abs($0.date.timeIntervalSince(snapshot.date)) < 1
-                        && $0.weightKg == snapshot.weightKg
-                        && $0.bodyFatPercent == snapshot.bodyFatPercent
+                let entries = snapshot.datedEntries()
+                guard !entries.isEmpty else {
+                    resultMessage = "Apple 健康里暂时没有可读取的体重或体脂数据。"
+                    return
                 }
-                guard !alreadyImported else {
+                let existing = try modelContext.fetch(FetchDescriptor<BodyMeasurement>())
+                let newEntries = HealthBodySnapshot.deduplicatedEntries(from: entries, existing: existing)
+                guard !newEntries.isEmpty else {
                     resultMessage = "这条 Apple 健康身体数据已经导入过了。"
                     return
                 }
-                modelContext.insert(BodyMeasurement(
-                    date: snapshot.date,
-                    weightKg: snapshot.weightKg,
-                    bodyFatPercent: snapshot.bodyFatPercent,
-                    source: .healthKit
-                ))
-                try modelContext.save()
-                resultMessage = "已导入 Apple 健康中最新的身体数据。"
+                let previousAutosave = modelContext.autosaveEnabled
+                modelContext.autosaveEnabled = false
+                defer { modelContext.autosaveEnabled = previousAutosave }
+                do {
+                    for entry in newEntries {
+                        modelContext.insert(BodyMeasurement(
+                            date: entry.date,
+                            weightKg: entry.weightKg,
+                            bodyFatPercent: entry.bodyFatPercent,
+                            source: .healthKit
+                        ))
+                    }
+                    try modelContext.save()
+                } catch {
+                    modelContext.rollback()
+                    throw error
+                }
+                resultMessage = newEntries.count == 1
+                    ? "已导入 Apple 健康中最新的身体数据。"
+                    : "已按各自测量日期导入 \(newEntries.count) 条 Apple 健康身体数据。"
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -489,6 +501,9 @@ struct AppSettingsView: View {
     }
 
     private func prepareBackup() {
+        guard !isBusyWithData else { return }
+        isBusyWithData = true
+        defer { isBusyWithData = false }
         do {
             backupURL = try DataExportService.createBackup(in: modelContext)
         } catch {
@@ -497,6 +512,9 @@ struct AppSettingsView: View {
     }
 
     private func prepareCSV() {
+        guard !isBusyWithData else { return }
+        isBusyWithData = true
+        defer { isBusyWithData = false }
         do {
             csvURL = try DataExportService.createCSV(in: modelContext)
         } catch {
@@ -512,17 +530,24 @@ struct AppSettingsView: View {
             pendingBackupData = data
             showImportConfirmation = true
         } catch {
+            pendingBackupData = nil
+            backupPreview = nil
             errorMessage = error.localizedDescription
         }
     }
 
     private func importPendingBackup() {
-        guard let data = pendingBackupData else { return }
+        guard !isBusyWithData, let data = pendingBackupData else { return }
+        isBusyWithData = true
+        defer {
+            isBusyWithData = false
+            pendingBackupData = nil
+            backupPreview = nil
+        }
         do {
             let summary = try DataExportService.importBackup(data, into: modelContext)
             resultMessage = "导入 \(summary.imported) 条记录，跳过 \(summary.skipped) 条已有记录。"
                 + (summary.warning.map { "\n\($0)" } ?? "")
-            pendingBackupData = nil
         } catch {
             errorMessage = error.localizedDescription
         }

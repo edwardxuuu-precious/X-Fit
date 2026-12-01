@@ -6,6 +6,7 @@ import datetime
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import time
@@ -127,13 +128,16 @@ def main():
                         "--meal-exchange-request=" + request_name], args.output / "launch.json")
         # The request-bound receipt, not a process exit code, determines success.
         last_error = None
+        result_dir = args.output / "result"
         for attempt in range(12):
             try:
+                if result_dir.exists():
+                    shutil.rmtree(result_dir)
                 device_command(["copy", "from", "--device", args.device,
                                 "--source", "Documents/MealExchange/" + request_id,
-                                "--destination", str(args.output / "result"), "--domain-type", "appDataContainer",
+                                "--destination", str(result_dir), "--domain-type", "appDataContainer",
                                 "--domain-identifier", BUNDLE], args.output / "result-copy.json")
-                receipt_path = args.output / "result" / "receipt.json"
+                receipt_path = result_dir / "receipt.json"
                 if receipt_path.exists():
                     receipt = json.loads(receipt_path.read_text())
                     if receipt.get("requestID", "").lower() != request_id.lower():

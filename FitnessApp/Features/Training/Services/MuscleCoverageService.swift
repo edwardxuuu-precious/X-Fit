@@ -130,6 +130,18 @@ enum WorkoutHistoryResolver {
         return normalizedEquipment(equipment) == nil ? nil : equipment
     }
 
+    private static func equipment(
+        for snapshot: SessionExercise,
+        sessionsByID: [UUID: WorkoutSession],
+        schedulesByID: [UUID: ScheduledWorkout]
+    ) -> String? {
+        if let stored = snapshot.equipmentSnapshot, normalizedEquipment(stored) != nil { return stored }
+        guard let scheduleID = sessionsByID[snapshot.sessionID]?.scheduledWorkoutID else { return nil }
+        let equipment = schedulesByID[scheduleID]?.planSnapshot
+            .first(where: { $0.exerciseID == snapshot.exerciseID && $0.volumeUnit == snapshot.volumeUnit })?.equipment
+        return normalizedEquipment(equipment) == nil ? nil : equipment
+    }
+
     static func latest(exerciseID: UUID, unit: ExerciseVolumeUnit, equipment: String?, before: Date,
                        purpose: Purpose = .prefill, excludingSessionID: UUID? = nil, sessions: [WorkoutSession], snapshots: [SessionExercise],
                        logs: [SetLog], schedules: [ScheduledWorkout] = [], identityIDs: Set<UUID>? = nil) -> WorkoutHistoryReference? {
@@ -141,9 +153,23 @@ enum WorkoutHistoryResolver {
             let left = $0.completedAt ?? $0.startedAt, right = $1.completedAt ?? $1.startedAt
             return left == right ? $0.id.uuidString < $1.id.uuidString : left > right
         }
+        guard !candidates.isEmpty else { return nil }
+        let sessionsByID = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let schedulesByID = Dictionary(schedules.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let snapshotsBySessionID = Dictionary(
+            grouping: snapshots.filter { family.contains($0.exerciseID) && $0.volumeUnit == unit },
+            by: \.sessionID
+        )
+        let eligibleLogsBySnapshotID = Dictionary(
+            grouping: logs.filter {
+                family.contains($0.exerciseID) && $0.isCompleted && !$0.isWarmup && $0.reductionOrder == nil
+            },
+            by: \.sessionExerciseID
+        )
         for session in candidates {
-            for snapshot in snapshots.filter({ $0.sessionID == session.id && family.contains($0.exerciseID) && $0.volumeUnit == unit }).sorted(by: { $0.order < $1.order }) {
-                let actualEquipment = normalizedEquipment(Self.equipment(for: snapshot, sessions: sessions, schedules: schedules))
+            guard let matchingSnapshots = snapshotsBySessionID[session.id] else { continue }
+            for snapshot in matchingSnapshots.sorted(by: { $0.order < $1.order }) {
+                let actualEquipment = normalizedEquipment(Self.equipment(for: snapshot, sessionsByID: sessionsByID, schedulesByID: schedulesByID))
                 let equipmentMatch: WorkoutHistoryEquipmentMatch
                 if let expectedEquipment, let actualEquipment {
                     equipmentMatch = expectedEquipment == actualEquipment ? .same : .different
@@ -151,9 +177,10 @@ enum WorkoutHistoryResolver {
                     equipmentMatch = .unknown
                 }
                 if purpose == .prefill && equipmentMatch == .different { continue }
-                let rows = logs.filter { $0.sessionID == session.id && $0.sessionExerciseID == snapshot.id
-                    && $0.exerciseID == snapshot.exerciseID && $0.isCompleted && !$0.isWarmup && $0.reductionOrder == nil }
-                    .sorted { $0.setNumber == $1.setNumber ? $0.id.uuidString < $1.id.uuidString : $0.setNumber < $1.setNumber }
+                let rows = (eligibleLogsBySnapshotID[snapshot.id] ?? []).filter {
+                    $0.sessionID == session.id && $0.exerciseID == snapshot.exerciseID
+                }
+                .sorted { $0.setNumber == $1.setNumber ? $0.id.uuidString < $1.id.uuidString : $0.setNumber < $1.setNumber }
                 guard !rows.isEmpty else { continue }
                 return WorkoutHistoryReference(sessionID: session.id, date: session.startedAt,
                     sets: rows.map { WorkoutHistorySet(id: $0.id, weight: $0.actualWeight, reps: $0.actualReps,
@@ -214,7 +241,7 @@ enum MuscleCoverageService {
         let snapshotsByID = Dictionary(snapshots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var counts: [String: Int] = [:]
         var seen: Set<UUID> = []
-        for log in logs where log.isCompleted && !log.isWarmup && seen.insert(log.id).inserted {
+        for log in logs where log.isCompleted && !log.isWarmup && log.reductionOrder == nil && seen.insert(log.id).inserted {
             guard let snapshot = snapshotsByID[log.sessionExerciseID], snapshot.sessionID == log.sessionID,
                   let session = sessionsByID[log.sessionID], session.status != .discarded else { continue }
             let date = log.completedAt ?? session.completedAt ?? session.startedAt
@@ -235,11 +262,21 @@ enum MuscleCoverageService {
             $0.order == $1.order ? $0.id.uuidString < $1.id.uuidString : $0.order < $1.order
         }
     }
-    static func initialExpandedID(_ snapshots: [SessionExercise], logs: [SetLog]) -> UUID? {
-        snapshots.first { snapshot in
-            let rows = logs.filter { $0.sessionExerciseID == snapshot.id && $0.sessionID == snapshot.sessionID }
-            return rows.isEmpty || rows.contains { !$0.isCompleted }
-        }?.id ?? snapshots.first?.id
+    static func initialExpandedID(
+        _ snapshots: [SessionExercise],
+        logs: [SetLog],
+        fallbackToFirst: Bool = true
+    ) -> UUID? {
+        let nextIncomplete = snapshots.first { snapshot in
+            let allRows = logs.filter { $0.sessionExerciseID == snapshot.id && $0.sessionID == snapshot.sessionID }
+            let visibleRows = allRows.filter { $0.reductionOrder == nil }
+            if visibleRows.isEmpty {
+                let allReduced = snapshot.hasManuallyReducedSets == true || !allRows.isEmpty
+                return !allReduced
+            }
+            return visibleRows.contains { !$0.isCompleted }
+        }?.id
+        return nextIncomplete ?? (fallbackToFirst ? snapshots.first?.id : nil)
     }
     static func lastReference(for exercise: SessionExercise, sessions: [WorkoutSession], snapshots: [SessionExercise], logs: [SetLog], schedules: [ScheduledWorkout] = []) -> WorkoutActualReference? {
         let currentStart = sessions.first { $0.id == exercise.sessionID }?.startedAt ?? .now

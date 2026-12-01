@@ -7,21 +7,89 @@ protocol RestNotificationCenter: Sendable {
     func removeDelivered(withIdentifiers identifiers: [String]) async
 }
 
-private struct SystemRestNotificationCenter: RestNotificationCenter, @unchecked Sendable {
-    func add(_ request: UNNotificationRequest) async throws {
-        try await UNUserNotificationCenter.current().add(request)
+struct WorkoutReminderSnapshot: Sendable, Equatable {
+    let id: UUID
+    let templateName: String
+    let displayDate: Date
+}
+
+protocol WorkoutReminderNotificationCenter: Sendable {
+    func pendingRequestIdentifiers() async -> [String]
+    func removePending(withIdentifiers identifiers: [String]) async
+    func add(_ request: UNNotificationRequest) async throws
+}
+
+private struct SystemWorkoutReminderNotificationCenter: WorkoutReminderNotificationCenter, @unchecked Sendable {
+    func pendingRequestIdentifiers() async -> [String] {
+        await UNUserNotificationCenter.current().pendingNotificationRequests().map(\.identifier)
     }
 
     func removePending(withIdentifiers identifiers: [String]) async {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(
-            withIdentifiers: identifiers
-        )
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: identifiers)
     }
 
-    func removeDelivered(withIdentifiers identifiers: [String]) async {
-        UNUserNotificationCenter.current().removeDeliveredNotifications(
-            withIdentifiers: identifiers
-        )
+    func add(_ request: UNNotificationRequest) async throws {
+        try await UNUserNotificationCenter.current().add(request)
+    }
+}
+
+actor WorkoutReminderSyncCoordinator {
+    static let shared = WorkoutReminderSyncCoordinator()
+    private var latestGeneration: UInt64 = 0
+    private var tail: Task<Void, Never>?
+
+    func sync(
+        generation: UInt64,
+        enabled: Bool,
+        hour: Int,
+        minute: Int,
+        snapshots: [WorkoutReminderSnapshot],
+        workoutPrefix: String,
+        now: Date = .now,
+        calendar: Calendar = .current,
+        limit: Int = NotificationService.maxPendingWorkoutReminders,
+        center: any WorkoutReminderNotificationCenter = SystemWorkoutReminderNotificationCenter()
+    ) async {
+        latestGeneration = max(latestGeneration, generation)
+        let previous = tail
+        let current = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            guard await self.isCurrent(generation) else { return }
+
+            let pending = await center.pendingRequestIdentifiers()
+            guard await self.isCurrent(generation) else { return }
+
+            let oldIdentifiers = pending.filter { $0.hasPrefix(workoutPrefix) }
+            if !oldIdentifiers.isEmpty {
+                await center.removePending(withIdentifiers: oldIdentifiers)
+            }
+            guard enabled, await self.isCurrent(generation) else { return }
+
+            let requests = NotificationService.buildWorkoutReminderRequests(
+                from: snapshots,
+                workoutPrefix: workoutPrefix,
+                now: now,
+                calendar: calendar,
+                hour: hour,
+                minute: minute,
+                limit: limit
+            )
+            for request in requests {
+                guard await self.isCurrent(generation) else { return }
+                do {
+                    try await center.add(request)
+                } catch {
+                    continue
+                }
+            }
+        }
+        tail = current
+        await current.value
+    }
+
+    private func isCurrent(_ generation: UInt64) -> Bool {
+        generation == latestGeneration
     }
 }
 
@@ -30,10 +98,22 @@ enum NotificationService {
     static let workoutHourKey = "workoutReminderHour"
     static let workoutMinuteKey = "workoutReminderMinute"
     static let restEnabledKey = "restTimerNotificationsEnabled"
+    static let maxPendingWorkoutReminders = 48
 
     private static let workoutPrefix = "xfit.workout."
     private static let restPrefix = "xfit.rest."
+    @MainActor private static var workoutSyncGeneration: UInt64 = 0
     @MainActor private(set) static var lastRestSchedulingErrorDescription: String?
+
+    private static var activeDefaults: UserDefaults {
+#if DEBUG
+        if CloudSyncRuntime.isUITesting,
+           let suite = UserDefaults(suiteName: "com.edward.FitnessApp.UITestingPreferences") {
+            return suite
+        }
+#endif
+        return .standard
+    }
 
     static func requestAuthorization() async throws -> Bool {
         try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
@@ -43,46 +123,82 @@ enum NotificationService {
         await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 
-    static func syncWorkoutReminders(_ schedules: [ScheduledWorkout]) async {
-        guard CloudSyncRuntime.shouldSyncWorkoutReminders() else { return }
-        let center = UNUserNotificationCenter.current()
-        let pending = await center.pendingNotificationRequests()
-        center.removePendingNotificationRequests(
-            withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(workoutPrefix) }
-        )
+    static func buildWorkoutReminderRequests(
+        from snapshots: [WorkoutReminderSnapshot],
+        workoutPrefix: String = workoutPrefix,
+        now: Date = .now,
+        calendar: Calendar = .current,
+        hour: Int,
+        minute: Int,
+        limit: Int = maxPendingWorkoutReminders
+    ) -> [UNNotificationRequest] {
+        guard limit > 0 else { return [] }
+        let latest = now.addingDays(30)
+        var candidates: [(reminderDate: Date, snapshot: WorkoutReminderSnapshot)] = []
+        candidates.reserveCapacity(snapshots.count)
 
-        let defaults = UserDefaults.standard
-        guard defaults.bool(forKey: workoutEnabledKey) else { return }
-
-        let hour = defaults.object(forKey: workoutHourKey) as? Int ?? 18
-        let minute = defaults.object(forKey: workoutMinuteKey) as? Int ?? 0
-        let latest = Date.now.addingDays(30)
-
-        for schedule in schedules where schedule.status == .planned {
-            let displayDate = TrainingScheduleDate.displayDate(schedule)
-            guard displayDate <= latest else { continue }
-            var components = Calendar.current.dateComponents([.year, .month, .day], from: displayDate)
+        for snapshot in snapshots {
+            guard snapshot.displayDate <= latest else { continue }
+            var components = calendar.dateComponents([.year, .month, .day], from: snapshot.displayDate)
             components.hour = hour
             components.minute = minute
-            guard let reminderDate = Calendar.current.date(from: components), reminderDate > .now else { continue }
+            guard let reminderDate = calendar.date(from: components), reminderDate > now else { continue }
+            candidates.append((reminderDate, snapshot))
+        }
 
+        candidates.sort { lhs, rhs in
+            if lhs.reminderDate != rhs.reminderDate {
+                return lhs.reminderDate < rhs.reminderDate
+            }
+            return lhs.snapshot.id.uuidString < rhs.snapshot.id.uuidString
+        }
+
+        return candidates.prefix(limit).map { entry in
             let content = UNMutableNotificationContent()
             content.title = "今天的训练"
-            content.body = "\(schedule.templateName) 已经准备好，打开渐强开始记录。"
+            content.body = "\(entry.snapshot.templateName) 已经准备好，打开渐强开始记录。"
             content.sound = .default
-            content.userInfo = ["scheduleID": schedule.id.uuidString]
+            content.userInfo = ["scheduleID": entry.snapshot.id.uuidString]
 
             let trigger = UNCalendarNotificationTrigger(
-                dateMatching: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: reminderDate),
+                dateMatching: calendar.dateComponents([.year, .month, .day, .hour, .minute], from: entry.reminderDate),
                 repeats: false
             )
-            let request = UNNotificationRequest(
-                identifier: workoutPrefix + schedule.id.uuidString,
+            return UNNotificationRequest(
+                identifier: workoutPrefix + entry.snapshot.id.uuidString,
                 content: content,
                 trigger: trigger
             )
-            try? await center.add(request)
         }
+    }
+
+    @MainActor
+    static func syncWorkoutReminders(_ schedules: [ScheduledWorkout]) async {
+        guard CloudSyncRuntime.shouldSyncWorkoutReminders() else { return }
+        let defaults = activeDefaults
+        let enabled = defaults.bool(forKey: workoutEnabledKey)
+        let hour = defaults.object(forKey: workoutHourKey) as? Int ?? 18
+        let minute = defaults.object(forKey: workoutMinuteKey) as? Int ?? 0
+        let snapshots: [WorkoutReminderSnapshot] = enabled
+            ? schedules.compactMap { schedule in
+                guard schedule.status == .planned else { return nil }
+                return WorkoutReminderSnapshot(
+                    id: schedule.id,
+                    templateName: schedule.templateName,
+                    displayDate: TrainingScheduleDate.displayDate(schedule)
+                )
+            }
+            : []
+        workoutSyncGeneration &+= 1
+        let generation = workoutSyncGeneration
+        await WorkoutReminderSyncCoordinator.shared.sync(
+            generation: generation,
+            enabled: enabled,
+            hour: hour,
+            minute: minute,
+            snapshots: snapshots,
+            workoutPrefix: workoutPrefix
+        )
     }
 
     static func restRequestIdentifier(sessionID: UUID) -> String {
@@ -112,8 +228,9 @@ enum NotificationService {
 
     @MainActor
     static func scheduleRestEnd(sessionID: UUID, at endDate: Date) {
-        guard UserDefaults.standard.object(forKey: restEnabledKey) == nil
-                || UserDefaults.standard.bool(forKey: restEnabledKey) else { return }
+        let defaults = activeDefaults
+        guard defaults.object(forKey: restEnabledKey) == nil
+                || defaults.bool(forKey: restEnabledKey) else { return }
         let request = makeRestEndRequest(sessionID: sessionID, at: endDate)
         lastRestSchedulingErrorDescription = nil
 
@@ -121,10 +238,19 @@ enum NotificationService {
         // MainActor task can leave the request unscheduled when the app is sent
         // to the background immediately after completing a set. Adding another
         // request with the same identifier replaces the existing request.
-        UNUserNotificationCenter.current().add(request) { error in
+        let center = UNUserNotificationCenter.current()
+        center.add(request) { error in
             Task { @MainActor in
                 lastRestSchedulingErrorDescription = error?.localizedDescription
             }
+        }
+        guard !CloudSyncRuntime.isUITesting else { return }
+        Task {
+            let status = await center.notificationSettings().authorizationStatus
+            guard status == .notDetermined else { return }
+            let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+            guard granted, endDate > .now else { return }
+            try? await center.add(makeRestEndRequest(sessionID: sessionID, at: endDate))
         }
     }
 
@@ -137,6 +263,21 @@ enum NotificationService {
         UNUserNotificationCenter.current().removeDeliveredNotifications(
             withIdentifiers: [identifier]
         )
+    }
+
+    @MainActor
+    static func cancelAllRestEnd() {
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { requests in
+            let identifiers = requests.map(\.identifier).filter(isRestRequestIdentifier)
+            guard !identifiers.isEmpty else { return }
+            center.removePendingNotificationRequests(withIdentifiers: identifiers)
+        }
+        center.getDeliveredNotifications { notifications in
+            let identifiers = notifications.map(\.request.identifier).filter(isRestRequestIdentifier)
+            guard !identifiers.isEmpty else { return }
+            center.removeDeliveredNotifications(withIdentifiers: identifiers)
+        }
     }
 
     static func replaceRestEndRequest(

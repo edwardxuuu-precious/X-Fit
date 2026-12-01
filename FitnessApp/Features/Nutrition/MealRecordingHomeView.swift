@@ -4,8 +4,10 @@ import SwiftUI
 struct MealRecordingHomeView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \MealEntry.date, order: .reverse) private var meals: [MealEntry]
     @State private var scope = MealTimelineScope.week(anchor: .now)
+    @State private var lastKnownToday = MealLocalDay.string(for: .now)
     @State private var expandedDays: Set<String> = [MealLocalDay.string(for: .now)]
     @State private var showCalendar = false
     @State private var calendarDate = Date.now
@@ -27,11 +29,21 @@ struct MealRecordingHomeView: View {
     private var future: Bool { MealLocalDay.string(for: scope.recordingDate) > MealLocalDay.string(for: .now) }
 
     var body: some View {
+        let currentDays = days
+        let currentSections = sections
+        let currentCount = currentSections.reduce(0) { $0 + $1.meals.count }
+        let activeMealCountsByDay: [String: Int] = {
+            var counts: [String: Int] = [:]
+            for meal in meals where meal.isActiveMeal {
+                counts[meal.stableLocalDay, default: 0] += 1
+            }
+            return counts
+        }()
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 heading
                 recordingActions
-                weekStrip
+                weekStrip(days: currentDays, mealCountsByDay: activeMealCountsByDay)
                 HStack {
                     Text(scopeTitle).font(.title3.bold()).accessibilityIdentifier("饮食-浏览范围")
                     Spacer()
@@ -39,18 +51,27 @@ struct MealRecordingHomeView: View {
                         .font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
                         .accessibilityIdentifier("饮食-回本周")
                 }
-                Text("已记录\(count)条餐食").font(.caption).foregroundStyle(AppTheme.secondaryText)
+                Text("已记录\(currentCount)条餐食").font(.caption).foregroundStyle(AppTheme.secondaryText)
                     .accessibilityIdentifier("饮食-已记录餐数")
-                if sections.isEmpty {
+                if currentSections.isEmpty {
                     Text("本周还没有餐食记录").font(.subheadline).foregroundStyle(AppTheme.secondaryText).padding(.vertical, 24)
                 }
-                VStack(spacing: 16) { ForEach(sections) { section in daySection(section) } }
+                LazyVStack(spacing: 16) { ForEach(currentSections) { section in daySection(section) } }
                 Text("未记录只表示没有餐食记录，不代表没有吃。")
                     .font(.caption).foregroundStyle(AppTheme.secondaryText)
                 secondaryLinks
             }.padding(24)
         }
         .editorialPage().buttonStyle(.plain).toolbar(.hidden, for: .navigationBar)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { refreshForCurrentDayIfNeeded() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            refreshForCurrentDayIfNeeded()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            refreshForCurrentDayIfNeeded()
+        }
         .sheet(item: $route) { route in
             if route == .manual { MealEditorView(meal: nil, date: scope.recordingDate).legacyTrainingScreen() }
             else {
@@ -121,17 +142,28 @@ struct MealRecordingHomeView: View {
             }.accessibilityIdentifier("饮食-手动记录")
         }.disabled(future)
     }
-    @ViewBuilder private var weekStrip: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            ScrollView(.horizontal, showsIndicators: false) { weekDates }
-        } else { weekDates }
+    private func refreshForCurrentDayIfNeeded() {
+        let today = MealLocalDay.string(for: .now)
+        guard today != lastKnownToday else { return }
+        lastKnownToday = today
+        expandedDays.insert(today)
+        if case .week = scope {
+            scope = .week(anchor: .now)
+        }
     }
-    private var weekDates: some View {
-        HStack(spacing: 0) {
+
+    @ViewBuilder private func weekStrip(days: [String], mealCountsByDay: [String: Int]) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            ScrollView(.horizontal, showsIndicators: false) { weekDates(days: days, mealCountsByDay: mealCountsByDay) }
+        } else { weekDates(days: days, mealCountsByDay: mealCountsByDay) }
+    }
+    private func weekDates(days: [String], mealCountsByDay: [String: Int]) -> some View {
+        let today = MealLocalDay.string(for: .now)
+        return HStack(spacing: 0) {
             ForEach(Array(days.enumerated()), id: \.element) { index, key in
-                let count = meals.filter { $0.isActiveMeal && $0.stableLocalDay == key }.count
+                let count = mealCountsByDay[key, default: 0]
                 let selected = scope == .day(key)
-                let futureDay = key > MealLocalDay.string(for: .now)
+                let futureDay = key > today
                 Button { scope = .day(key) } label: {
                     VStack(spacing: 8) {
                         Text(["一", "二", "三", "四", "五", "六", "日"][index]).font(.caption).foregroundStyle(AppTheme.secondaryText)
@@ -150,23 +182,30 @@ struct MealRecordingHomeView: View {
         let isDayScope: Bool = { if case .day = scope { return true }; return false }()
         let expanded = isDayScope || expandedDays.contains(section.id)
         let today = MealLocalDay.string(for: .now)
+        let header = HStack {
+            Text(dateTitle(section.id)).font(.subheadline.weight(.semibold))
+            Spacer(minLength: 8)
+            if section.id <= today || !section.meals.isEmpty {
+                Text("\(section.meals.count)餐").font(.caption).foregroundStyle(AppTheme.secondaryText)
+            }
+            if !isDayScope {
+                Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption)
+            }
+        }.frame(minHeight: 44).contentShape(Rectangle())
         return VStack(alignment: .leading, spacing: 12) {
-            Button {
-                if expandedDays.contains(section.id) { expandedDays.remove(section.id) } else { expandedDays.insert(section.id) }
-            } label: {
-                HStack {
-                    Text(dateTitle(section.id)).font(.subheadline.weight(.semibold))
-                    Spacer(minLength: 8)
-                    if section.id <= today || !section.meals.isEmpty {
-                        Text("\(section.meals.count)餐").font(.caption).foregroundStyle(AppTheme.secondaryText)
-                    }
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption)
-                }.frame(minHeight: 44).contentShape(Rectangle())
-            }.accessibilityIdentifier("饮食-日期分组-" + section.id)
+            if isDayScope {
+                header.accessibilityIdentifier("饮食-日期分组-" + section.id)
+            } else {
+                Button {
+                    if expandedDays.contains(section.id) { expandedDays.remove(section.id) } else { expandedDays.insert(section.id) }
+                } label: {
+                    header
+                }.accessibilityIdentifier("饮食-日期分组-" + section.id)
+            }
             if !expanded {
                 HStack(spacing: 8) {
                     ForEach(Array(section.meals.flatMap(\.mealPhotos).prefix(5))) { photo in
-                        MealStoredPhoto(photo: photo).frame(width: 40, height: 40).clipped().clipShape(RoundedRectangle(cornerRadius: 7))
+                        MealStoredPhoto(photo: photo, maxPixelSize: 160).frame(width: 40, height: 40).clipped().clipShape(RoundedRectangle(cornerRadius: 7))
                     }
                 }.accessibilityHidden(true)
             }
@@ -192,7 +231,7 @@ struct MealRecordingHomeView: View {
         Button { detail = meal } label: {
             HStack(spacing: 14) {
                 if let photo = meal.mealPhotos.first {
-                    MealStoredPhoto(photo: photo).frame(width: 90, height: 90).clipped().clipShape(RoundedRectangle(cornerRadius: 12))
+                    MealStoredPhoto(photo: photo, maxPixelSize: 300).frame(width: 90, height: 90).clipped().clipShape(RoundedRectangle(cornerRadius: 12))
                 } else { SprintIcon(systemName: meal.mealType.systemImage, size: 48) }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(meal.mealType.title + " · " + MealPhotoPresentation.time(meal)).font(.subheadline.weight(.semibold))
@@ -210,12 +249,6 @@ struct MealRecordingHomeView: View {
             NavigationLink { MealWeekReviewView(date: scope.recordingDate).legacyTrainingScreen() } label: {
                 EditorialRow(title: "餐食周回顾", icon: "calendar.badge.checkmark")
             }.accessibilityIdentifier("饮食-餐食周回顾")
-            NavigationLink { NutritionHomeView().legacyTrainingScreen() } label: {
-                EditorialRow(title: "餐单与备餐", icon: "frying.pan")
-            }
-            NavigationLink { NutritionView(initialDate: scope.recordingDate).legacyTrainingScreen() } label: {
-                EditorialRow(title: "全部餐食记录", icon: "clock.arrow.circlepath")
-            }.accessibilityIdentifier("饮食-全部记录")
         }
     }
 }

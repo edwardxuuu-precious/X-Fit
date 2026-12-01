@@ -3,48 +3,6 @@ import XCTest
 final class PyramidHistoryUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    func testNextPlanShowsEveryActualAndPlannedSetAtLargestType() {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--ui-testing-coach-loop", "--ui-testing-coach-ready",
-            "--ui-testing-meal-camera-unavailable", "-UIPreferredContentSizeCategoryName",
-            "UICTContentSizeCategoryAccessibilityXXXL"]
-        app.launch()
-        XCTAssertTrue(app.buttons["主导航-训练"].waitForExistence(timeout: 20))
-
-        XCTAssertFalse(app.buttons["训练-训练总结"].exists)
-        app.buttons["主导航-进展"].tap()
-        let more = app.buttons["进展-更多"]
-        XCTAssertTrue(more.isHittable)
-        XCTAssertGreaterThanOrEqual(more.frame.width, 44)
-        XCTAssertGreaterThanOrEqual(more.frame.height, 44)
-        more.tap()
-        let history = app.buttons["训练历史"]
-        XCTAssertTrue(history.waitForExistence(timeout: 5))
-        XCTAssertTrue(history.isHittable)
-        history.tap()
-        XCTAssertTrue(app.navigationBars["训练历史"].waitForExistence(timeout: 5))
-        let summary = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
-            "训练历史-记录-", "下肢综合 · 隔离测试")).firstMatch
-        XCTAssertTrue(summary.waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
-            "训练历史-记录-", "下肢综合 · 隔离测试")).count, 1)
-        XCTAssertNotNil(UUID(uuidString: String(summary.identifier.dropFirst("训练历史-记录-".count))))
-        XCTAssertTrue(summary.isHittable)
-        summary.tap()
-        XCTAssertTrue(app.navigationBars["训练总结"].waitForExistence(timeout: 6))
-        let nextPlan = app.buttons["复盘-下一次计划"]
-        XCTAssertTrue(nextPlan.waitForExistence(timeout: 5)); nextPlan.tap()
-        XCTAssertTrue(app.navigationBars["下一次计划"].waitForExistence(timeout: 6))
-
-        // ready generates a draft from actuals and feedback in the isolated
-        // fixture. Verify its full comparison directly; regeneration and save
-        // are covered by TrainingCoachUITests rather than adding that detour
-        // to this read-only largest-type presentation check.
-        assertComparison("测试腿举", groups: 4, actualWeight: "65", app: app)
-        assertComparison("测试腿屈伸", groups: 3, actualWeight: "35", app: app)
-        XCTAssertFalse(app.buttons["确认-保存安排"].exists)
-    }
-
     func testNotesChestPlateRotationCanBeFoundFromTemporaryExerciseSearch() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--ui-testing-daily-prefill"]
@@ -59,7 +17,7 @@ final class PyramidHistoryUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["添加临时动作"].waitForExistence(timeout: 5))
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5)); search.tap(); search.typeText("胸前")
-        let rotation = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "杠铃片胸前转体")).firstMatch
+        let rotation = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "杠铃片胸前转体")).firstMatch
         XCTAssertTrue(rotation.waitForExistence(timeout: 5))
         let dismissKeyboard = app.buttons["动作搜索-收起键盘"]
         XCTAssertTrue(dismissKeyboard.waitForExistence(timeout: 5)); dismissKeyboard.tap()

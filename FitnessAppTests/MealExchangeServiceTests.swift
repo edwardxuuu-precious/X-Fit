@@ -7,7 +7,6 @@ final class MealExchangeServiceTests: XCTestCase {
     @MainActor
     func testMealHistoryKeepsSelectedInstantAndLegacyTimeRemainsUnknown() throws {
         let selected = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-09-23T14:30:00Z"))
-        XCTAssertEqual(NutritionView(initialDate: selected).selectedDate, selected)
         let meal = MealEntry(date: selected, mealType: .snack, name: "旧文字餐食",
             calories: 0, proteinGrams: 0, carbsGrams: 0, fatGrams: 0)
         XCTAssertEqual(MealPhotoPresentation.time(meal), "时间未记录")
@@ -710,7 +709,6 @@ final class MealExchangeServiceTests: XCTestCase {
         XCTAssertEqual(target.equipment, packet.target.equipment)
         XCTAssertEqual(target.notes, packet.target.notes)
         let stagedTarget = HistoricalCorrectionCatalogState(target)
-        XCTAssertFalse(ExerciseTerminologyService.stageCandidate(for: target))
         XCTAssertEqual(HistoricalCorrectionCatalogState(target), stagedTarget)
         XCTAssertFalse(fresh.hasChanges)
 

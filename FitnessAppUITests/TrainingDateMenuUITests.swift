@@ -41,24 +41,19 @@ final class CardioWorkoutUITests: XCTestCase {
         let add = app.buttons["训练-添加当天运动"]
         XCTAssertTrue(add.waitForExistence(timeout: 20)); show(add, app: app); add.tap()
         app.buttons["添加力量训练"].tap()
-        let chest = app.buttons["胸部"].firstMatch
-        XCTAssertTrue(chest.waitForExistence(timeout: 10)); chest.tap()
-        app.buttons["选好部位，继续"].tap()
-        let bench = app.buttons["推荐动作-杠铃卧推"]
-        XCTAssertTrue(bench.waitForExistence(timeout: 5)); show(bench, app: app); bench.tap()
-        app.buttons["加入今日动作"].firstMatch.tap()
-        app.buttons["选好动作，继续"].tap()
-        app.buttons["保存并开始记录"].tap()
+        let addExercise = app.buttons["今日编排-添加动作"]
+        XCTAssertTrue(addExercise.waitForExistence(timeout: 10)); addExercise.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap(); search.typeText("杠铃卧推")
+        let bench = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "杠铃卧推")).firstMatch
+        XCTAssertTrue(bench.waitForExistence(timeout: 5)); bench.tap()
+        XCTAssertTrue(app.navigationBars["本次设置"].waitForExistence(timeout: 5))
+        app.buttons["使用上次设置"].tap()
+        let start = app.buttons["今日编排-开始训练"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5)); start.tap()
         XCTAssertTrue(app.scrollViews["active-workout-scroll"].waitForExistence(timeout: 15))
         app.navigationBars.buttons.firstMatch.tap()
-        let replan = app.buttons["重新编排"]
-        XCTAssertTrue(replan.waitForExistence(timeout: 10)); replan.tap()
-        let chosen = app.buttons["胸部"].firstMatch
-        XCTAssertTrue(chosen.waitForExistence(timeout: 5)); XCTAssertEqual(chosen.value as? String, "已选择")
-        chosen.tap()
-        app.buttons["取消重新编排"].tap()
-        XCTAssertTrue(app.staticTexts["杠铃卧推"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["继续训练"].exists)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.staticTexts["今天的运动"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练-继续-")).count, 1)
@@ -75,11 +70,8 @@ final class CardioWorkoutUITests: XCTestCase {
         let add = app.buttons["新增训练安排"]
         XCTAssertTrue(add.waitForExistence(timeout: 5)); add.tap()
         app.buttons["自选动作编排"].tap()
-        let edit = app.buttons["调整计划"]
-        XCTAssertTrue(edit.waitForExistence(timeout: 10)); edit.tap()
-        app.buttons["选好部位，继续"].tap()
-        app.buttons["选好动作，继续"].tap()
-        app.buttons["保存今日计划"].tap()
+        XCTAssertTrue(app.buttons["今日编排-添加动作"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.navigationBars["训练日程"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.staticTexts["今天的运动"].waitForExistence(timeout: 10))
@@ -449,7 +441,7 @@ final class TrainingDateMenuUITests: XCTestCase {
             XCTAssertFalse(app.buttons[name].exists)
         }
         XCTAssertTrue(app.buttons["训练日程"].exists)
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "主导航-")).count, 5)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "主导航-")).count, 4)
         app.swipeUp(); capture("home-without-tools", app: app)
         app.buttons["主导航-我的"].tap()
         XCTAssertTrue(app.buttons["训练历史"].waitForExistence(timeout: 5))
@@ -937,7 +929,9 @@ final class TrainingDateMenuUITests: XCTestCase {
         XCTAssertTrue(plan.exists)
         XCTAssertFalse(app.buttons["日期菜单-记录跳绳-" + pastPlanID].exists, "改到未来不能产生实际或提前记录")
         XCTAssertTrue(app.staticTexts["目标 · 1200 次 · 有效 8 分钟 · 含休息 10 分钟"].exists)
-        XCTAssertTrue(app.staticTexts["保留原跳绳目标"].exists)
+        let notesToggle = app.buttons["日期菜单-说明-" + pastPlanID]
+        show(notesToggle, app: app, fullyVisible: true); notesToggle.tap()
+        XCTAssertTrue(app.staticTexts["保留原跳绳目标"].waitForExistence(timeout: 5))
         capture("past-rope-rescheduled-next-month", app: app)
         returnHomeFromDateMenu(app)
         XCTAssertTrue(app.buttons["训练日期-" + targetDay].isSelected)

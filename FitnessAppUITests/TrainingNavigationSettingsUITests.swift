@@ -3,10 +3,11 @@ import XCTest
 final class TrainingNavigationSettingsUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    func testFiveDestinationsIncludeDedicatedToolsAndOneSettingsEntry() {
+    func testFourDestinationsKeepCoreTabsAndOneSettingsEntry() {
         let app = launch()
-        let titles = ["训练", "饮食", "进展", "工具", "我的"]
+        let titles = ["训练", "饮食", "进展", "我的"]
         XCTAssertEqual(app.xfitTabButtons.count, titles.count)
+        XCTAssertFalse(app.buttons["主导航-工具"].exists)
         for title in titles {
             let tab = app.buttons["主导航-" + title]
             XCTAssertTrue(tab.exists)
@@ -16,20 +17,12 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
         }
         XCTAssertTrue(app.buttons["打开设置"].exists)
         XCTAssertTrue(app.buttons["偏好与编排"].exists)
+        XCTAssertFalse(app.buttons["我的-整周训练教练"].exists)
         XCTAssertFalse(app.buttons["我的-备份与恢复"].exists)
         XCTAssertFalse(app.buttons["更多记录工具"].exists)
         XCTAssertFalse(app.buttons["导入历史训练"].exists)
-        capture("five-tabs-profile-single-settings", app)
+        capture("four-tabs-profile-single-settings", app)
 
-        app.buttons["主导航-工具"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["工具中心"].waitForExistence(timeout: 5))
-        let quickWater = app.buttons["记录喝水"]
-        reveal(quickWater, app)
-        XCTAssertTrue(quickWater.isHittable)
-        XCTAssertTrue(app.buttons["记录跳绳"].exists)
-        XCTAssertTrue(app.buttons["记录久坐"].exists)
-        XCTAssertTrue(app.buttons["工具记录体重"].exists)
-        capture("tools-dedicated-destination", app)
         app.buttons["主导航-训练"].tap()
         XCTAssertTrue(app.buttons["主导航-训练"].isSelected)
     }
@@ -90,7 +83,7 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
     private func jianqiangBrandWorkflow(large: Bool) {
         let app = launch(large: large)
         let size = large ? "largest-type" : "normal-type"
-        XCTAssertEqual(app.xfitTabButtons.count, 5)
+        XCTAssertEqual(app.xfitTabButtons.count, 4)
         XCTAssertTrue(app.buttons["训练-日期菜单"].waitForExistence(timeout: 5))
         let schedule = app.buttons["训练-日程"]
         XCTAssertTrue(schedule.isHittable)
@@ -133,9 +126,9 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(more.frame.width, 44)
         XCTAssertGreaterThanOrEqual(more.frame.height, 44)
         more.tap()
-        XCTAssertTrue(app.buttons["目标与周期"].waitForExistence(timeout: 5))
-        app.buttons["目标与周期"].tap()
-        XCTAssertTrue(app.navigationBars["目标与周期"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["训练历史"].waitForExistence(timeout: 5))
+        app.buttons["训练历史"].tap()
+        XCTAssertTrue(app.navigationBars["训练历史"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(body.waitForExistence(timeout: 5))
         XCTAssertGreaterThanOrEqual(body.frame.height, 44)
@@ -144,15 +137,6 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["记录与查看身体数据"].exists)
         assertNoTopBrand(app)
         capture("jianqiang-progress-" + size, app)
-
-        app.buttons["主导航-工具"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["工具中心"].waitForExistence(timeout: 5))
-        let water = app.buttons["记录喝水"]
-        reveal(water, app)
-        XCTAssertTrue(water.isHittable)
-        XCTAssertGreaterThanOrEqual(water.frame.height, 44)
-        assertNoTopBrand(app)
-        capture("jianqiang-tools-" + size, app)
 
         app.buttons["主导航-我的"].tap()
         XCTAssertTrue(app.staticTexts["训练档案"].waitForExistence(timeout: 5))
@@ -181,7 +165,7 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
 
     private func assertNoTopBrand(_ app: XCUIApplication) {
         XCTAssertFalse(app.staticTexts["XFIT"].exists)
-        for page in ["训练", "饮食", "进展", "工具", "我的"] {
+        for page in ["训练", "饮食", "进展", "我的"] {
             XCTAssertFalse(app.descendants(matching: .any).matching(identifier: page + "。").firstMatch.exists)
         }
     }
@@ -242,8 +226,7 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
         XCTAssertFalse(terminology.exists)
 
         app.buttons["设置-数据"].tap()
-        reveal(terminology, app)
-        XCTAssertTrue(terminology.isHittable)
+        XCTAssertFalse(terminology.exists)
         let backup = app.buttons["设置-生成备份"]
         XCTAssertTrue(backup.waitForExistence(timeout: 5))
         reveal(backup, app)
@@ -253,14 +236,7 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["导入历史训练"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
-        let export = app.buttons["设置-导出减脂周期"]
-        reveal(export, app)
-        XCTAssertTrue(export.isHittable)
-        XCTAssertGreaterThanOrEqual(export.frame.height, 44)
-        export.tap()
-        XCTAssertTrue(app.navigationBars["周期导出"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["设置-导出减脂周期"].exists)
         let restore = app.buttons["设置-导入备份"]
         reveal(restore, app)
         XCTAssertTrue(restore.isHittable)
@@ -348,32 +324,6 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
         capture("settings-openmoji-credit", app)
     }
 
-    func testRecordingToolsStartsCollapsedAndPreservesWaterCancellationAndUndo() {
-        let app = launch(dailyRecording: true)
-        app.buttons["主导航-工具"].tap()
-        XCTAssertFalse(app.textFields["Agent输入"].exists, "记录页初次显示应收起助手")
-        for identifier in ["记录喝水", "记录跳绳", "记录久坐", "工具记录体重"] {
-            XCTAssertTrue(app.buttons[identifier].isHittable, "四个记录入口应直接可见，无需横滑")
-        }
-        capture("daily-tools-record-first", app)
-        app.buttons["记录喝水"].tap()
-        XCTAssertTrue(app.buttons["Agent确认执行"].waitForExistence(timeout: 4))
-        app.buttons["取消"].tap()
-        XCTAssertFalse(app.staticTexts["已记录 250 ml 饮水"].exists)
-        app.buttons["记录喝水"].tap()
-        XCTAssertTrue(app.buttons["Agent确认执行"].waitForExistence(timeout: 4))
-        app.buttons["Agent确认执行"].tap()
-        let result = app.staticTexts["已记录 250 ml 饮水"]
-        reveal(result, app)
-        XCTAssertTrue(result.waitForExistence(timeout: 4))
-        let undo = app.buttons["撤销"].firstMatch
-        reveal(undo, app); undo.tap()
-        XCTAssertFalse(app.descendants(matching: .any)["工具今日摘要"].staticTexts["250"].exists)
-        let assistant = app.buttons["打开Agent输入"]
-        reveal(assistant, app); assistant.tap()
-        XCTAssertTrue(app.textFields["Agent输入"].waitForExistence(timeout: 3))
-    }
-
     func testPreferenceGroupsKeepDuplicateAndUnknownOriginalRules() {
         let app = launch(dailyRecording: true)
         app.buttons["主导航-我的"].tap()
@@ -435,14 +385,6 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
 
     func testDailyRecordingPagesRemainReachableAtLargestType() {
         let app = launch(large: true, dailyRecording: true)
-        app.buttons["主导航-工具"].tap()
-        for identifier in ["记录喝水", "记录跳绳", "记录久坐", "工具记录体重"] {
-            let button = app.buttons[identifier]
-            reveal(button, app)
-            XCTAssertTrue(button.isHittable)
-            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
-        }
-        capture("daily-tools-largest-type", app)
         app.buttons["主导航-我的"].tap()
         let preferences = app.buttons["偏好与编排"]
         reveal(preferences, app); preferences.tap()
@@ -538,5 +480,298 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+}
+
+final class TrainingUIAcceptanceCaptureUITests: XCTestCase {
+    override func setUpWithError() throws {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["XFIT_CAPTURE_TRAINING_AUDIT"] == "1",
+            "Set TEST_RUNNER_XFIT_CAPTURE_TRAINING_AUDIT=1 to capture 28-page training review screenshots."
+        )
+        continueAfterFailure = false
+    }
+
+    private func snap(_ name: String, _ app: XCUIApplication) {
+        Thread.sleep(forTimeInterval: 0.35)
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
+        let scroll = app.scrollViews.firstMatch.exists ? app.scrollViews.firstMatch : app.collectionViews.firstMatch
+        for _ in 0..<8 {
+            if element.exists && element.isHittable { return }
+            if scroll.exists { scroll.swipeUp() }
+        }
+    }
+
+    private func launch(_ args: [String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"] + args
+        app.launch()
+        XCTAssertTrue(app.buttons["主导航-训练"].waitForExistence(timeout: 20))
+        return app
+    }
+
+    func testCapture01_HomeMenuScheduleBuilderAndAddCardio() {
+        let app = launch(["--ui-testing-coach-loop", "--ui-testing-home-timeline", "--ui-testing-date-menu"])
+        XCTAssertTrue(app.buttons["训练-日期菜单"].waitForExistence(timeout: 10))
+        snap("TR-01_训练首页", app)
+
+        app.buttons["训练-日期菜单"].tap()
+        XCTAssertTrue(app.navigationBars["训练菜单"].waitForExistence(timeout: 8))
+        snap("TR-02_训练菜单", app)
+
+        app.buttons["日期菜单-添加项目"].tap()
+        let addRope = app.buttons["日期菜单-添加跳绳"]
+        XCTAssertTrue(addRope.waitForExistence(timeout: 5)); addRope.tap()
+        XCTAssertTrue(app.navigationBars["安排跳绳"].waitForExistence(timeout: 5))
+        snap("TR-23_安排跳绳", app)
+        app.navigationBars["安排跳绳"].buttons["取消"].tap()
+        app.navigationBars["训练菜单"].buttons.firstMatch.tap()
+
+        let addToday = app.buttons["训练-添加当天运动"]
+        scrollTo(addToday, in: app); addToday.tap()
+        let addStrength = app.buttons["添加力量训练"]
+        XCTAssertTrue(addStrength.waitForExistence(timeout: 5)); addStrength.tap()
+        let addExercise = app.buttons["今日编排-添加动作"]
+        XCTAssertTrue(addExercise.waitForExistence(timeout: 8)); addExercise.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap(); search.typeText("杠铃卧推")
+        let bench = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "杠铃卧推")).firstMatch
+        XCTAssertTrue(bench.waitForExistence(timeout: 5)); bench.tap()
+        if app.navigationBars["本次设置"].waitForExistence(timeout: 5) {
+            app.buttons["使用上次设置"].tap()
+        }
+        XCTAssertTrue(app.buttons["今日编排-保存计划"].waitForExistence(timeout: 8))
+        snap("TR-12_手动安排力量训练", app)
+        app.navigationBars.buttons.firstMatch.tap()
+
+        scrollTo(addToday, in: app); addToday.tap()
+        let addCardio = app.buttons["添加有氧运动"]
+        XCTAssertTrue(addCardio.waitForExistence(timeout: 5)); addCardio.tap()
+        XCTAssertTrue(app.navigationBars["添加有氧"].waitForExistence(timeout: 5))
+        snap("TR-20_添加有氧", app)
+        app.navigationBars["添加有氧"].buttons["取消"].tap()
+
+        let scheduleBtn = app.buttons["训练-日程"]
+        XCTAssertTrue(scheduleBtn.waitForExistence(timeout: 5)); scheduleBtn.tap()
+        XCTAssertTrue(app.navigationBars["训练日程"].waitForExistence(timeout: 8))
+        snap("TR-03_训练日程", app)
+
+        app.buttons["日程-选择月份"].tap()
+        XCTAssertTrue(app.navigationBars["选择月份"].waitForExistence(timeout: 5))
+        snap("TR-04_选择月份", app)
+        app.navigationBars["选择月份"].buttons["取消"].tap()
+
+        app.buttons["新增训练安排"].tap()
+        let fromTemplate = app.buttons["从现有模板安排"]
+        XCTAssertTrue(fromTemplate.waitForExistence(timeout: 5)); fromTemplate.tap()
+        XCTAssertTrue(app.navigationBars["临时加练"].waitForExistence(timeout: 5))
+        snap("TR-05_临时加练", app)
+        app.navigationBars["临时加练"].buttons["取消"].tap()
+    }
+
+    func testCapture02_SavedPlanEditSwapAndOrder() {
+        let app = launch(["--ui-testing-editable-plan", "--ui-testing-strength-order"])
+        let viewPlan = app.buttons["训练-查看计划"]
+        XCTAssertTrue(viewPlan.waitForExistence(timeout: 10)); viewPlan.tap()
+        XCTAssertTrue(app.navigationBars["查看计划"].waitForExistence(timeout: 8))
+        let expandAll = app.buttons["计划-全部展开"]
+        if expandAll.waitForExistence(timeout: 3) { expandAll.tap() }
+        snap("TR-07_查看计划", app)
+
+        let orderBtn = app.buttons["计划-调整顺序"]
+        scrollTo(orderBtn, in: app); orderBtn.tap()
+        XCTAssertTrue(app.navigationBars["动作顺序"].waitForExistence(timeout: 6))
+        snap("TR-27a_待练计划动作顺序", app)
+        let moveDown = app.buttons["下移动作-验证卧推"]
+        XCTAssertTrue(moveDown.waitForExistence(timeout: 5)); moveDown.tap()
+        let previewOrder = app.buttons["计划编辑-预览"]
+        scrollTo(previewOrder, in: app); previewOrder.tap()
+        XCTAssertTrue(app.navigationBars["确认动作顺序"].waitForExistence(timeout: 5))
+        snap("TR-27b_确认动作顺序", app)
+        app.navigationBars["确认动作顺序"].buttons["返回编辑"].tap()
+        app.navigationBars["动作顺序"].buttons["取消"].tap()
+
+        let editBtn = app.buttons["计划-编辑"]
+        XCTAssertTrue(editBtn.waitForExistence(timeout: 6)); editBtn.tap()
+        XCTAssertTrue(app.navigationBars["编辑计划"].waitForExistence(timeout: 6))
+        snap("TR-08a_编辑计划", app)
+        app.navigationBars["编辑计划"].buttons["取消"].tap()
+
+        let cardioApp = launch(["--ui-testing-editable-plan"])
+        let cardioPlan = cardioApp.buttons["训练-查看计划-EBAE7A90-2026-4118-8000-000000000001"]
+        XCTAssertTrue(cardioPlan.waitForExistence(timeout: 10)); scrollTo(cardioPlan, in: cardioApp); cardioPlan.tap()
+        XCTAssertTrue(cardioApp.navigationBars["查看计划"].waitForExistence(timeout: 8))
+        cardioApp.buttons["计划-编辑"].tap()
+        XCTAssertTrue(cardioApp.navigationBars["编辑计划"].waitForExistence(timeout: 6))
+        let cardioProject = cardioApp.buttons["计划编辑-有氧项目"]
+        XCTAssertTrue(cardioProject.waitForExistence(timeout: 5)); scrollTo(cardioProject, in: cardioApp); cardioProject.tap()
+        XCTAssertTrue(cardioApp.navigationBars["选择有氧项目"].waitForExistence(timeout: 5))
+        snap("TR-11_选择有氧项目", cardioApp)
+        let elliptical = cardioApp.buttons["计划编辑-有氧选项-椭圆机"]
+        if elliptical.waitForExistence(timeout: 3) {
+            elliptical.tap()
+        } else {
+            cardioApp.navigationBars["选择有氧项目"].buttons["取消"].tap()
+        }
+        let previewCardio = cardioApp.buttons["计划编辑-预览"]
+        if previewCardio.waitForExistence(timeout: 4) && previewCardio.isEnabled {
+            scrollTo(previewCardio, in: cardioApp); previewCardio.tap()
+            XCTAssertTrue(cardioApp.navigationBars["确认计划"].waitForExistence(timeout: 5))
+            snap("TR-08b_确认计划", cardioApp)
+            cardioApp.navigationBars["确认计划"].buttons["返回编辑"].tap()
+        }
+        cardioApp.navigationBars["编辑计划"].buttons["取消"].tap()
+
+        cardioApp.buttons["计划-更多"].tap()
+        let swapBtn = cardioApp.buttons["计划-互换两天"]
+        XCTAssertTrue(swapBtn.waitForExistence(timeout: 5)); swapBtn.tap()
+        XCTAssertTrue(cardioApp.navigationBars["选日期"].waitForExistence(timeout: 6))
+        snap("TR-10a_互换两天_选日期", cardioApp)
+        let candidate = cardioApp.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "计划互换-候选-")).firstMatch
+        XCTAssertTrue(candidate.waitForExistence(timeout: 5)); candidate.tap()
+        XCTAssertTrue(cardioApp.navigationBars["互换预览"].waitForExistence(timeout: 6))
+        snap("TR-10b_互换两天_互换预览", cardioApp)
+
+        let activeApp = launch(["--ui-testing-editable-plan", "--ui-testing-editable-plan-active", "--ui-testing-strength-order"])
+        let activePlan = activeApp.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练-查看计划")).firstMatch
+        XCTAssertTrue(activePlan.waitForExistence(timeout: 10)); scrollTo(activePlan, in: activeApp); activePlan.tap()
+        XCTAssertTrue(activeApp.navigationBars["查看计划"].waitForExistence(timeout: 8))
+        activeApp.buttons["计划-调整剩余"].tap()
+        XCTAssertTrue(activeApp.navigationBars["调整剩余"].waitForExistence(timeout: 6))
+        snap("TR-09_调整剩余", activeApp)
+        activeApp.navigationBars["调整剩余"].buttons["取消"].tap()
+        activeApp.buttons["计划-调整顺序"].tap()
+        XCTAssertTrue(activeApp.navigationBars["动作顺序"].waitForExistence(timeout: 6))
+        snap("TR-28_已开始计划动作顺序", activeApp)
+    }
+
+    func testCapture03_ActiveWorkoutSubsheetsRIRAndCompletion() {
+        let app = launch([])
+        let start = app.buttons["开始训练"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15)); start.tap()
+        let firstComplete = app.buttons["完成第 1 组"].firstMatch
+        XCTAssertTrue(firstComplete.waitForExistence(timeout: 10)); firstComplete.tap()
+        snap("TR-14_进行中训练", app)
+
+        let details = app.buttons["active-exercise-details-杠铃卧推"]
+        scrollTo(details, in: app); details.tap()
+        XCTAssertTrue(app.navigationBars["动作详情"].waitForExistence(timeout: 6))
+        snap("TR-15_实练动作详情", app)
+
+        let prMenu = app.buttons["active-pr-tests-杠铃卧推"]
+        scrollTo(prMenu, in: app); prMenu.tap()
+        let prSet1 = app.buttons["pr-test-set-1"]
+        if prSet1.waitForExistence(timeout: 4) {
+            prSet1.tap()
+            let rir = app.buttons["rir-杠铃卧推-1"]
+            if rir.waitForExistence(timeout: 5) {
+                scrollTo(rir, in: app); rir.tap()
+                XCTAssertTrue(app.navigationBars["记录余力"].waitForExistence(timeout: 5))
+                snap("TR-18_记录余力", app)
+                app.navigationBars["记录余力"].buttons["取消"].tap()
+            }
+        } else {
+            app.buttons["关闭动作详情"].tap()
+        }
+
+        let adjust = app.buttons["active-workout-adjust-exercises"]
+        scrollTo(adjust, in: app); adjust.tap()
+        XCTAssertTrue(app.navigationBars["调整动作"].waitForExistence(timeout: 6))
+        snap("TR-17_调整动作", app)
+
+        let order = app.buttons["active-adjust-order"]
+        XCTAssertTrue(order.waitForExistence(timeout: 5)); order.tap()
+        XCTAssertTrue(app.navigationBars["动作顺序"].waitForExistence(timeout: 6))
+        snap("TR-16_本次动作排序", app)
+        app.buttons["完成动作排序"].tap()
+        app.buttons["active-adjust-done"].tap()
+
+        let finish = app.buttons["active-workout-finish"]
+        scrollTo(finish, in: app); finish.tap()
+        let confirm = app.buttons["完成训练"]
+        if confirm.waitForExistence(timeout: 3) { confirm.tap() }
+        let card = app.descendants(matching: .any)["训练完成-卡片"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        snap("TR-19_训练完成反馈", app)
+    }
+
+    func testCapture04_CardioRopeRescheduleAndQuickBackfill() {
+        let cardioApp = launch(["--ui-testing-coach-loop", "--ui-testing-cardio-menu"])
+        let recordCardio = cardioApp.buttons["训练-记录有氧"]
+        XCTAssertTrue(recordCardio.waitForExistence(timeout: 12)); recordCardio.tap()
+        XCTAssertTrue(cardioApp.navigationBars["记录有氧"].waitForExistence(timeout: 6))
+        snap("TR-21_记录有氧", cardioApp)
+        let mins = cardioApp.textFields["有氧-实际分钟"]
+        mins.tap(); mins.typeText("35")
+        cardioApp.buttons["有氧-收起键盘"].tap()
+        cardioApp.buttons["有氧-保存实际"].tap()
+        let viewCardio = cardioApp.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练-查看记录-")).firstMatch
+        XCTAssertTrue(viewCardio.waitForExistence(timeout: 8)); viewCardio.tap()
+        XCTAssertTrue(cardioApp.navigationBars["训练总结"].waitForExistence(timeout: 6))
+        snap("TR-22_有氧训练总结", cardioApp)
+
+        let ropeApp = launch(["--ui-testing-rope-ui"])
+        let ropeMenu = ropeApp.buttons["训练-打开跳绳菜单"]
+        XCTAssertTrue(ropeMenu.waitForExistence(timeout: 12)); ropeMenu.tap()
+        let recRope = ropeApp.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "日期菜单-记录跳绳-")).firstMatch
+        XCTAssertTrue(recRope.waitForExistence(timeout: 8)); recRope.tap()
+        XCTAssertTrue(ropeApp.navigationBars["记录跳绳"].waitForExistence(timeout: 6))
+        snap("TR-24_记录跳绳", ropeApp)
+        let count = ropeApp.textFields["跳绳菜单-实际次数"]
+        count.tap(); count.typeText("1600")
+        ropeApp.buttons["跳绳菜单-收起键盘"].tap()
+        ropeApp.buttons["跳绳菜单-保存实际"].tap()
+        let ropeDetail = ropeApp.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "日期菜单-跳绳记录-")).firstMatch
+        XCTAssertTrue(ropeDetail.waitForExistence(timeout: 8)); ropeDetail.tap()
+        XCTAssertTrue(ropeApp.navigationBars["跳绳记录"].waitForExistence(timeout: 6))
+        snap("TR-25_跳绳记录", ropeApp)
+
+        let yesterdayFormatter = DateFormatter()
+        yesterdayFormatter.calendar = Calendar(identifier: .gregorian)
+        yesterdayFormatter.locale = Locale(identifier: "en_US_POSIX")
+        yesterdayFormatter.dateFormat = "yyyy-MM-dd"
+        let yesterdayKey = yesterdayFormatter.string(from: Calendar.current.date(byAdding: .day, value: -1, to: Date())!)
+
+        let rescheduleApp = launch(["--ui-testing-coach-loop", "--ui-testing-past-reschedule"])
+        let yesterdayBtn = rescheduleApp.buttons["训练日期-" + yesterdayKey]
+        XCTAssertTrue(yesterdayBtn.waitForExistence(timeout: 8)); yesterdayBtn.tap()
+        let pastBtn = rescheduleApp.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练-调整过去计划日期")).firstMatch
+        XCTAssertTrue(pastBtn.waitForExistence(timeout: 12)); scrollTo(pastBtn, in: rescheduleApp); pastBtn.tap()
+        XCTAssertTrue(rescheduleApp.navigationBars["调整训练日期"].waitForExistence(timeout: 6))
+        snap("TR-06a_调整训练日期", rescheduleApp)
+        let previewMove = rescheduleApp.buttons["计划管理-预览改期"]
+        XCTAssertTrue(previewMove.isEnabled); previewMove.tap()
+        XCTAssertTrue(rescheduleApp.navigationBars["确认改期"].waitForExistence(timeout: 6))
+        snap("TR-06b_确认改期", rescheduleApp)
+
+        let quickRopeApp = launch(["--ui-testing-coach-loop", "--ui-testing-past-reschedule", "--ui-testing-past-reschedule-rope"])
+        quickRopeApp.buttons["训练-日程"].tap()
+        XCTAssertTrue(quickRopeApp.navigationBars["训练日程"].waitForExistence(timeout: 8))
+        let backfillRope = quickRopeApp.buttons["补录完成情况-跳绳"]
+        XCTAssertTrue(backfillRope.waitForExistence(timeout: 8)); scrollTo(backfillRope, in: quickRopeApp); backfillRope.tap()
+        XCTAssertTrue(quickRopeApp.navigationBars["跳绳"].waitForExistence(timeout: 6))
+        snap("TR-29_跳绳快记补录", quickRopeApp)
+    }
+
+    func testCapture05_AppleWatchCycling() {
+        let app = launch(["--ui-testing-watch-cycling", "--ui-testing-watch-cycling-manual"])
+        app.buttons["主导航-我的"].tap()
+        app.buttons["打开设置"].tap()
+        let toggle = app.switches["设置-同步 Apple Watch 骑行"]
+        scrollTo(toggle, in: app); toggle.tap()
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: toggle)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 6), .completed)
+        app.buttons["主导航-训练"].tap()
+        let rideBtn = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "训练-查看 Apple Watch 骑行-")).firstMatch
+        XCTAssertTrue(rideBtn.waitForExistence(timeout: 8)); scrollTo(rideBtn, in: app); rideBtn.tap()
+        XCTAssertTrue(app.navigationBars["骑行记录"].waitForExistence(timeout: 6))
+        snap("TR-26_骑行记录", app)
     }
 }

@@ -78,9 +78,6 @@ enum TrainingDateMenuService {
             schedule.jumpRopePlan = plan
             schedule.updatedAt = .now
             do {
-                if let before = previous.flatMap({ $0.data(using: .utf8) }).flatMap({ try? JSONDecoder().decode(JumpRopeMenuPlan.self, from: $0) }) {
-                    try ConfirmedDailyTrainingPlanService.appendRopeAdjustment(schedule: schedule, before: before, in: context)
-                }
                 try commit(context)
                 if !hadChanges && context.hasChanges { throw ScheduleServiceError.unsavedChanges }
             }
@@ -95,12 +92,18 @@ enum TrainingDateMenuService {
                 }
                 throw error
             }
+            if UserDefaults.standard.bool(forKey: NotificationService.workoutEnabledKey),
+               let refreshed = try? context.fetch(FetchDescriptor<ScheduledWorkout>()) {
+                Task { await NotificationService.syncWorkoutReminders(refreshed) }
+            }
             return schedule
         }
         let template = WorkoutTemplate(name: "跳绳", weekday: date.weekdayNumber,
             isActive: false, isOneOff: true, plannedForDate: date)
         let added = ScheduledWorkout(templateID: template.id, templateName: "跳绳",
             plannedDate: date, isManuallyScheduled: true)
+        added.plannedLocalDay = localDay
+        added.plannedTimeZoneIdentifier = TimeZone.current.identifier
         added.jumpRopePlan = plan
         context.insert(template)
         context.insert(added)
@@ -109,6 +112,10 @@ enum TrainingDateMenuService {
             context.delete(added)
             context.delete(template)
             throw error
+        }
+        if UserDefaults.standard.bool(forKey: NotificationService.workoutEnabledKey),
+           let refreshed = try? context.fetch(FetchDescriptor<ScheduledWorkout>()) {
+            Task { await NotificationService.syncWorkoutReminders(refreshed) }
         }
         return added
     }

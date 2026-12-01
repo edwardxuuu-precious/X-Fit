@@ -81,8 +81,8 @@ App快照中的本场仍为`inProgress`，20条草稿中4条已完成，分别�
 
 本节保留确认前的提案验证范围与当时快照；后续原生实现、手机交付和最新数据验证见页首正式需求及[最终手机核验](../test-results/20261019-workout-table/final-phone-verification.json)。以下历史限制不代表手机仍不可用。
 
-- [独立可点击布局提案](../prototypes/2026-10-19-workout-logging-prototype.html)：一个Hevy参考方案，切换“记录中”和“周五计划详情”，浏览器内存演示，无App连接或持久化。
-- [当前原生记录页](../prototypes/2026-10-19-workout-before.png)、[记录中加组提案](../prototypes/2026-10-19-workout-logging-record.jpg)、[周五详情提案](../prototypes/2026-10-19-workout-logging-plan.jpg)。页面明显标明快照日期和“提案”。
+- [独立可点击布局提案](../design/prototypes/2026-10-19-workout-logging-prototype.html)：一个Hevy参考方案，切换“记录中”和“周五计划详情”，浏览器内存演示，无App连接或持久化。
+- [当前原生记录页](../design/prototypes/2026-10-19-workout-before.png)、[记录中加组提案](../design/prototypes/2026-10-19-workout-logging-record.jpg)、[周五详情提案](../design/prototypes/2026-10-19-workout-logging-plan.jpg)。页面明显标明快照日期和“提案”。
 - 本轮已实际操作预览：追加第5组→继承40×8且未完成→改为30×12仍未完成、RIR未知→撤销新增组→回到原4组；并查看周五7动作24组/三头数值。
 - 上述仅验证可点击提案，不是原生App修复、本地原生测试、真机安装、真实加组保存或本人接受。正式原生实现必须在下述范围获确认后进行。
 - 打开原生记录页后再次只读对比主模拟器全部25类、2205条业务记录，与11:47手机快照逐字段一致；本轮原生查看未改变这些业务数据。手机本轮实时读取仍不可用。

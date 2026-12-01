@@ -126,51 +126,6 @@ struct TrainingPreferenceSnapshot: Codable, Hashable {
         return snapshot
     }()
 
-    static let lowerBodySpecialtyWeek: TrainingPreferenceSnapshot = {
-        var snapshot = weekdayFocused
-        snapshot.revisionCode = "TP-20260914-03"
-        snapshot.strengthDaysPerWeek = 3
-        snapshot.jumpRopeSessionsPerWeek = 2
-        snapshot.zone2SessionsPerWeek = 0
-        snapshot.foundationalMuscleGroups = ["腿部", "臀部", "小腿"]
-        snapshot.extraVolumeMuscleGroups = []
-        snapshot.constraints = [
-            "仅用于 2026-09-14 至 2026-09-20 的下肢专项周；9 月 21 日后不自动生成计划",
-            "三次力量分别覆盖前链、后链和前后链整合，并在每次加入踝背屈活动度与小腿/跟腱刚性训练",
-            "高消耗来自复合动作、单侧动作和短间歇收尾，不以动作变形或疼痛换取消耗",
-            "农夫走按 6×30 米记录距离，总距离 180 米；负重在备注中按每只哑铃记录",
-            "跳绳主训练保持 RPE 6–7，即呼吸加快但仍能说短句、结束后感觉还能继续约 3–4 分钟",
-            "当前足踝、膝和腰背无异常；出现新发疼痛、肿胀或落地不稳时立即停止跳跃并改低冲击有氧",
-            "Notes 重量口径不明确时保留原值和器械类别，不自动换算",
-            "肌酐偏高且医生要求控制肉量；训练编排不得推导高蛋白或营养处方"
-        ]
-        return snapshot
-    }()
-
-    static let upperBodyTravelWeek: TrainingPreferenceSnapshot = {
-        var snapshot = weekdayFocused
-        snapshot.revisionCode = "TP-20260921-04"
-        snapshot.sessionMinutesLower = 45
-        snapshot.sessionMinutesUpper = 75
-        snapshot.preferredLocations = ["商业健身房", "酒店健身房"]
-        snapshot.jumpRopeSessionsPerWeek = 0
-        snapshot.zone2SessionsPerWeek = 2
-        snapshot.foundationalMuscleGroups = ["胸部", "背部", "核心"]
-        snapshot.extraVolumeMuscleGroups = ["肩部", "手臂"]
-        snapshot.constraints = [
-            "仅用于 2026-09-21 至 2026-09-27 澳大利亚旅行周；临时允许周一至周三连续力量，周三减量45–60分钟，不排重腿，不自动续排",
-            "周一胸肩15组、周二背腹16组、周三胸肩12组、周六酒店背腹16组；手臂穿插，热身不计工作组",
-            "左肘个别动作轻微不适超过两周、尚未评估；不作确诊，建议出发前运动医学或物理治疗评估",
-            "首个工作组 RIR 3，其余 RIR 2–3；不做力竭、递减组或重握力收尾；负重留空待当天热身确定，不自动套用历史重量",
-            "疼痛、逐组加重或代偿时停止动作；弯举、下压可以省去不补组；次晨更不舒服时取消下一次直接手臂训练，并减少或暂停诱发不适的推拉动作",
-            "明显无力、麻木、肿热或活动受限时先评估；低能量或旅途疲劳时减量或休息，不追纪录",
-            "周四、周五轻松单车或椭圆机20–30分钟，周四最多30分钟且可休息；能说完整句子，不用力拉推椭圆机把手",
-            "酒店无有氧器械且左肘足踝无不适时可选8–10轮跳30秒／步行休60秒；非30分钟单车等量替代，不能代替背部力量；转腕不适改步行",
-            "不跑步；医学营养限制沿用既有偏好，不推导高蛋白目标或营养处方"
-        ]
-        return snapshot
-    }()
-
     static let postTravelRestoration: TrainingPreferenceSnapshot = {
         var snapshot = weekdayFocused
         snapshot.revisionCode = "TP-20260928-05"
@@ -354,8 +309,59 @@ final class TrainingProgramRevision {
     }
 }
 
+enum TrainingPreferenceError: LocalizedError, Equatable {
+    case invalidInput(String)
+    var errorDescription: String? {
+        if case .invalidInput(let message) = self { return message }
+        return nil
+    }
+}
+
 @MainActor
 enum TrainingPreferenceService {
+    /// Fast startup path: fetches revisions once and short-circuits when all required revisions already exist.
+    static func ensureStartupPreferences(
+        in context: ModelContext,
+        includeAlternating: Bool,
+        includeFullBody: Bool,
+        includeStandardTail: Bool,
+        on date: Date = .now
+    ) throws {
+        guard isRegistered(in: context) else { return }
+        let existing = try context.fetch(FetchDescriptor<TrainingPreferenceRevision>())
+        let codes = Set(existing.map(\.revisionCode))
+        var requiredCodes: [String] = []
+        if existing.isEmpty || codes.contains(TrainingPreferenceSnapshot.confirmed.revisionCode) {
+            requiredCodes.append(TrainingPreferenceSnapshot.weekdayFocused.revisionCode)
+        }
+        if date >= FatLossCalendar.date(2026, 10, 21) { requiredCodes.append("TP-20261021-06") }
+        if includeAlternating { requiredCodes.append("TP-20261030-07") }
+        if includeFullBody { requiredCodes.append("TP-20261113-08") }
+        if includeStandardTail {
+            requiredCodes.append("TP-20261116-09")
+            requiredCodes.append("TP-20261117-10")
+            if date >= FatLossCalendar.date(2026, 11, 26) {
+                requiredCodes.append(LowerBodyPlanningPreference.revisionCode)
+            }
+        }
+        if !existing.isEmpty, requiredCodes.allSatisfy(codes.contains) {
+            return
+        }
+        _ = try ensureConfirmedProfile(in: context)
+        _ = try ensurePyramidPreference(in: context, on: date)
+        if includeAlternating {
+            _ = try ensureAlternatingPreference(in: context)
+            if includeFullBody {
+                _ = try ensureFullBodyCompoundPreference(in: context)
+            }
+        }
+        if includeStandardTail {
+            _ = try ensureTargetCompoundPreference(in: context)
+            _ = try ensureCoach32Preference(in: context)
+            _ = try ensureLowerBodyPlanningPreference(in: context, on: date)
+        }
+    }
+
     /// Appends the owner's confirmed defaults once, leaving every historical revision intact.
     @discardableResult
     static func ensureAlternatingPreference(in context: ModelContext) throws -> TrainingPreferenceRevision? {
@@ -513,7 +519,7 @@ enum TrainingPreferenceService {
         guard isRegistered(in: context) else { return nil }
         let model = effective(try context.fetch(FetchDescriptor<TrainingPreferenceRevision>()), on: date)
         if let model, model.snapshot?.isValid != true {
-            throw FatLossError.invalidInput("当前训练偏好无法读取，请保留原数据并检查备份。")
+            throw TrainingPreferenceError.invalidInput("当前训练偏好无法读取，请保留原数据并检查备份。")
         }
         return model
     }
@@ -555,7 +561,7 @@ enum TrainingPreferenceService {
         let all = try context.fetch(FetchDescriptor<TrainingPreferenceRevision>())
         guard snapshot.isValid, !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !all.contains(where: { $0.revisionCode == snapshot.revisionCode }) else {
-            throw FatLossError.invalidInput("训练偏好数值、版本号或修改原因无效；请使用新的版本号。")
+            throw TrainingPreferenceError.invalidInput("训练偏好数值、版本号或修改原因无效；请使用新的版本号。")
         }
         let model = try TrainingPreferenceRevision(snapshot: snapshot,
             revision: (all.map(\.revision).max() ?? 0) + 1, effectiveAt: FatLossCalendar.day(effectiveAt), reason: reason)
@@ -566,37 +572,12 @@ enum TrainingPreferenceService {
 
     static func effectiveProgram(_ revisions: [TrainingProgramRevision], programID: UUID?, on date: Date) -> TrainingProgramRevision? {
         let day = FatLossCalendar.day(date)
-        // A confirmed draft covers one week. Further weeks need an explicit new revision.
         return revisions.filter {
             $0.programID == programID && $0.effectiveDate <= day && day < FatLossCalendar.adding(7, to: $0.effectiveDate)
         }.sorted {
             if $0.effectiveDate == $1.effectiveDate { return $0.revision > $1.revision }
             return $0.effectiveDate > $1.effectiveDate
         }.first
-    }
-
-    /// Seed the approved first week once. Reading the app must not generate a new plan after a preference change.
-    @discardableResult
-    static func ensureProgramRevision(programID: UUID?, effectiveDate: Date,
-                                      in context: ModelContext) throws -> TrainingProgramRevision? {
-        guard isRegistered(in: context), FatLossBackupService.isRegistered(TrainingProgramRevision.self, in: context) else { return nil }
-        guard let preference = try ensureConfirmedProfile(in: context), let snapshot = preference.snapshot else { return nil }
-        let existing = try context.fetch(FetchDescriptor<TrainingProgramRevision>()).filter { $0.programID == programID }
-        if snapshot.revisionCode == TrainingPreferenceSnapshot.weekdayFocused.revisionCode {
-            if let confirmed = existing.first(where: { $0.preferenceRevisionID == preference.id && $0.snapshot?.code == "CUT-4D-20260908-R2" }) {
-                return confirmed
-            }
-        } else if let latest = existing.max(by: { $0.revision < $1.revision }) {
-            return latest
-        }
-        if snapshot.splitStyle == .upperLowerAlternating { return nil }
-        guard snapshot.strengthDaysPerWeek == 4, snapshot.jumpRopeSessionsPerWeek <= 2, snapshot.zone2SessionsPerWeek <= 1 else {
-            throw FatLossError.invalidInput("新偏好需要重新确认一周编排，不能直接套用旧目录。")
-        }
-        return try appendProgram(snapshot: FatLossCatalog.trainingProgram(preference: snapshot),
-            preference: preference, programID: programID,
-            effectiveDate: max(FatLossCalendar.day(effectiveDate), preference.effectiveAt),
-            reason: "用户确认的首周编排；只保存快照，不自动创建日程", in: context)
     }
 
     @discardableResult
@@ -608,7 +589,7 @@ enum TrainingPreferenceService {
               snapshot.strengthWorkouts.count == preference.snapshot?.strengthDaysPerWeek,
               try current(in: context, on: day)?.id == preference.id,
               !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw FatLossError.invalidInput("编排内容、关联偏好、生效日期或调整原因无效。")
+            throw TrainingPreferenceError.invalidInput("编排内容、关联偏好、生效日期或调整原因无效。")
         }
         let revisions = try context.fetch(FetchDescriptor<TrainingProgramRevision>()).filter { $0.programID == programID }
         let model = try TrainingProgramRevision(programID: programID, preferenceRevision: preference,
@@ -617,95 +598,5 @@ enum TrainingPreferenceService {
         context.insert(model)
         try context.save()
         return model
-    }
-
-    /// Appends (or returns) the user-confirmed one-week lower-body preference and program snapshots.
-    /// This only saves versioned snapshots; schedule creation remains an explicit preview/import step.
-    static func activateLowerBodySpecialtyWeek(
-        programID: UUID?,
-        effectiveDate: Date,
-        in context: ModelContext
-    ) throws -> TrainingProgramRevision {
-        let preferenceSnapshot = TrainingPreferenceSnapshot.lowerBodySpecialtyWeek
-        let preferences = try context.fetch(FetchDescriptor<TrainingPreferenceRevision>())
-        let preference: TrainingPreferenceRevision
-        if let existing = preferences.first(where: { $0.revisionCode == preferenceSnapshot.revisionCode }) {
-            guard existing.snapshot == preferenceSnapshot,
-                  FatLossCalendar.sameDay(existing.effectiveAt, effectiveDate) else {
-                throw FatLossError.invalidInput("下肢专项周偏好版本已存在但内容或生效日期不一致。")
-            }
-            preference = existing
-        } else {
-            preference = try append(
-                snapshot: preferenceSnapshot,
-                effectiveAt: effectiveDate,
-                reason: "用户确认 2026-09-14 起仅一周三次下肢力量、两次跳绳，并在每次力量加入足踝活动度与刚性训练",
-                in: context
-            )
-        }
-
-        let programSnapshot = FatLossCatalog.trainingProgram(preference: preferenceSnapshot)
-        let programs = try context.fetch(FetchDescriptor<TrainingProgramRevision>())
-        if let existing = programs.first(where: {
-            $0.programID == programID && $0.snapshot?.code == programSnapshot.code
-        }) {
-            guard existing.snapshot == programSnapshot,
-                  FatLossCalendar.sameDay(existing.effectiveDate, effectiveDate),
-                  existing.preferenceRevisionID == preference.id else {
-                throw FatLossError.invalidInput("下肢专项周编排版本已存在但内容、日期或关联偏好不一致。")
-            }
-            return existing
-        }
-        return try appendProgram(
-            snapshot: programSnapshot,
-            preference: preference,
-            programID: programID,
-            effectiveDate: effectiveDate,
-            reason: "用户确认的 2026-09-14 至 2026-09-20 下肢专项周",
-            in: context
-        )
-    }
-
-    /// The approved trip is one week only. Append an explicit baseline restoration,
-    /// never overwrite the permanent preference or generate the following week's plan.
-    static func activateUpperBodyTravelWeek(
-        programID: UUID?, effectiveDate: Date, in context: ModelContext
-    ) throws -> TrainingProgramRevision {
-        let start = FatLossCalendar.date(2026, 9, 21)
-        guard FatLossCalendar.sameDay(effectiveDate, start) else {
-            throw FatLossError.invalidInput("已确认旅行周只从 2026-09-21 开始。")
-        }
-        func preference(_ snapshot: TrainingPreferenceSnapshot, date: Date, reason: String) throws -> TrainingPreferenceRevision {
-            let matches = try context.fetch(FetchDescriptor<TrainingPreferenceRevision>()).filter { $0.revisionCode == snapshot.revisionCode }
-            guard matches.count <= 1 else { throw FatLossError.invalidInput("训练偏好版本重复，请先核对。") }
-            if let existing = matches.first {
-                guard existing.snapshot == snapshot, FatLossCalendar.sameDay(existing.effectiveAt, date) else {
-                    throw FatLossError.invalidInput("旅行周偏好版本已存在，但内容或日期不一致。")
-                }
-                return existing
-            }
-            return try append(snapshot: snapshot, effectiveAt: date, reason: reason, in: context)
-        }
-        let travel = try preference(.upperBodyTravelWeek, date: start,
-            reason: "用户确认 9/21–27 旅行上肢周；连续三天为单周例外，左肘不适下保守容量")
-        let snapshot = FatLossCatalog.trainingProgram(preference: .upperBodyTravelWeek)
-        let matches = try context.fetch(FetchDescriptor<TrainingProgramRevision>()).filter {
-            $0.programID == programID && $0.snapshot?.code == snapshot.code
-        }
-        guard matches.count <= 1 else { throw FatLossError.invalidInput("旅行周编排版本重复，请先核对。") }
-        let revision: TrainingProgramRevision
-        if let existing = matches.first {
-            guard existing.snapshot == snapshot, existing.preferenceRevisionID == travel.id,
-                  FatLossCalendar.sameDay(existing.effectiveDate, start) else {
-                throw FatLossError.invalidInput("旅行周编排已存在，但内容、日期或关联不一致。")
-            }
-            revision = existing
-        } else {
-            revision = try appendProgram(snapshot: snapshot, preference: travel, programID: programID,
-                effectiveDate: start, reason: "用户确认的 2026-09-21 至 2026-09-27 上肢旅行周", in: context)
-        }
-        _ = try preference(.postTravelRestoration, date: FatLossCalendar.adding(7, to: start),
-            reason: "旅行单周例外到期，恢复 TP-20260908-02 长期偏好；不生成新编排或日程")
-        return revision
     }
 }

@@ -27,7 +27,7 @@ SOFTWARE.
 */
 
 struct ProgressMuscleFigure: View {
-    let workSets: [ProgressProjection.WorkSet]
+    let countsByGroup: [String: Int]
     let select: (String) -> Void
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -41,7 +41,7 @@ struct ProgressMuscleFigure: View {
                 ZStack {
                     ForEach(Array(Self.regions.enumerated()), id: \.offset) { _, region in
                         if region.back == back {
-                            let count = region.group.map { name in workSets.filter { $0.groups.contains(name) }.count } ?? 0
+                            let count = region.group.map { countsByGroup[$0, default: 0] } ?? 0
                             let polygon = MusclePolygon(coordinates: region.coordinates, height: back ? 2200 : 2000)
                             if let group = region.group {
                                 Button { select(group) } label: {

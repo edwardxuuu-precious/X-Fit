@@ -64,6 +64,10 @@ struct DeviceHistoryMergeSet: Codable {
     var restDurationSeconds: Int? = nil
     var completedAtTimeIntervalSince1970: Double? = nil
     var actualBandResistance: String? = nil
+    var targetWeightSideRaw: String? = nil
+    var targetRepsSideRaw: String? = nil
+    var actualWeightSideRaw: String? = nil
+    var actualRepsSideRaw: String? = nil
 }
 
 struct DeviceHistoryMergeSummary: Codable, Equatable {
@@ -188,12 +192,14 @@ enum DeviceHistoryMergeService {
                     throw DeviceHistoryMergeError.ambiguousExistingSession(record.templateName)
                 }
                 if let existingSession = identityMatches.first {
-                    try reconcilePreciseTimestamps(
-                        for: existingSession,
-                        from: record,
-                        snapshots: snapshots,
-                        logs: logs
-                    )
+                    if existingSession.id == record.id || existingSession.importIdentifier == mergeIdentifier {
+                        try reconcilePreciseTimestamps(
+                            for: existingSession,
+                            from: record,
+                            snapshots: snapshots,
+                            logs: logs
+                        )
+                    }
                     skippedSessions += 1
                     continue
                 }
@@ -214,9 +220,18 @@ enum DeviceHistoryMergeService {
                     throw DeviceHistoryMergeError.ambiguousSchedule(record.templateName)
                 }
 
-                let mappedExercises = try Dictionary(uniqueKeysWithValues: record.exercises.map { item in
-                    (item.id, try matchingExercise(for: item, in: exercises))
-                })
+                var seenRecordExerciseIDs: Set<UUID> = []
+                for item in record.exercises {
+                    guard seenRecordExerciseIDs.insert(item.id).inserted else {
+                        throw DeviceHistoryMergeError.existingIdentifierConflict(item.id.uuidString)
+                    }
+                }
+                let mappedExercises = Dictionary(
+                    try record.exercises.map { item in
+                        (item.id, try matchingExercise(for: item, in: exercises))
+                    },
+                    uniquingKeysWith: { first, _ in first }
+                )
                 for item in record.exercises where existingSnapshotIDs.contains(item.id) {
                     throw DeviceHistoryMergeError.existingIdentifierConflict(item.id.uuidString)
                 }
@@ -276,7 +291,7 @@ enum DeviceHistoryMergeService {
                     importedSnapshots += 1
 
                     for set in item.sets.sorted(by: { $0.setNumber < $1.setNumber }) {
-                        context.insert(SetLog(
+                        let log = SetLog(
                             id: set.id,
                             sessionID: session.id,
                             sessionExerciseID: snapshot.id,
@@ -295,7 +310,12 @@ enum DeviceHistoryMergeService {
                             restEndedAt: set.restEndedAt,
                             restDurationSeconds: set.restDurationSeconds,
                             actualBandResistance: set.actualBandResistance
-                        ))
+                        )
+                        log.targetWeightSideRaw = set.targetWeightSideRaw
+                        log.targetRepsSideRaw = set.targetRepsSideRaw
+                        log.actualWeightSideRaw = set.actualWeightSideRaw
+                        log.actualRepsSideRaw = set.actualRepsSideRaw
+                        context.insert(log)
                         importedLogs += 1
                         if set.isCompleted { importedCompletedLogs += 1 }
                     }
@@ -393,11 +413,15 @@ enum DeviceHistoryMergeService {
         snapshots: [SessionExercise],
         logs: [SetLog]
     ) throws {
-        session.plannedDate = record.plannedDate
+        session.plannedDate = record.plannedDate.startOfDay
         session.startedAt = record.resolvedStartedAt
-        session.completedAt = record.resolvedCompletedAt
-        session.restEndDate = record.restEndDate
-        if let restModeRaw = record.restModeRaw {
+        if let completedAt = record.resolvedCompletedAt {
+            session.completedAt = completedAt
+        }
+        if let restEndDate = record.restEndDate {
+            session.restEndDate = restEndDate
+        }
+        if session.restModeRaw == nil, let restModeRaw = record.restModeRaw {
             session.restModeRaw = restModeRaw
         }
 
@@ -407,7 +431,7 @@ enum DeviceHistoryMergeService {
             guard let existingSnapshot = existingSnapshots.first(where: { $0.id == item.id }) else {
                 throw DeviceHistoryMergeError.existingIdentifierConflict(item.id.uuidString)
             }
-            if let feelingRaw = item.feelingRaw {
+            if existingSnapshot.feelingRaw == nil, let feelingRaw = item.feelingRaw {
                 existingSnapshot.feelingRaw = feelingRaw
             }
             if let exerciseStartedAt = item.exerciseStartedAt {
@@ -416,10 +440,11 @@ enum DeviceHistoryMergeService {
             if let exerciseCompletedAt = item.exerciseCompletedAt {
                 existingSnapshot.exerciseCompletedAt = exerciseCompletedAt
             }
-            if let bodyWeightKgSnapshot = item.bodyWeightKgSnapshot {
+            if existingSnapshot.bodyWeightKgSnapshot == nil, let bodyWeightKgSnapshot = item.bodyWeightKgSnapshot {
                 existingSnapshot.bodyWeightKgSnapshot = bodyWeightKgSnapshot
             }
-            if let bodyWeightSnapshotSourceDate = item.bodyWeightSnapshotSourceDate {
+            if existingSnapshot.bodyWeightSnapshotSourceDate == nil,
+               let bodyWeightSnapshotSourceDate = item.bodyWeightSnapshotSourceDate {
                 existingSnapshot.bodyWeightSnapshotSourceDate = bodyWeightSnapshotSourceDate
             }
             for set in item.sets {
@@ -429,7 +454,9 @@ enum DeviceHistoryMergeService {
                 if let startedAt = set.startedAt {
                     existingLog.startedAt = startedAt
                 }
-                existingLog.completedAt = set.resolvedCompletedAt
+                if let completedAt = set.resolvedCompletedAt {
+                    existingLog.completedAt = completedAt
+                }
                 if let restStartedAt = set.restStartedAt {
                     existingLog.restStartedAt = restStartedAt
                 }

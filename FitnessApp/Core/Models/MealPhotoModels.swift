@@ -134,11 +134,6 @@ struct MealReviewApplyResult: Codable, Equatable {
     let duplicateCount: Int
 }
 
-/// Future server adapters can implement this boundary; the offline app provides none.
-protocol MealRecognitionProvider {
-    func evaluate(_ package: MealWeekPackage) async throws -> MealReviewBatch
-}
-
 /// The fingerprint intentionally excludes updatedAt and assessment history.
 /// Any owner-source change invalidates an assessment; appending an assessment does not.
 enum MealSourceFingerprint {
@@ -205,30 +200,67 @@ enum MealPhotoError: LocalizedError {
     }
 }
 
+private final class CachedMealPhotosBox: NSObject {
+    let items: [MealPhotoAttachment]
+    init(_ items: [MealPhotoAttachment]) { self.items = items }
+}
+
+private final class CachedMealAssessmentsBox: NSObject {
+    let items: [MealAssessment]
+    init(_ items: [MealAssessment]) { self.items = items }
+}
+
+private enum MealJSONCache {
+    static let photos: NSCache<NSString, CachedMealPhotosBox> = {
+        let cache = NSCache<NSString, CachedMealPhotosBox>()
+        cache.countLimit = 256
+        return cache
+    }()
+    static let assessments: NSCache<NSString, CachedMealAssessmentsBox> = {
+        let cache = NSCache<NSString, CachedMealAssessmentsBox>()
+        cache.countLimit = 256
+        return cache
+    }()
+}
+
 extension MealEntry {
     var stableLocalDay: String {
         recordedLocalDay ?? MealLocalDay.string(for: date, timeZone: MealLocalDay.legacyTimeZone)
     }
 
     var mealPhotos: [MealPhotoAttachment] {
-        guard let mealPhotosJSON, let data = mealPhotosJSON.data(using: .utf8) else { return [] }
-        return (try? JSONDecoder().decode([MealPhotoAttachment].self, from: data)) ?? []
+        guard let raw = mealPhotosJSON, !raw.isEmpty else { return [] }
+        let key = raw as NSString
+        if let cached = MealJSONCache.photos.object(forKey: key) { return cached.items }
+        guard let data = raw.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([MealPhotoAttachment].self, from: data) else { return [] }
+        MealJSONCache.photos.setObject(CachedMealPhotosBox(decoded), forKey: key)
+        return decoded
     }
 
     var mealAssessments: [MealAssessment] {
-        guard let mealAssessmentsJSON, let data = mealAssessmentsJSON.data(using: .utf8) else { return [] }
-        return (try? JSONDecoder().decode([MealAssessment].self, from: data)) ?? []
+        guard let raw = mealAssessmentsJSON, !raw.isEmpty else { return [] }
+        let key = raw as NSString
+        if let cached = MealJSONCache.assessments.object(forKey: key) { return cached.items }
+        guard let data = raw.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([MealAssessment].self, from: data) else { return [] }
+        MealJSONCache.assessments.setObject(CachedMealAssessmentsBox(decoded), forKey: key)
+        return decoded
     }
 
     var latestApplicableAssessment: MealAssessment? {
-        guard isActiveMeal, let fingerprint = try? MealSourceFingerprint.value(for: self) else { return nil }
+        let assessments = mealAssessments
+        guard isActiveMeal, !assessments.isEmpty,
+              let fingerprint = try? MealSourceFingerprint.value(for: self) else { return nil }
         // Applied append order is authoritative; an evaluator's clock must not win forever.
-        return mealAssessments.last { $0.mealID == id && $0.sourceFingerprint == fingerprint }
+        return assessments.last { $0.mealID == id && $0.sourceFingerprint == fingerprint }
     }
 
     var photoReviewStatus: String {
-        if latestApplicableAssessment != nil { return "已评估" }
-        return mealAssessments.isEmpty ? "未评估" : "待重新评估"
+        let assessments = mealAssessments
+        guard !assessments.isEmpty else { return "未评估" }
+        guard isActiveMeal, let fingerprint = try? MealSourceFingerprint.value(for: self) else { return "待重新评估" }
+        return assessments.contains { $0.mealID == id && $0.sourceFingerprint == fingerprint } ? "已评估" : "待重新评估"
     }
 
     var displayCalorieRange: MealEstimateRange? {

@@ -176,29 +176,6 @@ final class ArchivedExerciseCleanupTests: XCTestCase {
         XCTAssertEqual(try context.fetch(FetchDescriptor<SetLog>()).first { $0.sessionExerciseID == snapshot.id }?.actualWeight, 17.5)
     }
 
-    func testActualProgramHipDraftFailsAtomicallyAfterCleanup() throws {
-        let store = try container(), context = store.mainContext
-        try seed(context); _ = try ArchivedExerciseCleanup.apply(in: context)
-        let program = try FatLossService.createProgram(in: context)
-        let revision = try XCTUnwrap(context.fetch(FetchDescriptor<TrainingProgramRevision>()).first)
-        XCTAssertTrue(try XCTUnwrap(revision.snapshot).isValid)
-        let drafts = try XCTUnwrap(revision.snapshot).strengthWorkouts.flatMap(\.exercises)
-        XCTAssertTrue(drafts.contains { $0.name == "臀推" && $0.muscleGroup == "臀部" && $0.equipment == "杠铃或器械" })
-        XCTAssertEqual(ArchivedExerciseCleanup.entries.filter {
-            $0.source.name == "臀推" && $0.source.equipment == "杠铃或器械"
-        }.count, 2)
-        XCTAssertThrowsError(try FatLossService.importWorkouts(program: program, from: program.startDate, days: 7, in: context)) { error in
-            XCTAssertEqual((error as NSError).domain, "XFit.ArchivedExerciseCleanup")
-            XCTAssertTrue(error.localizedDescription.contains("臀推"))
-            XCTAssertTrue(error.localizedDescription.contains("器械或计量口径无法原样导入"))
-        }
-        XCTAssertEqual(try context.fetch(FetchDescriptor<Exercise>()).count, 202)
-        XCTAssertTrue(try context.fetch(FetchDescriptor<WorkoutTemplate>()).isEmpty)
-        XCTAssertTrue(try context.fetch(FetchDescriptor<TemplateExercise>()).isEmpty)
-        XCTAssertTrue(try context.fetch(FetchDescriptor<ScheduledWorkout>()).isEmpty)
-        XCTAssertTrue(try context.fetch(FetchDescriptor<ProgramWorkoutLink>()).isEmpty)
-        XCTAssertFalse(context.hasChanges)
-    }
 
     func testOrdinaryPrimaryRenameSurvivesActualStartupTwice() throws {
         let store = try container(), context = store.mainContext
@@ -416,34 +393,6 @@ final class ArchivedExerciseCleanupTests: XCTestCase {
         XCTAssertEqual(try context.fetch(FetchDescriptor<SessionExercise>()).first?.exerciseID, primary.id)
         XCTAssertEqual(try context.fetch(FetchDescriptor<SessionExercise>()).first?.exerciseName, "坐姿推举")
         XCTAssertEqual(try context.fetch(FetchDescriptor<SetLog>()).first?.actualWeight, 17.5)
-    }
-    func testMetricsAndRecommendationResolveFamilyWithoutBorrowingIncompatibleLoad() throws {
-        let entry = ArchivedExerciseCleanup.entries[0], primary = exercise(ArchivedExerciseCleanup.entries[0].primary)
-        primary.retiredExerciseIDsJSON = try ExerciseIdentityIndex.encoded([entry.source.id])
-        let day = Date.now.addingTimeInterval(-86400)
-        let session = WorkoutSession(templateName: "history", plannedDate: day, startedAt: day, completedAt: day, status: .completed)
-        let snapshot = SessionExercise(sessionID: session.id, exerciseID: entry.source.id, exerciseName: entry.source.name,
-            order: 0, targetSets: 1, minReps: 8, maxReps: 10, targetWeight: 20, restSeconds: 90,
-            volumeUnit: .kilogram, equipmentSnapshot: "different machine")
-        let log = SetLog(sessionID: session.id, sessionExerciseID: snapshot.id, exerciseID: entry.source.id,
-            setNumber: 1, targetWeight: 20, targetReps: 8, actualWeight: 25, actualReps: 10, rir: 3, isCompleted: true)
-        let trends = TrainingMetrics.volumeTrends(sessions: [session], sessionExercises: [snapshot], exercises: [primary], setLogs: [log])
-        XCTAssertEqual(trends.exercises.first?.totalVolume, 250)
-        XCTAssertTrue(trends.exercises.first?.key.contains(entry.primary.canonicalID!) == true)
-        let recommendations = WorkoutRecommendationService.recommendations(selectedMuscleGroups: [primary.muscleGroup],
-            exercises: [primary], sessions: [session], sessionExercises: [snapshot], setLogs: [log],
-            templateExercises: [], preference: .confirmed)
-        XCTAssertEqual(recommendations.first?.lastPerformance?.bestSet?.weight, 25)
-        XCTAssertEqual(recommendations.first?.suggestedWeight, 0)
-        let frozen = CoachWeekCatalogItem(id: primary.id, name: primary.name, muscle: primary.muscleGroup,
-            equipment: primary.equipment, unit: .kilogram, approvedCanonicalID: primary.approvedCanonicalID,
-            approvedName: nil, archived: false, roles: [], roleSource: "test", retiredExerciseIDs: [entry.source.id])
-        XCTAssertTrue(frozen.historyIdentityIDs.contains(entry.source.id))
-        let oldFrozen = CoachWeekCatalogItem(id: primary.id, name: primary.name, muscle: primary.muscleGroup,
-            equipment: primary.equipment, unit: .kilogram, approvedCanonicalID: primary.approvedCanonicalID,
-            approvedName: nil, archived: false, roles: [], roleSource: "test")
-        let oldJSON = String(decoding: try JSONEncoder().encode(oldFrozen), as: UTF8.self)
-        XCTAssertFalse(oldJSON.contains("retiredExerciseIDs"))
     }
     func testRealStoreFullStartupDoesNotRecreateRetiredDefinitions() throws {
         let parent = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

@@ -2,18 +2,39 @@ import Foundation
 import Observation
 
 enum TrainingLocalDate {
-    static func key(_ date: Date, timeZone: TimeZone = .current) -> String {
+    private static let calendarLock = NSLock()
+    private static var cachedCalendars: [String: Calendar] = [:]
+
+    static func gregorianCalendar(for timeZone: TimeZone = .current) -> Calendar {
+        let id = timeZone.identifier
+        calendarLock.lock()
+        if let existing = cachedCalendars[id] {
+            calendarLock.unlock()
+            return existing
+        }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
+        cachedCalendars[id] = calendar
+        calendarLock.unlock()
+        return calendar
+    }
+
+    static func key(_ date: Date, timeZone: TimeZone = .current) -> String {
+        let calendar = gregorianCalendar(for: timeZone)
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        let year = parts.year ?? 0
+        let month = parts.month ?? 0
+        let day = parts.day ?? 0
+        let y = (0..<1000).contains(year) ? String(format: "%04d", year) : "\(year)"
+        let m = month < 10 ? "0\(month)" : "\(month)"
+        let d = day < 10 ? "0\(day)" : "\(day)"
+        return "\(y)-\(m)-\(d)"
     }
 
     static func date(_ key: String, timeZone: TimeZone = .current) -> Date? {
         let parts = key.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        let calendar = gregorianCalendar(for: timeZone)
         guard let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12)),
               Self.key(date, timeZone: timeZone) == key else { return nil }
         return date
@@ -32,8 +53,7 @@ struct TrainingDateStripTimeline {
     }
 
     func date(at offset: Int) -> Date {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        let calendar = TrainingLocalDate.gregorianCalendar(for: timeZone)
         guard let date = calendar.date(byAdding: .day, value: offset, to: anchor) else {
             preconditionFailure("日期超出公历可表示范围")
         }
@@ -41,8 +61,7 @@ struct TrainingDateStripTimeline {
     }
 
     func offset(of date: Date) -> Int {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        let calendar = TrainingLocalDate.gregorianCalendar(for: timeZone)
         let localDate = TrainingLocalDate.date(TrainingLocalDate.key(date, timeZone: timeZone), timeZone: timeZone) ?? date
         return calendar.dateComponents([.day], from: anchor, to: localDate).day ?? 0
     }
@@ -87,14 +106,16 @@ final class TrainingDateSelection {
         self.timeZone = timeZone
     }
 
-    func select(localDay: String) {
+    func select(localDay: String, scrollToSelection: Bool = false) {
         guard TrainingLocalDate.date(localDay, timeZone: timeZone) != nil else { return }
         selectedLocalDay = localDay
+        if scrollToSelection {
+            scrollRevision += 1
+        }
     }
 
     func shiftWeek(by weeks: Int) {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        let calendar = TrainingLocalDate.gregorianCalendar(for: timeZone)
         guard let date = calendar.date(byAdding: .day, value: weeks * 7, to: selectedDate) else { return }
         select(localDay: TrainingLocalDate.key(date, timeZone: timeZone))
     }

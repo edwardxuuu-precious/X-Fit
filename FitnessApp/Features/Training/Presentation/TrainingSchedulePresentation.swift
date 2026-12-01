@@ -184,7 +184,7 @@ extension TrainingDayFeedback {
         switch tone {
         case .none: return .clear
         case .amber: return Color(red: 0.60, green: 0.36, blue: 0.04)
-        case .purple: return AppTheme.purple
+        case .purple: return AppTheme.ink
         case .green: return Color(red: 0.14, green: 0.43, blue: 0.28)
         case .gray: return AppTheme.secondaryText
         }

@@ -59,50 +59,6 @@ struct MuscleSelectionView: View {
     }
 }
 
-struct MuscleCoverageView: View {
-    @Query private var sessions: [WorkoutSession]
-    @Query private var snapshots: [SessionExercise]
-    @Query private var logs: [SetLog]
-    @State private var side: BodyMapViewSide = .front
-    @State private var selected: Set<String> = []
-    private var coverage: [MuscleCoverageValue] {
-        MuscleCoverageService.coverage(from: Date.now.addingDays(-6).startOfDay, through: .now,
-            sessions: sessions, snapshots: snapshots, logs: logs)
-    }
-    var body: some View {
-        ScrollView {
-        VStack(alignment: .leading, spacing: 16) {
-            SprintPageHeader(title: "肌群分布", icon: "figure.stand", subtitle: "近 7 天 · 实际完成组")
-            Picker("身体视角", selection: $side) {
-                Text("正面").tag(BodyMapViewSide.front); Text("背面").tag(BodyMapViewSide.back)
-            }.pickerStyle(.segmented)
-            Text("按身体自身左右").font(.caption).foregroundStyle(AppTheme.secondaryText)
-            TrainingMuscleFigure(side: side, selected: selected,
-                counts: Dictionary(uniqueKeysWithValues: coverage.map { ($0.group, $0.completedSets) })) { group in
-                    selected = selected.contains(group) ? [] : [group]
-                }.frame(height: 340)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 110))], spacing: 10) {
-                ForEach(coverage.filter { selected.isEmpty || selected.contains($0.group) }) { value in
-                    HStack {
-                        Text(value.group).font(.subheadline)
-                        Spacer()
-                        Text("\(value.completedSets) 组").font(.subheadline.monospacedDigit())
-                            .foregroundStyle(value.completedSets > 0 ? AppTheme.ink : AppTheme.secondaryText)
-                    }
-                }
-            }
-            Text("仅计已完成工作组；复合动作可计入多个肌群。灰色表示没有相应记录，不表示恢复状态。")
-                .font(.caption).foregroundStyle(AppTheme.secondaryText)
-        }
-        .padding(20)
-        .accessibilityElement(children: .contain)
-        }
-        .sprintPage()
-        .navigationTitle("实际训练分布")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
 private struct TrainingMuscleFigure: View {
     let side: BodyMapViewSide
     let selected: Set<String>

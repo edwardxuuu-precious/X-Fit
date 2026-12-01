@@ -39,6 +39,7 @@ enum HistoricalWorkoutCSVError: LocalizedError {
     case unreadableText
     case emptyFile
     case missingColumns([String])
+    case duplicateColumns([String])
     case invalidValue(line: Int, field: String)
 
     var errorDescription: String? {
@@ -49,6 +50,8 @@ enum HistoricalWorkoutCSVError: LocalizedError {
             return "CSV 没有可导入的训练记录。"
         case let .missingColumns(columns):
             return "CSV 缺少字段：\(columns.joined(separator: ", "))"
+        case let .duplicateColumns(columns):
+            return "CSV 包含重复字段：\(columns.joined(separator: ", "))"
         case let .invalidValue(line, field):
             return "CSV 第 \(line) 行的 \(field) 无法识别。"
         }
@@ -69,6 +72,8 @@ enum HistoricalWorkoutCSVService {
 
     static func preview(_ data: Data, in context: ModelContext) throws -> HistoricalCSVPreview {
         let rows = try decode(data)
+        let exerciseModels = try context.fetch(FetchDescriptor<Exercise>())
+        try validateExerciseIdentities(rows, against: exerciseModels)
         let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
         let existing = Set(sessions.map(\.importIdentifier).filter { !$0.isEmpty })
         let existingSessionIDs = Set(sessions.map { $0.id.uuidString.lowercased() })
@@ -90,140 +95,178 @@ enum HistoricalWorkoutCSVService {
         into context: ModelContext
     ) throws -> HistoricalCSVImportSummary {
         let rows = try decode(data)
-        let grouped = Dictionary(grouping: rows, by: \.sessionID)
+        var orderedSessionIDs: [String] = []
+        var grouped: [String: [HistoricalCSVRow]] = [:]
+        for row in rows {
+            if grouped[row.sessionID] == nil {
+                orderedSessionIDs.append(row.sessionID)
+            }
+            grouped[row.sessionID, default: []].append(row)
+        }
         let existingSessions = try context.fetch(FetchDescriptor<WorkoutSession>())
         let existingImportIDs = Set(existingSessions.map(\.importIdentifier).filter { !$0.isEmpty })
         let existingSessionIDs = Set(existingSessions.map { $0.id.uuidString.lowercased() })
         var exerciseModels = try context.fetch(FetchDescriptor<Exercise>())
         try validateExerciseIdentities(rows, against: exerciseModels)
 
+        let previousAutosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = previousAutosave }
+
         var importedSessions = 0
         var skippedSessions = 0
         var createdExercises = 0
         var importedSets = 0
 
-        for sessionID in grouped.keys.sorted() {
-            guard let sessionRows = grouped[sessionID], let first = sessionRows.first else { continue }
-            let stableID = importIdentifier(for: sessionID)
-            guard !existingImportIDs.contains(stableID),
-                  !existingSessionIDs.contains(sessionID.lowercased()) else {
-                skippedSessions += 1
-                continue
-            }
-
-            let rowsByExercise = Dictionary(grouping: sessionRows, by: { $0.exercise.lowercased() })
-            var exerciseInputs: [HistoricalExerciseInput] = []
-
-            for key in rowsByExercise.keys.sorted() {
-                guard let actionRows = rowsByExercise[key], let action = actionRows.first else { continue }
-                let identities = Set(actionRows.map {
-                    [
-                        $0.muscleGroup.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-                        $0.equipment.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-                        ($0.volumeUnit ?? .kilogram).rawValue
-                    ].joined(separator: "|")
-                })
-                guard identities.count == 1 else {
-                    throw HistoricalWorkoutCSVError.invalidValue(
-                        line: action.line,
-                        field: "exercise（同场同名动作的肌群、器械或计量单位不一致）"
-                    )
-                }
-                let exercise: Exercise
-                if let existing = exerciseModels.first(where: {
-                    $0.name.caseInsensitiveCompare(action.exercise) == .orderedSame
-                }) {
-                    if let importedUnit = action.volumeUnit,
-                       existing.volumeUnit != importedUnit {
-                        throw HistoricalWorkoutCSVError.invalidValue(
-                            line: action.line,
-                            field: "volume_unit（与动作库现有单位冲突）"
-                        )
-                    }
-                    let importedMuscleGroup = action.muscleGroup.isEmpty ? "其他" : action.muscleGroup
-                    let importedEquipment = action.equipment.isEmpty ? "未记录" : action.equipment
-                    guard ExerciseCatalogService.semanticallyCompatible(
-                        existing,
-                        muscleGroup: importedMuscleGroup,
-                        equipment: importedEquipment,
-                        volumeUnit: action.volumeUnit ?? .kilogram
-                    ) else {
-                        throw HistoricalWorkoutCSVError.invalidValue(
-                            line: action.line,
-                            field: "exercise（同名动作与动作库中的肌群、器械或计量单位冲突）"
-                        )
-                    }
-                    exercise = existing
-                } else if let existing = try ArchivedExerciseCleanup.compatibleRetiredAlias(named: action.exercise,
-                    muscleGroup: action.muscleGroup.isEmpty ? "其他" : action.muscleGroup,
-                    equipment: action.equipment.isEmpty ? "未记录" : action.equipment,
-                    volumeUnit: action.volumeUnit ?? .kilogram, in: exerciseModels) {
-                    exercise = existing
-                } else if let existing = ExerciseCatalogService.compatibleConfirmedAlias(named: action.exercise,
-                    muscleGroup: action.muscleGroup.isEmpty ? "其他" : action.muscleGroup,
-                    equipment: action.equipment.isEmpty ? "未记录" : action.equipment,
-                    volumeUnit: action.volumeUnit ?? .kilogram, in: exerciseModels) {
-                    exercise = existing
-                } else {
-                    let newExercise = Exercise(
-                        name: action.exercise,
-                        muscleGroup: action.muscleGroup.isEmpty ? "其他" : action.muscleGroup,
-                        equipment: action.equipment.isEmpty ? "未记录" : action.equipment,
-                        defaultRestSeconds: 90,
-                        isBuiltIn: false,
-                        notes: "",
-                        volumeUnit: action.volumeUnit ?? .kilogram
-                    )
-                    ExerciseTerminologyService.stageCandidate(for: newExercise)
-                    context.insert(newExercise)
-                    exerciseModels.append(newExercise)
-                    exercise = newExercise
-                    createdExercises += 1
+        do {
+            for sessionID in orderedSessionIDs {
+                guard let sessionRows = grouped[sessionID], let first = sessionRows.first else { continue }
+                let stableID = importIdentifier(for: sessionID)
+                guard !existingImportIDs.contains(stableID),
+                      !existingSessionIDs.contains(sessionID.lowercased()) else {
+                    skippedSessions += 1
+                    continue
                 }
 
-                let orderedRows = actionRows.sorted { $0.setNumber < $1.setNumber }
-                exerciseInputs.append(
-                    HistoricalExerciseInput(
-                        exerciseID: exercise.id,
-                        sets: orderedRows.map {
-                            HistoricalSetInput(
-                                weight: $0.weight,
-                                reps: $0.reps,
-                                rir: $0.rir,
-                                startedAt: $0.startedAt,
-                                restDurationSeconds: $0.restDurationSeconds
+                var orderedExerciseKeys: [String] = []
+                var rowsByExercise: [String: [HistoricalCSVRow]] = [:]
+                for row in sessionRows {
+                    let key = row.exercise.lowercased()
+                    if rowsByExercise[key] == nil {
+                        orderedExerciseKeys.append(key)
+                    }
+                    rowsByExercise[key, default: []].append(row)
+                }
+                var exerciseInputs: [HistoricalExerciseInput] = []
+
+                for key in orderedExerciseKeys {
+                    guard let actionRows = rowsByExercise[key], let action = actionRows.first else { continue }
+                    let existing = activeExerciseMatch(named: action.exercise, in: exerciseModels)
+                    let identities = Set(actionRows.map { row in
+                        let resolved = resolvedMetadata(for: row, existing: existing)
+                        return [
+                            resolved.muscleGroup.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                            resolved.equipment.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                            resolved.volumeUnit.rawValue
+                        ].joined(separator: "|")
+                    })
+                    guard identities.count == 1 else {
+                        throw HistoricalWorkoutCSVError.invalidValue(
+                            line: action.line,
+                            field: "exercise（同场同名动作的肌群、器械或计量单位不一致）"
+                        )
+                    }
+
+                    let resolved = resolvedMetadata(for: action, existing: existing)
+                    let exercise: Exercise
+                    if let existing {
+                        if let importedUnit = action.volumeUnit,
+                           existing.volumeUnit != importedUnit {
+                            throw HistoricalWorkoutCSVError.invalidValue(
+                                line: action.line,
+                                field: "volume_unit（与动作库现有单位冲突）"
                             )
-                        },
-                        performanceNotes: orderedRows
-                            .map(\.exerciseNotes)
-                            .first(where: { !$0.isEmpty }) ?? "",
-                        rawExerciseName: action.exercise
+                        }
+                        guard ExerciseCatalogService.semanticallyCompatible(
+                            existing,
+                            muscleGroup: resolved.muscleGroup,
+                            equipment: resolved.equipment,
+                            volumeUnit: resolved.volumeUnit
+                        ) else {
+                            throw HistoricalWorkoutCSVError.invalidValue(
+                                line: action.line,
+                                field: "exercise（同名动作与动作库中的肌群、器械或计量单位冲突）"
+                            )
+                        }
+                        exercise = existing
+                    } else if let existing = try ArchivedExerciseCleanup.compatibleRetiredAlias(named: action.exercise,
+                        muscleGroup: resolved.muscleGroup,
+                        equipment: resolved.equipment,
+                        volumeUnit: resolved.volumeUnit, in: exerciseModels) {
+                        exercise = existing
+                    } else if let existing = ExerciseCatalogService.compatibleConfirmedAlias(named: action.exercise,
+                        muscleGroup: resolved.muscleGroup,
+                        equipment: resolved.equipment,
+                        volumeUnit: resolved.volumeUnit, in: exerciseModels) {
+                        exercise = existing
+                    } else {
+                        let newExercise = Exercise(
+                            name: action.exercise,
+                            muscleGroup: resolved.muscleGroup,
+                            equipment: resolved.equipment,
+                            defaultRestSeconds: 90,
+                            isBuiltIn: false,
+                            notes: "",
+                            volumeUnit: resolved.volumeUnit
+                        )
+                        context.insert(newExercise)
+                        exerciseModels.append(newExercise)
+                        exercise = newExercise
+                        createdExercises += 1
+                    }
+
+                    let orderedRows = actionRows.sorted { $0.setNumber < $1.setNumber }
+                    exerciseInputs.append(
+                        HistoricalExerciseInput(
+                            exerciseID: exercise.id,
+                            sets: orderedRows.map {
+                                HistoricalSetInput(
+                                    weight: $0.weight,
+                                    reps: $0.reps,
+                                    rir: $0.rir,
+                                    startedAt: $0.startedAt,
+                                    restDurationSeconds: $0.restDurationSeconds
+                                )
+                            },
+                            performanceNotes: orderedRows
+                                .map(\.exerciseNotes)
+                                .first(where: { !$0.isEmpty }) ?? "",
+                            rawExerciseName: action.exercise
+                        )
                     )
+                    importedSets += orderedRows.count
+                }
+
+                _ = try HistoricalWorkoutService.record(
+                    HistoricalWorkoutInput(
+                        name: first.workout,
+                        startedAt: first.date,
+                        durationMinutes: first.durationMinutes,
+                        notes: first.workoutNotes,
+                        exercises: exerciseInputs,
+                        importIdentifier: stableID
+                    ),
+                    in: context,
+                    save: false
                 )
-                importedSets += orderedRows.count
+                importedSessions += 1
             }
 
-            _ = try HistoricalWorkoutService.record(
-                HistoricalWorkoutInput(
-                    name: first.workout,
-                    startedAt: first.date,
-                    durationMinutes: first.durationMinutes,
-                    notes: first.workoutNotes,
-                    exercises: exerciseInputs,
-                    importIdentifier: stableID
-                ),
-                in: context
-            )
-            importedSessions += 1
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
         }
-
-        try context.save()
         return HistoricalCSVImportSummary(
             importedSessions: importedSessions,
             skippedSessions: skippedSessions,
             createdExercises: createdExercises,
             importedSets: importedSets
         )
+    }
+
+    private static func activeExerciseMatch(named name: String, in exercises: [Exercise]) -> Exercise? {
+        exercises.first { !$0.isArchived && $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    private static func resolvedMetadata(
+        for row: HistoricalCSVRow,
+        existing: Exercise?
+    ) -> (muscleGroup: String, equipment: String, volumeUnit: ExerciseVolumeUnit) {
+        let muscleGroup = row.muscleGroup.isEmpty ? (existing?.muscleGroup ?? "其他") : row.muscleGroup
+        let equipment = row.equipment.isEmpty ? (existing?.equipment ?? "未记录") : row.equipment
+        let volumeUnit = row.volumeUnit ?? existing?.volumeUnit ?? .kilogram
+        return (muscleGroup, equipment, volumeUnit)
     }
 
     /// Validate the complete file before the first insert/save. This makes an
@@ -238,13 +281,13 @@ enum HistoricalWorkoutCSVService {
         }
         for actionRows in rowsByName.values {
             guard let first = actionRows.first else { continue }
+            let existing = activeExerciseMatch(named: first.exercise, in: exercises)
             let identities = Set(actionRows.map { row in
-                let muscleGroup = row.muscleGroup.isEmpty ? "其他" : row.muscleGroup
-                let equipment = row.equipment.isEmpty ? "未记录" : row.equipment
+                let resolved = resolvedMetadata(for: row, existing: existing)
                 return [
-                    muscleGroup.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-                    equipment.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-                    (row.volumeUnit ?? .kilogram).rawValue
+                    resolved.muscleGroup.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                    resolved.equipment.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                    resolved.volumeUnit.rawValue
                 ].joined(separator: "|")
             })
             guard identities.count == 1 else {
@@ -254,20 +297,26 @@ enum HistoricalWorkoutCSVService {
                 )
             }
 
-            _ = try ArchivedExerciseCleanup.compatibleRetiredAlias(named: first.exercise,
-                muscleGroup: first.muscleGroup.isEmpty ? "其他" : first.muscleGroup,
-                equipment: first.equipment.isEmpty ? "未记录" : first.equipment,
-                volumeUnit: first.volumeUnit ?? .kilogram, in: exercises)
-            guard let existing = exercises.first(where: {
-                $0.name.caseInsensitiveCompare(first.exercise) == .orderedSame
-            }) else { continue }
-            let muscleGroup = first.muscleGroup.isEmpty ? "其他" : first.muscleGroup
-            let equipment = first.equipment.isEmpty ? "未记录" : first.equipment
+            let resolved = resolvedMetadata(for: first, existing: existing)
+            if existing == nil {
+                _ = try ArchivedExerciseCleanup.compatibleRetiredAlias(named: first.exercise,
+                    muscleGroup: resolved.muscleGroup,
+                    equipment: resolved.equipment,
+                    volumeUnit: resolved.volumeUnit, in: exercises)
+                continue
+            }
+            guard let existing else { continue }
+            if let importedUnit = first.volumeUnit, existing.volumeUnit != importedUnit {
+                throw HistoricalWorkoutCSVError.invalidValue(
+                    line: first.line,
+                    field: "volume_unit（与动作库现有单位冲突）"
+                )
+            }
             guard ExerciseCatalogService.semanticallyCompatible(
                 existing,
-                muscleGroup: muscleGroup,
-                equipment: equipment,
-                volumeUnit: first.volumeUnit ?? .kilogram
+                muscleGroup: resolved.muscleGroup,
+                equipment: resolved.equipment,
+                volumeUnit: resolved.volumeUnit
             ) else {
                 throw HistoricalWorkoutCSVError.invalidValue(
                     line: first.line,
@@ -278,8 +327,11 @@ enum HistoricalWorkoutCSVService {
     }
 
     private static func decode(_ data: Data) throws -> [HistoricalCSVRow] {
-        guard let text = String(data: data, encoding: .utf8) else {
+        guard var text = String(data: data, encoding: .utf8) else {
             throw HistoricalWorkoutCSVError.unreadableText
+        }
+        if text.hasPrefix("\u{FEFF}") {
+            text.removeFirst()
         }
         let table = parseCSV(text)
         guard let rawHeaders = table.first, table.count > 1 else {
@@ -288,7 +340,21 @@ enum HistoricalWorkoutCSVService {
         let headers = rawHeaders.map {
             $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         }
-        let indexByHeader = Dictionary(uniqueKeysWithValues: headers.enumerated().map { ($0.element, $0.offset) })
+        var indexByHeader: [String: Int] = [:]
+        var duplicateHeaders: [String] = []
+        for (offset, header) in headers.enumerated() {
+            guard !header.isEmpty else { continue }
+            if indexByHeader[header] != nil {
+                if !duplicateHeaders.contains(header) {
+                    duplicateHeaders.append(header)
+                }
+            } else {
+                indexByHeader[header] = offset
+            }
+        }
+        guard duplicateHeaders.isEmpty else {
+            throw HistoricalWorkoutCSVError.duplicateColumns(duplicateHeaders)
+        }
         let missing = requiredColumns.filter { indexByHeader[$0] == nil }
         guard missing.isEmpty else {
             throw HistoricalWorkoutCSVError.missingColumns(missing)
@@ -321,7 +387,7 @@ enum HistoricalWorkoutCSVService {
             guard let setNumber = Int(value("set", from: columns)), setNumber > 0 else {
                 throw HistoricalWorkoutCSVError.invalidValue(line: line, field: "set")
             }
-            guard let weight = Double(value("weight_kg", from: columns)), weight >= 0 else {
+            guard let weight = Double(value("weight_kg", from: columns)), weight.isFinite, weight >= 0 else {
                 throw HistoricalWorkoutCSVError.invalidValue(line: line, field: "weight_kg")
             }
             let volumeUnitText = value("volume_unit", from: columns)
@@ -335,9 +401,22 @@ enum HistoricalWorkoutCSVService {
                 throw HistoricalWorkoutCSVError.invalidValue(line: line, field: "reps")
             }
             let rirText = value("rir", from: columns)
-            let rir = rirText.isEmpty ? nil : Int(rirText)
-            if let rir, !(0...10).contains(rir) {
+            let rir: Int?
+            if rirText.isEmpty {
+                rir = nil
+            } else if let parsedRIR = Int(rirText), (0...10).contains(parsedRIR) {
+                rir = parsedRIR
+            } else {
                 throw HistoricalWorkoutCSVError.invalidValue(line: line, field: "rir")
+            }
+            let durationText = value("duration_minutes", from: columns)
+            let durationMinutes: Int
+            if durationText.isEmpty {
+                durationMinutes = 60
+            } else if let parsedDuration = Int(durationText), parsedDuration > 0 {
+                durationMinutes = parsedDuration
+            } else {
+                throw HistoricalWorkoutCSVError.invalidValue(line: line, field: "duration_minutes")
             }
             let setStartedAtText = value("set_started_at", from: columns)
             let setStartedAt = setStartedAtText.isEmpty ? nil : parseDate(setStartedAtText)
@@ -358,7 +437,7 @@ enum HistoricalWorkoutCSVService {
                     sessionID: sessionID,
                     date: date,
                     workout: workout,
-                    durationMinutes: Int(value("duration_minutes", from: columns)) ?? 60,
+                    durationMinutes: durationMinutes,
                     workoutNotes: value("workout_notes", from: columns),
                     exercise: exercise,
                     muscleGroup: value("muscle_group", from: columns),
@@ -379,18 +458,32 @@ enum HistoricalWorkoutCSVService {
         return result
     }
 
-    private static func parseDate(_ value: String) -> Date? {
-        let iso = ISO8601DateFormatter()
-        if let date = iso.date(from: value) { return date }
+    private static let dateParserLock = NSLock()
+    private static let isoDateParser = ISO8601DateFormatter()
+    private static let dateTimeParser: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter
+    }()
+    private static let dateOnlyParser: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
 
-        for format in ["yyyy-MM-dd HH:mm", "yyyy-MM-dd"] {
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.timeZone = .current
-            formatter.dateFormat = format
-            if let date = formatter.date(from: value) { return date }
-        }
-        return nil
+    private static func parseDate(_ value: String) -> Date? {
+        dateParserLock.lock()
+        defer { dateParserLock.unlock() }
+        if let date = isoDateParser.date(from: value) { return date }
+
+        let currentTimeZone = TimeZone.current
+        dateTimeParser.timeZone = currentTimeZone
+        if let date = dateTimeParser.date(from: value) { return date }
+
+        dateOnlyParser.timeZone = currentTimeZone
+        return dateOnlyParser.date(from: value)
     }
 
     private static func importIdentifier(for sessionID: String) -> String {
@@ -398,32 +491,43 @@ enum HistoricalWorkoutCSVService {
     }
 
     private static func parseCSV(_ text: String) -> [[String]] {
-        let characters = Array(text)
+        let scalars = Array(text.unicodeScalars)
         var rows: [[String]] = []
         var row: [String] = []
         var field = ""
         var inQuotes = false
         var index = 0
 
-        while index < characters.count {
-            let character = characters[index]
-            if character == "\"" {
-                if inQuotes, index + 1 < characters.count, characters[index + 1] == "\"" {
+        while index < scalars.count {
+            let scalar = scalars[index]
+            if scalar == "\"" {
+                if inQuotes, index + 1 < scalars.count, scalars[index + 1] == "\"" {
                     field.append("\"")
                     index += 1
                 } else {
                     inQuotes.toggle()
                 }
-            } else if character == ",", !inQuotes {
+            } else if scalar == ",", !inQuotes {
                 row.append(field)
                 field = ""
-            } else if character == "\n", !inQuotes {
+            } else if scalar == "\r", !inQuotes {
                 row.append(field)
                 rows.append(row)
                 row = []
                 field = ""
-            } else if character != "\r" || inQuotes {
-                field.append(character)
+                if index + 1 < scalars.count, scalars[index + 1] == "\n" {
+                    index += 1
+                }
+            } else if scalar == "\n", !inQuotes {
+                row.append(field)
+                rows.append(row)
+                row = []
+                field = ""
+            } else if scalar == "\r", inQuotes, index + 1 < scalars.count, scalars[index + 1] == "\n" {
+                field.append("\n")
+                index += 1
+            } else {
+                field.unicodeScalars.append(scalar)
             }
             index += 1
         }

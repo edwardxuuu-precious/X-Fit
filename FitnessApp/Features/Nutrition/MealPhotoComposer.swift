@@ -1,3 +1,4 @@
+import ImageIO
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -21,6 +22,8 @@ struct MealPhotoComposer: View {
     @State private var note = ""
     @State private var showsCamera = false
     @State private var showsLibrary = false
+    @State private var awaitingInitialLibraryPick = false
+    @State private var pendingLibraryDismissTask: Task<Void, Never>?
     @State private var showsDiscard = false
     @State private var started = false
     @State private var cameraMessage: String?
@@ -97,9 +100,39 @@ struct MealPhotoComposer: View {
                           maxSelectionCount: max(1, mode.capacity - photos.count), matching: .images)
             .task {
                 guard !started else { return }; started = true
-                if entry == .camera { await openCamera() } else { showsLibrary = true }
+                if entry == .camera {
+                    await openCamera()
+                } else {
+                    awaitingInitialLibraryPick = true
+                    showsLibrary = true
+                }
             }
-            .onChange(of: selection) { _, items in Task { await loadPhotos(items) } }
+            .onChange(of: showsLibrary) { _, presented in
+                if presented {
+                    pendingLibraryDismissTask?.cancel()
+                    pendingLibraryDismissTask = nil
+                } else if awaitingInitialLibraryPick {
+                    awaitingInitialLibraryPick = false
+                    pendingLibraryDismissTask?.cancel()
+                    pendingLibraryDismissTask = Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(250))
+                        guard !Task.isCancelled, !showsLibrary, selection.isEmpty, !hasDraftChanges, !isLoading else { return }
+                        dismiss()
+                    }
+                }
+            }
+            .onChange(of: selection) { _, items in
+                if !items.isEmpty {
+                    awaitingInitialLibraryPick = false
+                    pendingLibraryDismissTask?.cancel()
+                    pendingLibraryDismissTask = nil
+                }
+                Task { await loadPhotos(items) }
+            }
+            .onDisappear {
+                pendingLibraryDismissTask?.cancel()
+                pendingLibraryDismissTask = nil
+            }
             .alert("放弃这次餐食草稿？", isPresented: $showsDiscard) {
                 Button("放弃草稿", role: .destructive) { dismiss() }
                 Button("继续编辑", role: .cancel) {}
@@ -202,7 +235,7 @@ struct MealPhotoComposer: View {
                     .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 15))
             }.disabled(!canAdd).accessibilityIdentifier("餐食照片-继续拍摄")
             Button(action: save) {
-                Text(mode.isAppending ? "保存追加照片" : "保存记录")
+                Text(isSaving ? "正在保存…" : (mode.isAppending ? "保存追加照片" : "保存记录"))
                     .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(minHeight: 56)
                     .foregroundStyle(.white).background(AppTheme.ink, in: RoundedRectangle(cornerRadius: 15))
             }.disabled(!canSave).opacity(canSave ? 1 : 0.4).accessibilityIdentifier("餐食照片-保存")
@@ -218,6 +251,7 @@ struct MealPhotoComposer: View {
     private func remove(_ id: UUID) {
         photos.removeAll { $0.id == id }
         if selectedPhotoID == id { selectedPhotoID = photos.first?.id }
+        if photos.isEmpty { timing.resetIfEmpty() }
     }
     @MainActor private func openCamera() async {
         guard canAdd else { return }
@@ -245,33 +279,86 @@ struct MealPhotoComposer: View {
         defer { selection = []; isLoading = false }
         for item in items where photos.count < mode.capacity {
             do {
-                guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+                guard let data = try await item.loadTransferable(type: Data.self) else {
+                    errorMessage = "有一张照片无法读取，请重新选择。"; continue
+                }
+                let downsampled = await Task.detached(priority: .userInitiated) {
+                    Self.downsampleImage(from: data, maxPixelSize: 2048)
+                }.value
+                guard let image = downsampled else {
                     errorMessage = "有一张照片无法读取，请重新选择。"; continue
                 }
                 accept(image, source: .library)
             } catch { errorMessage = error.localizedDescription }
         }
     }
+
+    private nonisolated static func downsampleImage(from data: Data, maxPixelSize: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return UIImage(data: data) }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ]
+        if let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+            return UIImage(cgImage: cgImage)
+        }
+        return UIImage(data: data)
+    }
+
+    private nonisolated static func encodeJPEG(_ images: [UIImage]) throws -> [Data] {
+        try images.map { image in
+            let maxSide = max(image.size.width * image.scale, image.size.height * image.scale)
+            let normalized: UIImage
+            if maxSide > 2048 {
+                let scale = 2048 / max(image.size.width, image.size.height)
+                let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                normalized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                    image.draw(in: CGRect(origin: .zero, size: size))
+                }
+            } else if image.imageOrientation != .up || image.scale != 1 {
+                let size = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                normalized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                    image.draw(in: CGRect(origin: .zero, size: size))
+                }
+            } else {
+                normalized = image
+            }
+            guard let jpeg = normalized.jpegData(compressionQuality: 0.85) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            return jpeg
+        }
+    }
+
     private func save() {
         guard canSave else { return }
         isSaving = true
-        do {
-            let data = try photos.map { photo -> Data in
-                let image = photo.image
-                let scale = min(1, 2048 / max(image.size.width, image.size.height))
-                let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-                let format = UIGraphicsImageRendererFormat(); format.scale = 1
-                let normalized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-                guard let jpeg = normalized.jpegData(compressionQuality: 0.85) else { throw CocoaError(.fileWriteUnknown) }
-                return jpeg
+        let draftImages = photos.map(\.image)
+        let savedDate = timing.date
+        let savedMealType = timing.mealType
+        let savedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task { @MainActor in
+            do {
+                let data = try await Task.detached(priority: .userInitiated) {
+                    try Self.encodeJPEG(draftImages)
+                }.value
+                #if DEBUG
+                if CloudSyncRuntime.isTesting && CommandLine.arguments.contains("--ui-testing-meal-save-failure") {
+                    throw CocoaError(.fileWriteNoPermission)
+                }
+                #endif
+                try onSave(data, savedDate, savedMealType, savedNote)
+                dismiss()
+            } catch {
+                isSaving = false
+                errorMessage = error.localizedDescription
             }
-            #if DEBUG
-            if CloudSyncRuntime.isTesting && CommandLine.arguments.contains("--ui-testing-meal-save-failure") {
-                throw CocoaError(.fileWriteNoPermission)
-            }
-            #endif
-            try onSave(data, timing.date, timing.mealType, note.trimmingCharacters(in: .whitespacesAndNewlines))
-            dismiss()
-        } catch { isSaving = false; errorMessage = error.localizedDescription }
+        }
     }
 }

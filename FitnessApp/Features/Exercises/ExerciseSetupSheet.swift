@@ -42,15 +42,16 @@ struct ExerciseSetupDraft: Equatable {
         let reference = WorkoutHistoryResolver.latest(exerciseID: exercise.id, unit: exercise.volumeUnit,
             equipment: exercise.equipment, before: .now, sessions: sessions,
             snapshots: sessionExercises, logs: setLogs, schedules: schedules, identityIDs: exercise.historyIdentityIDs)
-        let previous = WorkoutHistoryResolver.latest(exerciseID: exercise.id, unit: exercise.volumeUnit,
-            equipment: exercise.equipment, before: .now, purpose: .display, sessions: sessions,
-            snapshots: sessionExercises, logs: setLogs, schedules: schedules, identityIDs: exercise.historyIdentityIDs)
-        let setCount = max(1, preferredSetCount ?? previous?.sets.count ?? fallbackSets)
+        let previousSetCount = history.rows.isEmpty ? nil : history.rows.count
+        let setCount = max(1, preferredSetCount ?? previousSetCount ?? fallbackSets)
         if defaultPattern == .fixed, let reference, reference.sets.count == setCount, reference.equipmentVerified,
            reference.sets.indices.allSatisfy({ reference.prefillableSet(at: $0, unit: exercise.volumeUnit) != nil }) {
-            return ExerciseSetupDraft(pattern: sessionExercises.first(where: {
-                $0.sessionID == reference.sessionID && $0.id == setLogs.first(where: { reference.sets.first?.id == $0.id })?.sessionExerciseID
-            })?.planPattern ?? .fixed,
+            let firstSetID = reference.sets.first?.id
+            let targetSnapshotID = firstSetID.flatMap { id in setLogs.first { $0.id == id }?.sessionExerciseID }
+            let matchedPattern = targetSnapshotID.flatMap { snapID in
+                sessionExercises.first { $0.sessionID == reference.sessionID && $0.id == snapID }?.planPattern
+            } ?? .fixed
+            return ExerciseSetupDraft(pattern: matchedPattern,
                 plannedSets: reference.sets.map { WorkoutSetPlan(weight: exercise.volumeUnit.recordsNumericLoad ? $0.weight : 0,
                     reps: $0.reps, weightSide: $0.weightSide, repsSide: $0.repsSide, actualDefaultPolicy: .history) },
                 restSeconds: reference.restSeconds, previousDate: reference.date, history: history)
@@ -123,7 +124,8 @@ struct ExerciseSetupSheet: View {
                         Stepper("组数：\(draft.plannedSets.count)", value: setCountBinding, in: 1...12)
                             .frame(minHeight: 44)
                         Picker("休息", selection: $draft.restSeconds) {
-                            ForEach([30, 45, 60, 90, 120, 150, 180, 240, 300], id: \.self) { seconds in
+                            let options = Array(Set([0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300, draft.restSeconds])).sorted()
+                            ForEach(options, id: \.self) { seconds in
                                 Text("\(seconds) 秒").tag(seconds)
                             }
                         }
@@ -143,8 +145,8 @@ struct ExerciseSetupSheet: View {
                         }
                         .font(.caption)
                         .foregroundStyle(AppTheme.secondaryText)
-                        ForEach(draft.plannedSets.indices, id: \.self) { index in
-                            setupRow(index)
+                        ForEach(Array(draft.plannedSets.enumerated()), id: \.element.id) { index, plan in
+                            setupRow(planID: plan.id, number: index + 1)
                         }
                     }
 
@@ -155,7 +157,15 @@ struct ExerciseSetupSheet: View {
             .safeAreaInset(edge: .bottom) {
                 Button {
                     KeyboardDismissal.dismiss()
-                    onConfirm(draft)
+                    var sanitized = draft
+                    sanitized.plannedSets = sanitized.plannedSets.map { plan in
+                        var updated = plan
+                        updated.weight = updated.weight.isFinite ? max(0, updated.weight) : 0
+                        updated.reps = max(1, updated.reps)
+                        return updated
+                    }
+                    sanitized.restSeconds = max(0, sanitized.restSeconds)
+                    onConfirm(sanitized)
                     dismiss()
                 } label: {
                     Label("使用设置", systemImage: "checkmark.circle.fill")
@@ -226,29 +236,45 @@ struct ExerciseSetupSheet: View {
     }
 
     @ViewBuilder
-    private func setupRow(_ index: Int) -> some View {
-        let binding = Binding<WorkoutSetPlan> {
-            draft.plannedSets[index]
-        } set: { draft.plannedSets[index] = $0 }
+    private func setupRow(planID: UUID, number: Int) -> some View {
+        let weightBinding = Binding<Double>(
+            get: {
+                guard let index = draft.plannedSets.firstIndex(where: { $0.id == planID }) else { return 0 }
+                return draft.plannedSets[index].weight
+            },
+            set: { newValue in
+                guard let index = draft.plannedSets.firstIndex(where: { $0.id == planID }) else { return }
+                draft.plannedSets[index].weight = newValue.isFinite ? max(0, newValue) : 0
+                draft.plannedSets[index].actualDefaultPolicyRaw = WorkoutActualDefaultPolicy.plan.rawValue
+            }
+        )
+        let repsBinding = Binding<Int>(
+            get: {
+                guard let index = draft.plannedSets.firstIndex(where: { $0.id == planID }) else { return 8 }
+                return draft.plannedSets[index].reps
+            },
+            set: { newValue in
+                guard let index = draft.plannedSets.firstIndex(where: { $0.id == planID }) else { return }
+                draft.plannedSets[index].reps = max(1, newValue)
+            }
+        )
 
         HStack(spacing: 10) {
-            Text("\(index + 1)")
+            Text("\(number)")
                 .font(.subheadline.bold().monospacedDigit())
                 .frame(width: 26)
 
             if exercise.volumeUnit.recordsNumericLoad {
                 TextField(
                     exercise.volumeUnit.symbol,
-                    value: Binding(get: { draft.plannedSets[index].weight }, set: {
-                        draft.plannedSets[index].weight = $0
-                        draft.plannedSets[index].actualDefaultPolicyRaw = WorkoutActualDefaultPolicy.plan.rawValue
-                    }),
-                    format: .number.precision(.fractionLength(0...3))
+                    value: weightBinding,
+                    format: .number.grouping(.never).precision(.fractionLength(0...3))
                 )
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.center)
                 .textFieldStyle(.roundedBorder)
                 .frame(minHeight: 44)
+                .accessibilityIdentifier("planned-weight-\(exercise.name)-\(number)")
             } else if exercise.volumeUnit == .bodyweight {
                 Text("自重")
                     .font(.subheadline.bold())
@@ -262,13 +288,14 @@ struct ExerciseSetupSheet: View {
                 exercise.volumeUnit.recordsSingleAmount
                     ? exercise.volumeUnit.inputTitle
                     : exercise.volumeUnit.repetitionTitle,
-                value: binding.reps,
-                format: .number
+                value: repsBinding,
+                format: .number.grouping(.never)
             )
             .keyboardType(.numberPad)
             .multilineTextAlignment(.center)
             .textFieldStyle(.roundedBorder)
             .frame(minHeight: 44)
+            .accessibilityIdentifier("planned-reps-\(exercise.name)-\(number)")
         }
         .opacity(draft.previousDate == nil ? 0.82 : 1)
     }
@@ -309,6 +336,7 @@ struct ExerciseSetupSheet: View {
                     )
                 }
             } else if count < draft.plannedSets.count {
+                KeyboardDismissal.dismiss()
                 draft.plannedSets.removeLast(draft.plannedSets.count - count)
             }
         }

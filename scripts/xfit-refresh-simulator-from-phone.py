@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BUNDLE = 'com.edward.FitnessApp'
 GROUP = 'group.com.edward.FitnessApp'
 PHONE = '00008150-001E49912122401C'
-SIMULATOR = '889740E8-07E1-442F-9F8C-F6908B946D7A'
+SIMULATOR = 'E4ECE7C1-87AA-4A9D-AA8E-147CA4DE3E29'
 
 
 def save(path, value):

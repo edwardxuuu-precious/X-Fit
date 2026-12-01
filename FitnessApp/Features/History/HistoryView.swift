@@ -26,17 +26,6 @@ private func formattedVolumeTotals(
 }
 
 struct HistoryView: View {
-    enum Destination {
-        case record
-        case summary
-    }
-
-    let destination: Destination
-
-    init(destination: Destination = .record) {
-        self.destination = destination
-    }
-
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(sort: \WorkoutSession.startedAt, order: .reverse) private var sessions: [WorkoutSession]
     @Query private var setLogs: [SetLog]
@@ -48,8 +37,16 @@ struct HistoryView: View {
     }
 
     var body: some View {
+        let completed = completedSessions
+        let schedulesByID = Dictionary(
+            schedules.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let exercisesBySessionID = Dictionary(grouping: sessionExercises, by: \.sessionID)
+        let logsBySessionID = Dictionary(grouping: setLogs, by: \.sessionID)
+
         Group {
-            if completedSessions.isEmpty {
+            if completed.isEmpty {
                 ContentUnavailableView(
                     "还没有完成的训练",
                     systemImage: "clock.arrow.circlepath",
@@ -62,12 +59,28 @@ struct HistoryView: View {
                         HStack {
                             SprintSectionHeading(title: "完成记录", icon: "checkmark.circle")
                             Spacer()
-                            Text("\(completedSessions.count) 次")
+                            Text("\(completed.count) 次")
                                 .font(.subheadline.monospacedDigit()).foregroundStyle(AppTheme.secondaryText)
                         }.padding(.bottom, 18)
-                        ForEach(completedSessions) { session in
-                            NavigationLink { sessionDestination(session) } label: {
-                                historyCard(session)
+                        ForEach(completed) { session in
+                            let sessionSnapshots = exercisesBySessionID[session.id] ?? []
+                            let sessionLogs = logsBySessionID[session.id] ?? []
+                            let schedule = session.scheduledWorkoutID.flatMap { schedulesByID[$0] }
+                            let cardio = CardioWorkoutPresentation.actual(
+                                session,
+                                exercises: sessionSnapshots,
+                                logs: sessionLogs
+                            )
+                            NavigationLink {
+                                sessionDestination(session, isCardio: cardio != nil)
+                            } label: {
+                                historyCard(
+                                    session,
+                                    schedule: schedule,
+                                    exerciseCount: sessionSnapshots.count,
+                                    sessionLogs: sessionLogs,
+                                    cardio: cardio
+                                )
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("训练历史-记录-\(session.id.uuidString)")
@@ -85,11 +98,15 @@ struct HistoryView: View {
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                NavigationLink(destination: HistoricalWorkoutEntryView()) {
+                NavigationLink {
+                    HistoricalWorkoutEntryView()
+                } label: {
                     Label("补录", systemImage: "plus")
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                NavigationLink(destination: HistoricalWorkoutImportView()) {
+                NavigationLink {
+                    HistoricalWorkoutImportView()
+                } label: {
                     Label("导入历史训练", systemImage: "square.and.arrow.down")
                         .frame(minWidth: 44, minHeight: 44)
                 }
@@ -99,27 +116,25 @@ struct HistoryView: View {
     }
 
     @ViewBuilder
-    private func sessionDestination(_ session: WorkoutSession) -> some View {
-        switch destination {
-        case .record:
+    private func sessionDestination(_ session: WorkoutSession, isCardio: Bool) -> some View {
+        if isCardio {
+            CardioWorkoutSummaryView(sessionID: session.id)
+        } else {
             WorkoutDetailView(sessionID: session.id)
-        case .summary:
-            if CardioWorkoutPresentation.actual(session, exercises: sessionExercises, logs: setLogs) != nil {
-                CardioWorkoutSummaryView(sessionID: session.id)
-            } else {
-                TrainingReviewView(sessionID: session.id)
-            }
         }
     }
 
-    private func historyCard(_ session: WorkoutSession) -> some View {
-        let schedule = schedules.first { $0.id == session.scheduledWorkoutID }
+    private func historyCard(
+        _ session: WorkoutSession,
+        schedule: ScheduledWorkout?,
+        exerciseCount: Int,
+        sessionLogs: [SetLog],
+        cardio: CardioWorkoutSummary?
+    ) -> some View {
         let displayDate = TrainingHistoryDate.displayDate(session, schedule: schedule)
-        let logs = setLogs.filter {
-            $0.sessionID == session.id && $0.isCompleted && !$0.isWarmup
+        let workingSetCount = sessionLogs.reduce(into: 0) { count, log in
+            if log.isCompleted && !log.isWarmup { count += 1 }
         }
-        let exerciseCount = sessionExercises.filter { $0.sessionID == session.id }.count
-        let cardio = CardioWorkoutPresentation.actual(session, exercises: sessionExercises, logs: setLogs)
 
         return HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
@@ -145,13 +160,13 @@ struct HistoryView: View {
                     Text(cardio.label).font(.caption).foregroundStyle(AppTheme.secondaryText)
                 } else if dynamicTypeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("\(exerciseCount) 动作 · \(logs.count) 组已记录")
+                        Text("\(exerciseCount) 动作 · \(workingSetCount) 组已记录")
                         durationLabel(session)
                     }
                     .font(.caption).foregroundStyle(AppTheme.secondaryText)
                 } else {
                     HStack(spacing: 10) {
-                        Text("\(exerciseCount) 动作 · \(logs.count) 组已记录")
+                        Text("\(exerciseCount) 动作 · \(workingSetCount) 组已记录")
                         Spacer(minLength: 0)
                         durationLabel(session)
                     }
@@ -264,11 +279,13 @@ struct WorkoutDetailView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar(.visible, for: .navigationBar)
                 .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            showEditor = true
-                        } label: {
-                            Label("编辑历史", systemImage: "pencil")
+                    if session.status == .completed {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button {
+                                showEditor = true
+                            } label: {
+                                Label("编辑历史", systemImage: "pencil")
+                            }
                         }
                     }
                 }
@@ -323,12 +340,13 @@ struct WorkoutDetailView: View {
         let exerciseLogs = logs
             .filter { $0.sessionExerciseID == exercise.id }
             .sorted { $0.setNumber < $1.setNumber }
+        let regularLogs = exerciseLogs.filter { $0.reductionOrder == nil }
         let assessment = exercise.volumeUnit == .kilogram ? TrainingMetrics.progressionAssessment(
-            weights: exerciseLogs.map(\.actualWeight),
-            completedReps: exerciseLogs.map(\.actualReps),
+            weights: regularLogs.map(\.actualWeight),
+            completedReps: regularLogs.map(\.actualReps),
             minimumReps: exercise.minReps,
             maximumReps: exercise.maxReps,
-            rirValues: exerciseLogs.map(\.rir),
+            rirValues: regularLogs.map(\.rir),
             goalMode: trainingGoalMode
         ) : nil
         let assistanceLogs = exercise.recordsMachineAssistance
@@ -512,8 +530,10 @@ struct WorkoutDetailView: View {
             return "\(Int(reading.amount)) \(unit.symbol)" + (reading.needsReview ? " · 口径待核" : "")
         }
         let weight = unit == .bodyweight ? exercise.bodyWeightKgSnapshot : log.actualWeight
-        return unit.volume(weight: weight, reps: log.actualReps)
-            .map { "\(Int($0)) \(unit.symbol)" } ?? "暂无体重"
+        if let volume = unit.volume(weight: weight, reps: log.actualReps) {
+            return "\(Int(volume)) \(unit.symbol)"
+        }
+        return unit == .bodyweight ? "暂无体重" : "0 \(unit.symbol)"
     }
 
     private func setValueText(_ log: SetLog, unit: ExerciseVolumeUnit) -> String {
@@ -526,6 +546,9 @@ struct WorkoutDetailView: View {
             return "\(TrainingFormatters.weight(log.actualWeight)) 米 × \(log.actualReps) 趟"
         case .kilogram:
             let basis = TrainingMetrics.confirmedRepetitionSide(for: log) == .bilateral ? " · 左右合计" : ""
+            if log.isActualWeightBlank {
+                return "未填 kg × \(log.actualReps) 次" + basis
+            }
             return "\(TrainingFormatters.weight(log.actualWeight)) kg × \(log.actualReps) 次" + basis
         case .bodyweight:
             return "自重 × \(log.actualReps) 次"
@@ -650,6 +673,8 @@ private struct HistoricalSetEditDraft: Identifiable {
     let originalLogID: UUID?
     var weight: Double
     var reps: Int
+    var weightText: String
+    var repsText: String
     var rir: Int?
     var restDurationText: String
 
@@ -665,6 +690,8 @@ private struct HistoricalSetEditDraft: Identifiable {
         self.originalLogID = originalLogID
         self.weight = weight
         self.reps = reps
+        self.weightText = TrainingFormatters.weight(weight)
+        self.repsText = String(reps)
         self.rir = rir
         restDurationText = restDurationSeconds.map(String.init) ?? ""
     }
@@ -707,6 +734,7 @@ struct HistoricalWorkoutEditView: View {
     @State private var workoutNotes = ""
     @State private var exerciseDrafts: [HistoricalExerciseEditDraft] = []
     @State private var hasLoaded = false
+    @State private var showExercisePicker = false
     @State private var errorMessage: String?
 
     init(sessionID: UUID) {
@@ -724,11 +752,9 @@ struct HistoricalWorkoutEditView: View {
         sessions.first
     }
 
-    private var availableExercises: [Exercise] {
-        exercises.filter { exercise in
-            !exercise.isArchived
-                && !exerciseDrafts.contains(where: { $0.exerciseID == exercise.id })
-        }
+    private var hasAvailableExercises: Bool {
+        let used = Set(exerciseDrafts.map(\.exerciseID))
+        return exercises.contains { !$0.isArchived && !used.contains($0.id) }
     }
 
     var body: some View {
@@ -786,16 +812,12 @@ struct HistoricalWorkoutEditView: View {
                     )
                 }
 
-                Menu {
-                    ForEach(availableExercises) { exercise in
-                        Button(exercise.displayName) {
-                            addExercise(exercise)
-                        }
-                    }
+                Button {
+                    showExercisePicker = true
                 } label: {
                     Label("添加遗漏动作", systemImage: "plus.circle.fill")
                 }
-                .disabled(availableExercises.isEmpty)
+                .disabled(!hasAvailableExercises)
             } header: {
                 Text("动作、完成组与动作备注")
             } footer: {
@@ -827,6 +849,14 @@ struct HistoricalWorkoutEditView: View {
             }
         }
         .onAppear(perform: loadDrafts)
+        .sheet(isPresented: $showExercisePicker) {
+            ExercisePickerSheet(
+                title: "添加遗漏动作",
+                excludedExerciseIDs: Set(exerciseDrafts.map(\.exerciseID))
+            ) { exercise in
+                addExercise(exercise)
+            }
+        }
         .alert("无法保存历史记录", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -849,10 +879,18 @@ struct HistoricalWorkoutEditView: View {
             max(1, Int(($0.timeIntervalSince(session.startedAt) / 60).rounded()))
         } ?? 60
         workoutNotes = session.notes
+        let catalog = ExerciseIdentityIndex.resolvedCatalog(exercises)
         exerciseDrafts = snapshots.map { snapshot in
-            let exercise = ExerciseIdentityIndex.resolvedCatalog(exercises)[snapshot.exerciseID]
+            let exercise = catalog[snapshot.exerciseID]
+            let equipment = snapshot.equipmentSnapshot.flatMap { $0.isEmpty ? nil : $0 }
+                ?? exercise?.equipment ?? "历史动作"
             let setDrafts = logs
-                .filter { $0.sessionExerciseID == snapshot.id && $0.isCompleted }
+                .filter {
+                    $0.sessionExerciseID == snapshot.id
+                        && $0.isCompleted
+                        && !$0.isWarmup
+                        && $0.reductionOrder == nil
+                }
                 .sorted { $0.setNumber < $1.setNumber }
                 .map { log in
                     HistoricalSetEditDraft(
@@ -870,7 +908,7 @@ struct HistoricalWorkoutEditView: View {
                 exerciseID: snapshot.exerciseID,
                 exerciseName: snapshot.exerciseName,
                 muscleGroup: snapshot.muscleGroup,
-                equipment: exercise?.equipment ?? "历史动作",
+                equipment: equipment,
                 volumeUnit: snapshot.volumeUnit,
                 performanceNotes: snapshot.performanceNotes,
                 sets: setDrafts,
@@ -899,9 +937,48 @@ struct HistoricalWorkoutEditView: View {
         )
     }
 
+    private func parseExerciseDrafts() -> [(HistoricalExerciseEditDraft, [(HistoricalSetEditDraft, Double, Int)])]? {
+        var parsed: [(HistoricalExerciseEditDraft, [(HistoricalSetEditDraft, Double, Int)])] = []
+        for draft in exerciseDrafts {
+            var parsedSets: [(HistoricalSetEditDraft, Double, Int)] = []
+            for (index, setDraft) in draft.sets.enumerated() {
+                let weight: Double
+                if draft.volumeUnit.recordsNumericLoad {
+                    let trimmedWeight = setDraft.weightText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if trimmedWeight.isEmpty {
+                        weight = 0
+                    } else if let value = TrainingNumericInput.parseDecimal(trimmedWeight), value.isFinite, value >= 0 {
+                        weight = value
+                    } else {
+                        let title = ExerciseDisplayNames.resolve(id: draft.exerciseID, rawName: draft.exerciseName).title
+                        errorMessage = "\(title) 第 \(index + 1) 组请输入有效的非负数值。"
+                        return nil
+                    }
+                } else {
+                    weight = setDraft.weight
+                }
+
+                let trimmedReps = setDraft.repsText.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard let reps = Int(trimmedReps), reps >= 1 else {
+                    let title = ExerciseDisplayNames.resolve(id: draft.exerciseID, rawName: draft.exerciseName).title
+                    errorMessage = "\(title) 第 \(index + 1) 组请输入至少为 1 的整数。"
+                    return nil
+                }
+                parsedSets.append((setDraft, weight, reps))
+            }
+            parsed.append((draft, parsedSets))
+        }
+        return parsed
+    }
+
     private func save() {
+        KeyboardDismissal.dismiss()
         guard let session else {
             errorMessage = "找不到需要编辑的训练记录。"
+            return
+        }
+        guard session.status == .completed else {
+            errorMessage = "进行中的训练请返回训练页修改。"
             return
         }
         guard exerciseDrafts.allSatisfy({ !$0.sets.isEmpty || $0.allowsEmpty }) else {
@@ -913,6 +990,19 @@ struct HistoricalWorkoutEditView: View {
             errorMessage = "请填写训练名称。"
             return
         }
+        guard let parsedDrafts = parseExerciseDrafts() else { return }
+
+        let catalog = ExerciseIdentityIndex.resolvedCatalog(exercises)
+        let needsBodyWeightSnapshot = parsedDrafts.contains { draft, _ in
+            draft.originalSnapshotID == nil && draft.volumeUnit == .bodyweight
+        }
+        let measurements = needsBodyWeightSnapshot
+            ? ((try? modelContext.fetch(FetchDescriptor<BodyMeasurement>())) ?? [])
+            : []
+
+        let previousAutosave = modelContext.autosaveEnabled
+        modelContext.autosaveEnabled = false
+        defer { modelContext.autosaveEnabled = previousAutosave }
 
         session.templateName = trimmedName
         TrainingHistoricalDateEditing.apply(
@@ -927,7 +1017,7 @@ struct HistoricalWorkoutEditView: View {
             : nil
         session.notes = workoutNotes.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let retainedSnapshotIDs = Set(exerciseDrafts.compactMap(\.originalSnapshotID))
+        let retainedSnapshotIDs = Set(parsedDrafts.compactMap { $0.0.originalSnapshotID })
         for snapshot in snapshots where !retainedSnapshotIDs.contains(snapshot.id) {
             logs
                 .filter { $0.sessionExerciseID == snapshot.id }
@@ -935,70 +1025,92 @@ struct HistoricalWorkoutEditView: View {
             modelContext.delete(snapshot)
         }
 
-        for (order, draft) in exerciseDrafts.enumerated() {
+        for (order, (draft, parsedSets)) in parsedDrafts.enumerated() {
             let snapshot: SessionExercise
+            let isNewSnapshot: Bool
             if let originalID = draft.originalSnapshotID,
                let existing = snapshots.first(where: { $0.id == originalID }) {
                 snapshot = existing
+                isNewSnapshot = false
             } else {
-                let libraryExercise = ExerciseIdentityIndex.resolvedCatalog(exercises)[draft.exerciseID]
+                isNewSnapshot = true
+                let libraryExercise = catalog[draft.exerciseID]
+                let bodyWeight = draft.volumeUnit == .bodyweight
+                    ? BodyWeightSnapshotResolver.resolveSnapshot(
+                        for: startedAt,
+                        measurements: measurements,
+                        currentHealthWeightKg: nil
+                    )
+                    : nil
                 snapshot = SessionExercise(
                     sessionID: session.id,
                     exerciseID: draft.exerciseID,
                     exerciseName: draft.exerciseName,
                     order: order,
-                    targetSets: draft.sets.count,
-                    minReps: draft.sets.map(\.reps).min() ?? 1,
-                    maxReps: draft.sets.map(\.reps).max() ?? 1,
-                    targetWeight: draft.sets.map(\.weight).max() ?? 0,
+                    targetSets: parsedSets.count,
+                    minReps: parsedSets.map(\.2).min() ?? 1,
+                    maxReps: parsedSets.map(\.2).max() ?? 1,
+                    targetWeight: parsedSets.map(\.1).max() ?? 0,
                     restSeconds: libraryExercise?.defaultRestSeconds ?? 90,
                     muscleGroup: draft.muscleGroup,
                     exerciseNotes: libraryExercise?.notes ?? "",
-                    volumeUnit: draft.volumeUnit
+                    referenceURL: libraryExercise?.referenceURL ?? "",
+                    volumeUnit: draft.volumeUnit,
+                    bodyWeightKgSnapshot: bodyWeight?.weightKg,
+                    bodyWeightSnapshotSourceDate: bodyWeight?.sourceDate,
+                    equipmentSnapshot: libraryExercise?.equipment ?? draft.equipment
                 )
                 modelContext.insert(snapshot)
             }
 
             snapshot.order = order
-            let pendingCount = logs.filter {
-                $0.sessionExerciseID == snapshot.id && $0.reductionOrder == nil && !$0.isCompleted
+            let snapshotLogs = logs.filter { $0.sessionExerciseID == snapshot.id }
+            let pendingCount = snapshotLogs.filter {
+                $0.reductionOrder == nil && !$0.isCompleted && !$0.isWarmup
             }.count
-            snapshot.targetSets = draft.sets.count + pendingCount
-            if !draft.sets.isEmpty {
-                snapshot.minReps = max(1, draft.sets.map(\.reps).min() ?? 1)
-                snapshot.maxReps = max(snapshot.minReps, draft.sets.map(\.reps).max() ?? 1)
-                snapshot.targetWeight = max(0, draft.sets.map(\.weight).max() ?? 0)
+            let hasWarmupLogs = snapshotLogs.contains { $0.isWarmup && $0.reductionOrder == nil }
+            snapshot.targetSets = parsedSets.count + pendingCount
+            if isNewSnapshot, !parsedSets.isEmpty {
+                snapshot.minReps = max(1, parsedSets.map(\.2).min() ?? 1)
+                snapshot.maxReps = max(snapshot.minReps, parsedSets.map(\.2).max() ?? 1)
+                snapshot.targetWeight = max(0, parsedSets.map(\.1).max() ?? 0)
             }
             snapshot.performanceNotes = draft.performanceNotes
                 .trimmingCharacters(in: .whitespacesAndNewlines)
 
-            let retainedLogIDs = Set(draft.sets.compactMap(\.originalLogID))
-            logs
+            let retainedLogIDs = Set(parsedSets.compactMap { $0.0.originalLogID })
+            snapshotLogs
                 .filter {
-                    $0.sessionExerciseID == snapshot.id
-                        && $0.reductionOrder == nil
+                    $0.reductionOrder == nil
+                        && !$0.isWarmup
                         && $0.isCompleted
                         && !retainedLogIDs.contains($0.id)
                 }
                 .forEach(modelContext.delete)
 
-            let preservesReducedNumbers = snapshot.hasManuallyReducedSets == true || pendingCount > 0
-            var nextSetNumber = (logs.filter { $0.sessionExerciseID == snapshot.id }.map(\.setNumber).max() ?? 0) + 1
-            for (index, setDraft) in draft.sets.enumerated() {
+            let preservesSetNumbers = snapshot.hasManuallyReducedSets == true || pendingCount > 0 || hasWarmupLogs
+            var nextSetNumber = (snapshotLogs.map(\.setNumber).max() ?? 0) + 1
+            for (index, (setDraft, parsedWeight, parsedReps)) in parsedSets.enumerated() {
+                let effectiveWeight = snapshot.volumeUnit == .bodyweight
+                    ? (snapshot.bodyWeightKgSnapshot ?? 0)
+                    : max(0, parsedWeight)
                 let log: SetLog
+                let isNewLog: Bool
                 if let originalID = setDraft.originalLogID,
-                   let existing = logs.first(where: { $0.id == originalID }) {
+                   let existing = snapshotLogs.first(where: { $0.id == originalID }) {
                     log = existing
+                    isNewLog = false
                 } else {
+                    isNewLog = true
                     log = SetLog(
                         sessionID: session.id,
                         sessionExerciseID: snapshot.id,
                         exerciseID: snapshot.exerciseID,
-                        setNumber: preservesReducedNumbers ? nextSetNumber : index + 1,
-                        targetWeight: max(0, setDraft.weight),
-                        targetReps: max(1, setDraft.reps),
-                        actualWeight: max(0, setDraft.weight),
-                        actualReps: max(1, setDraft.reps),
+                        setNumber: preservesSetNumbers ? nextSetNumber : index + 1,
+                        targetWeight: effectiveWeight,
+                        targetReps: max(1, parsedReps),
+                        actualWeight: effectiveWeight,
+                        actualReps: max(1, parsedReps),
                         rir: setDraft.rir,
                         isCompleted: true,
                         completedAt: hasExactStartTime
@@ -1008,11 +1120,16 @@ struct HistoricalWorkoutEditView: View {
                     modelContext.insert(log)
                     nextSetNumber += 1
                 }
-                if !preservesReducedNumbers { log.setNumber = index + 1 }
-                log.targetWeight = max(0, setDraft.weight)
-                log.targetReps = max(1, setDraft.reps)
-                log.actualWeight = max(0, setDraft.weight)
-                log.actualReps = max(1, setDraft.reps)
+                if !preservesSetNumbers { log.setNumber = index + 1 }
+                if isNewLog {
+                    log.targetWeight = effectiveWeight
+                    log.targetReps = max(1, parsedReps)
+                }
+                log.actualWeight = effectiveWeight
+                if snapshot.volumeUnit.recordsNumericLoad {
+                    log.actualWeightIsBlank = false
+                }
+                log.actualReps = max(1, parsedReps)
                 log.rir = setDraft.rir
                 log.isCompleted = true
                 if !hasExactStartTime {
@@ -1028,6 +1145,7 @@ struct HistoricalWorkoutEditView: View {
             try modelContext.save()
             dismiss()
         } catch {
+            modelContext.rollback()
             errorMessage = error.localizedDescription
         }
     }
@@ -1094,45 +1212,70 @@ private struct HistoricalWorkoutEditExerciseCard: View {
             .font(.caption)
             .foregroundStyle(.secondary)
 
-            ForEach(Array(draft.sets.indices), id: \.self) { index in
-                VStack(spacing: 8) {
-                    HStack {
-                        Text("\(index + 1)")
-                            .font(.subheadline.bold().monospacedDigit())
-                            .frame(width: 24)
-                        if draft.volumeUnit.recordsNumericLoad {
-                            TextField(
-                                draft.volumeUnit.symbol,
-                                value: $draft.sets[index].weight,
-                                format: .number.precision(.fractionLength(0...3))
-                            )
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.center)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(minHeight: 44)
-                        }
-
-                        TextField(
-                            draft.volumeUnit.recordsSingleAmount
-                                ? draft.volumeUnit.inputTitle
-                                : draft.volumeUnit.repetitionTitle,
-                            value: $draft.sets[index].reps,
-                            format: .number
-                        )
-                        .keyboardType(.numberPad)
-                        .multilineTextAlignment(.center)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier(
-                            "历史编辑-\(draft.exerciseName)-第\(index + 1)组-\(draft.volumeUnit.inputTitle)"
-                        )
-
-                    }
-
-                }
+            ForEach(Array(draft.sets.enumerated()), id: \.element.id) { index, setDraft in
+                setRow(setID: setDraft.id, number: index + 1)
             }
         }
         .padding(.vertical, 6)
+    }
+
+    @ViewBuilder
+    private func setRow(setID: UUID, number: Int) -> some View {
+        let weightTextBinding = Binding<String>(
+            get: {
+                guard let index = draft.sets.firstIndex(where: { $0.id == setID }) else { return "0" }
+                return draft.sets[index].weightText
+            },
+            set: { newValue in
+                guard let index = draft.sets.firstIndex(where: { $0.id == setID }) else { return }
+                draft.sets[index].weightText = newValue
+                if let parsed = TrainingNumericInput.parseDecimal(newValue), parsed.isFinite, parsed >= 0 {
+                    draft.sets[index].weight = parsed
+                }
+            }
+        )
+        let repsTextBinding = Binding<String>(
+            get: {
+                guard let index = draft.sets.firstIndex(where: { $0.id == setID }) else { return "10" }
+                return draft.sets[index].repsText
+            },
+            set: { newValue in
+                guard let index = draft.sets.firstIndex(where: { $0.id == setID }) else { return }
+                draft.sets[index].repsText = newValue
+                if let parsed = Int(newValue.trimmingCharacters(in: .whitespacesAndNewlines)), parsed >= 1 {
+                    draft.sets[index].reps = parsed
+                }
+            }
+        )
+
+        VStack(spacing: 8) {
+            HStack {
+                Text("\(number)")
+                    .font(.subheadline.bold().monospacedDigit())
+                    .frame(width: 24)
+                if draft.volumeUnit.recordsNumericLoad {
+                    TextField(draft.volumeUnit.symbol, text: weightTextBinding)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.center)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minHeight: 44)
+                }
+
+                TextField(
+                    draft.volumeUnit.recordsSingleAmount
+                        ? draft.volumeUnit.inputTitle
+                        : draft.volumeUnit.repetitionTitle,
+                    text: repsTextBinding
+                )
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.center)
+                .textFieldStyle(.roundedBorder)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier(
+                    "历史编辑-\(draft.exerciseName)-第\(number)组-\(draft.volumeUnit.inputTitle)"
+                )
+            }
+        }
     }
 
     private func updateSetCount(_ count: Int) {
@@ -1148,6 +1291,7 @@ private struct HistoricalWorkoutEditExerciseCard: View {
                 }
             )
         } else if count < draft.sets.count {
+            KeyboardDismissal.dismiss()
             draft.sets.removeLast(draft.sets.count - count)
         }
     }

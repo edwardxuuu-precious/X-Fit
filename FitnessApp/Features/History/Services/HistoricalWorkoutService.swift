@@ -16,6 +16,8 @@ struct HistoricalExerciseInput {
     let sets: [HistoricalSetInput]
     let performanceNotes: String
     var rawExerciseName: String? = nil
+    var feeling: WorkoutFeeling? = nil
+    var isWarmup: Bool = false
 }
 
 struct HistoricalWorkoutInput {
@@ -190,17 +192,21 @@ enum HistoricalWorkoutService {
         scheduleID: UUID,
         in context: ModelContext
     ) throws -> ScheduledWorkoutBackfillPreparation {
-        let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
-        guard let schedule = schedules.first(where: { $0.id == scheduleID }) else {
+        let targetScheduleID = scheduleID
+        let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>(
+            predicate: #Predicate { $0.id == targetScheduleID }
+        ))
+        guard let schedule = schedules.first else {
             throw HistoricalWorkoutServiceError.missingSchedule
         }
         guard schedule.status != .inProgress else {
             throw HistoricalWorkoutServiceError.immutableSchedule
         }
 
-        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
+        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>(
+            predicate: #Predicate { $0.scheduledWorkoutID == targetScheduleID }
+        ))
         let linkedSession = sessions
-            .filter { $0.scheduledWorkoutID == schedule.id }
             .sorted { $0.startedAt > $1.startedAt }
             .first { $0.status == .discarded || $0.status == .completed }
         if let linkedSession {
@@ -208,11 +214,14 @@ enum HistoricalWorkoutService {
                try ConfirmedDailyTrainingPlanService.isSuperseded(schedule.id, in: context) {
                 throw HistoricalWorkoutServiceError.supersededSchedule
             }
-            let snapshots = try context.fetch(FetchDescriptor<SessionExercise>())
-                .filter { $0.sessionID == linkedSession.id }
-                .sorted { $0.order < $1.order }
-            let logs = try context.fetch(FetchDescriptor<SetLog>())
-                .filter { $0.sessionID == linkedSession.id }
+            let linkedSessionID = linkedSession.id
+            let snapshots = try context.fetch(FetchDescriptor<SessionExercise>(
+                predicate: #Predicate { $0.sessionID == linkedSessionID },
+                sortBy: [SortDescriptor(\.order)]
+            ))
+            let logs = try context.fetch(FetchDescriptor<SetLog>(
+                predicate: #Predicate { $0.sessionID == linkedSessionID }
+            ))
             return ScheduledWorkoutBackfillPreparation(
                 scheduleID: schedule.id,
                 existingSessionID: linkedSession.id,
@@ -320,24 +329,32 @@ enum HistoricalWorkoutService {
         let normalizedName = input.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedName.isEmpty else { throw HistoricalWorkoutServiceError.emptyName }
         guard !input.exercises.isEmpty else { throw HistoricalWorkoutServiceError.emptyExercises }
-        let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
-        guard let schedule = schedules.first(where: { $0.id == input.scheduleID }) else {
+        let targetScheduleID = input.scheduleID
+        let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>(
+            predicate: #Predicate { $0.id == targetScheduleID }
+        ))
+        guard let schedule = schedules.first else {
             throw HistoricalWorkoutServiceError.missingSchedule
         }
         guard schedule.status != .inProgress else {
             throw HistoricalWorkoutServiceError.immutableSchedule
         }
 
-        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
-        let linkedSessions = sessions.filter { $0.scheduledWorkoutID == schedule.id }
+        let linkedSessions = try context.fetch(FetchDescriptor<WorkoutSession>(
+            predicate: #Predicate { $0.scheduledWorkoutID == targetScheduleID }
+        ))
         let emptyExercises = input.exercises.filter { $0.sets.isEmpty }
         if !emptyExercises.isEmpty {
             guard let sessionID = input.existingSessionID,
                   linkedSessions.contains(where: { $0.id == sessionID }) else {
                 throw HistoricalWorkoutServiceError.emptySets
             }
-            let snapshots = try context.fetch(FetchDescriptor<SessionExercise>()).filter { $0.sessionID == sessionID }
-            let logs = try context.fetch(FetchDescriptor<SetLog>()).filter { $0.sessionID == sessionID }
+            let snapshots = try context.fetch(FetchDescriptor<SessionExercise>(
+                predicate: #Predicate { $0.sessionID == sessionID }
+            ))
+            let logs = try context.fetch(FetchDescriptor<SetLog>(
+                predicate: #Predicate { $0.sessionID == sessionID }
+            ))
             for inputExercise in emptyExercises {
                 guard let snapshotID = inputExercise.existingSnapshotID,
                       let snapshot = snapshots.first(where: { $0.id == snapshotID && $0.exerciseID == inputExercise.exerciseID }),
@@ -348,189 +365,224 @@ enum HistoricalWorkoutService {
                 }
             }
         }
-        let session: WorkoutSession
-        if let existingSessionID = input.existingSessionID {
-            guard let existing = linkedSessions.first(where: { $0.id == existingSessionID }) else {
-                throw HistoricalWorkoutServiceError.missingSession
-            }
-            session = existing
-        } else if let existing = linkedSessions.first(where: {
-            $0.status == .discarded || $0.status == .completed
-        }) {
-            session = existing
-        } else {
-            guard try !ConfirmedDailyTrainingPlanService.isSuperseded(schedule.id, in: context) else {
-                throw HistoricalWorkoutServiceError.supersededSchedule
-            }
-            session = WorkoutSession(
-                scheduledWorkoutID: schedule.id,
-                templateID: schedule.templateID,
-                templateName: normalizedName,
-                plannedDate: input.date,
-                startedAt: input.startedAt ?? input.date.startOfDay,
-                isStartTimeKnown: input.startedAt != nil,
-                completedAt: nil,
-                status: .completed
-            )
-            context.insert(session)
-        }
-
-        if session.status == .discarded,
-           try ConfirmedDailyTrainingPlanService.isSuperseded(schedule.id, in: context) {
-            throw HistoricalWorkoutServiceError.supersededSchedule
-        }
-
-        session.scheduledWorkoutID = schedule.id
-        session.templateID = schedule.templateID
-        session.templateName = normalizedName
-        session.plannedDate = input.date.startOfDay
-        session.startedAt = input.startedAt ?? input.date.startOfDay
-        TrainingHistoryDate.capture(session, date: input.date, schedule: schedule)
-        session.isStartTimeKnown = input.startedAt != nil
-        session.completedAt = input.durationMinutes.map {
-            session.startedAt.addingTimeInterval(TimeInterval(max(1, $0) * 60))
-        }
-        session.status = .completed
-        session.notes = input.notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        session.restEndDate = nil
-
         let exercises = try context.fetch(FetchDescriptor<Exercise>())
         let exerciseByID = ExerciseIdentityIndex.resolvedCatalog(exercises)
         guard input.exercises.allSatisfy({ exerciseByID[$0.exerciseID] != nil }) else {
             throw HistoricalWorkoutServiceError.missingExercise
         }
+
+        let existingCandidate: WorkoutSession?
+        if let existingSessionID = input.existingSessionID {
+            guard let existing = linkedSessions.first(where: { $0.id == existingSessionID }) else {
+                throw HistoricalWorkoutServiceError.missingSession
+            }
+            existingCandidate = existing
+        } else if let existing = linkedSessions.first(where: {
+            $0.status == .discarded || $0.status == .completed
+        }) {
+            existingCandidate = existing
+        } else {
+            guard try !ConfirmedDailyTrainingPlanService.isSuperseded(schedule.id, in: context) else {
+                throw HistoricalWorkoutServiceError.supersededSchedule
+            }
+            existingCandidate = nil
+        }
+        if existingCandidate?.status == .discarded,
+           try ConfirmedDailyTrainingPlanService.isSuperseded(schedule.id, in: context) {
+            throw HistoricalWorkoutServiceError.supersededSchedule
+        }
+
         let measurements = try context.fetch(FetchDescriptor<BodyMeasurement>())
-        let snapshots = try context.fetch(FetchDescriptor<SessionExercise>())
-            .filter { $0.sessionID == session.id }
-        let logs = try context.fetch(FetchDescriptor<SetLog>())
-            .filter { $0.sessionID == session.id }
-        let retainedSnapshotIDs = Set(input.exercises.compactMap(\.existingSnapshotID))
+        let previousAutosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = previousAutosave }
 
-        for snapshot in snapshots where !retainedSnapshotIDs.contains(snapshot.id) {
-            logs.filter { $0.sessionExerciseID == snapshot.id && $0.reductionOrder == nil }.forEach {
-                $0.isCompleted = false
-                $0.completedAt = nil
-                $0.rir = nil
-            }
-            snapshot.feeling = nil
-            snapshot.exerciseCompletedAt = nil
-        }
-
-        for (order, item) in input.exercises.enumerated() {
-            guard let exercise = exerciseByID[item.exerciseID] else { continue }
-            let snapshot: SessionExercise
-            if let existingSnapshotID = item.existingSnapshotID,
-               let existing = snapshots.first(where: { $0.id == existingSnapshotID }) {
-                snapshot = existing
+        do {
+            let session: WorkoutSession
+            if let existingCandidate {
+                session = existingCandidate
             } else {
-                let reps = item.sets.map(\.reps)
-                let plannedSets = item.sets.map {
-                    WorkoutSetPlan(
-                        weight: max(0, $0.weight),
-                        reps: max(1, $0.reps),
-                        weightSide: $0.weightSide,
-                        repsSide: $0.repsSide
-                    )
-                }
-                let bodyWeight = exercise.volumeUnit == .bodyweight
-                    ? BodyWeightSnapshotResolver.resolveSnapshot(
-                        for: input.date,
-                        measurements: measurements,
-                        currentHealthWeightKg: nil
-                    )
-                    : nil
-                snapshot = SessionExercise(
-                    sessionID: session.id,
-                    exerciseID: exercise.id,
-                    exerciseName: exercise.name,
-                    order: order,
-                    targetSets: item.sets.count,
-                    minReps: reps.min() ?? 1,
-                    maxReps: reps.max() ?? 1,
-                    targetWeight: item.sets.map(\.weight).max() ?? 0,
-                    restSeconds: exercise.defaultRestSeconds,
-                    muscleGroup: exercise.muscleGroup,
-                    exerciseNotes: exercise.notes,
-                    referenceURL: exercise.referenceURL,
-                    volumeUnit: exercise.volumeUnit,
-                    plannedSets: plannedSets,
-                    bodyWeightKgSnapshot: bodyWeight?.weightKg,
-                    bodyWeightSnapshotSourceDate: bodyWeight?.sourceDate
+                session = WorkoutSession(
+                    scheduledWorkoutID: schedule.id,
+                    templateID: schedule.templateID,
+                    templateName: normalizedName,
+                    plannedDate: input.date,
+                    startedAt: input.startedAt ?? input.date.startOfDay,
+                    isStartTimeKnown: input.startedAt != nil,
+                    completedAt: nil,
+                    status: .completed
                 )
-                context.insert(snapshot)
+                context.insert(session)
             }
 
-            snapshot.order = order
-            snapshot.performanceNotes = item.performanceNotes
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            snapshot.feeling = item.feeling
-            snapshot.exerciseStartedAt = nil
-            snapshot.exerciseCompletedAt = nil
-
-            let snapshotLogs = logs
-                .filter { $0.sessionExerciseID == snapshot.id && $0.reductionOrder == nil }
-                .sorted { $0.setNumber < $1.setNumber }
-            let retainedLogIDs = Set(item.sets.compactMap(\.existingLogID))
-            for log in snapshotLogs where !retainedLogIDs.contains(log.id) {
-                log.isCompleted = false
-                log.completedAt = nil
-                log.rir = nil
+            session.scheduledWorkoutID = schedule.id
+            session.templateID = schedule.templateID
+            session.templateName = normalizedName
+            session.plannedDate = input.date.startOfDay
+            session.startedAt = input.startedAt ?? input.date.startOfDay
+            TrainingHistoryDate.capture(session, date: input.date, schedule: schedule)
+            session.isStartTimeKnown = input.startedAt != nil
+            session.completedAt = input.durationMinutes.map {
+                session.startedAt.addingTimeInterval(TimeInterval(max(1, $0) * 60))
             }
+            session.status = .completed
+            session.notes = input.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+            session.restEndDate = nil
 
-            var nextSetNumber = (logs.filter { $0.sessionExerciseID == snapshot.id }.map(\.setNumber).max() ?? 0) + 1
-            let preservesReducedNumbers = snapshot.hasManuallyReducedSets == true
-            for (setIndex, set) in item.sets.enumerated() {
-                let log: SetLog
-                if let existingLogID = set.existingLogID,
-                   let existing = snapshotLogs.first(where: { $0.id == existingLogID }) {
-                    log = existing
-                } else if setIndex < snapshotLogs.count,
-                          !retainedLogIDs.contains(snapshotLogs[setIndex].id) {
-                    log = snapshotLogs[setIndex]
-                } else {
-                    log = SetLog(
-                        sessionID: session.id,
-                        sessionExerciseID: snapshot.id,
-                        exerciseID: snapshot.exerciseID,
-                        setNumber: preservesReducedNumbers ? nextSetNumber : setIndex + 1,
-                        targetWeight: max(0, set.weight),
-                        targetReps: max(1, set.reps),
-                        actualWeight: max(0, set.weight),
-                        actualReps: max(1, set.reps)
-                    )
-                    context.insert(log)
-                    nextSetNumber += 1
+            let sessionID = session.id
+            let snapshots = try context.fetch(FetchDescriptor<SessionExercise>(
+                predicate: #Predicate { $0.sessionID == sessionID }
+            ))
+            let logs = try context.fetch(FetchDescriptor<SetLog>(
+                predicate: #Predicate { $0.sessionID == sessionID }
+            ))
+            let retainedSnapshotIDs = Set(input.exercises.compactMap(\.existingSnapshotID))
+
+            for snapshot in snapshots where !retainedSnapshotIDs.contains(snapshot.id) {
+                logs.filter { $0.sessionExerciseID == snapshot.id && $0.reductionOrder == nil }.forEach {
+                    $0.isCompleted = false
+                    $0.completedAt = nil
+                    $0.rir = nil
                 }
-                let actualWeight = snapshot.volumeUnit == .bodyweight
-                    ? (snapshot.bodyWeightKgSnapshot ?? 0)
-                    : max(0, set.weight)
-                if !preservesReducedNumbers { log.setNumber = setIndex + 1 }
-                log.actualWeight = actualWeight
-                log.actualReps = max(1, set.reps)
-                log.rir = set.rir
-                log.isWarmup = item.isWarmup
-                log.isCompleted = true
-                log.startedAt = nil
-                log.completedAt = nil
-                log.restStartedAt = nil
-                log.restEndedAt = nil
-                log.restDurationSeconds = nil
-                log.actualWeightSide = set.weightSide
-                log.actualRepsSide = set.repsSide
+                snapshot.feeling = nil
+                snapshot.exerciseCompletedAt = nil
             }
-        }
 
-        schedule.status = .completed
-        schedule.skipReason = ""
-        schedule.reminderDate = nil
-        schedule.updatedAt = .now
-        try context.save()
-        return session
+            for (order, item) in input.exercises.enumerated() {
+                guard let exercise = exerciseByID[item.exerciseID] else { continue }
+                let snapshot: SessionExercise
+                if let existingSnapshotID = item.existingSnapshotID,
+                   let existing = snapshots.first(where: { $0.id == existingSnapshotID }) {
+                    snapshot = existing
+                } else {
+                    let reps = item.sets.map(\.reps)
+                    let plannedSets = item.sets.map {
+                        WorkoutSetPlan(
+                            weight: max(0, $0.weight),
+                            reps: max(1, $0.reps),
+                            weightSide: $0.weightSide,
+                            repsSide: $0.repsSide
+                        )
+                    }
+                    let bodyWeight = exercise.volumeUnit == .bodyweight
+                        ? BodyWeightSnapshotResolver.resolveSnapshot(
+                            for: input.date,
+                            measurements: measurements,
+                            currentHealthWeightKg: nil
+                        )
+                        : nil
+                    snapshot = SessionExercise(
+                        sessionID: session.id,
+                        exerciseID: exercise.id,
+                        exerciseName: exercise.name,
+                        order: order,
+                        targetSets: item.sets.count,
+                        minReps: reps.min() ?? 1,
+                        maxReps: reps.max() ?? 1,
+                        targetWeight: item.sets.map(\.weight).max() ?? 0,
+                        restSeconds: exercise.defaultRestSeconds,
+                        muscleGroup: exercise.muscleGroup,
+                        exerciseNotes: exercise.notes,
+                        referenceURL: exercise.referenceURL,
+                        volumeUnit: exercise.volumeUnit,
+                        plannedSets: plannedSets,
+                        bodyWeightKgSnapshot: bodyWeight?.weightKg,
+                        bodyWeightSnapshotSourceDate: bodyWeight?.sourceDate,
+                        equipmentSnapshot: exercise.equipment
+                    )
+                    context.insert(snapshot)
+                }
+
+                snapshot.order = order
+                snapshot.performanceNotes = item.performanceNotes
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                snapshot.feeling = item.feeling
+                if input.startedAt == nil && item.existingSnapshotID == nil {
+                    snapshot.exerciseStartedAt = nil
+                    snapshot.exerciseCompletedAt = nil
+                }
+
+                let snapshotLogs = logs
+                    .filter { $0.sessionExerciseID == snapshot.id && $0.reductionOrder == nil }
+                    .sorted { $0.setNumber < $1.setNumber }
+                let retainedLogIDs = Set(item.sets.compactMap(\.existingLogID))
+                for log in snapshotLogs where !retainedLogIDs.contains(log.id) {
+                    log.isCompleted = false
+                    log.completedAt = nil
+                    log.rir = nil
+                }
+
+                var nextSetNumber = (logs.filter { $0.sessionExerciseID == snapshot.id }.map(\.setNumber).max() ?? 0) + 1
+                let preservesReducedNumbers = snapshot.hasManuallyReducedSets == true
+                for (setIndex, set) in item.sets.enumerated() {
+                    let log: SetLog
+                    let isExistingRecordedLog: Bool
+                    if let existingLogID = set.existingLogID,
+                       let existing = snapshotLogs.first(where: { $0.id == existingLogID }) {
+                        log = existing
+                        isExistingRecordedLog = true
+                    } else if setIndex < snapshotLogs.count,
+                              !retainedLogIDs.contains(snapshotLogs[setIndex].id) {
+                        log = snapshotLogs[setIndex]
+                        isExistingRecordedLog = false
+                    } else {
+                        log = SetLog(
+                            sessionID: session.id,
+                            sessionExerciseID: snapshot.id,
+                            exerciseID: snapshot.exerciseID,
+                            setNumber: preservesReducedNumbers ? nextSetNumber : setIndex + 1,
+                            targetWeight: max(0, set.weight),
+                            targetReps: max(1, set.reps),
+                            actualWeight: max(0, set.weight),
+                            actualReps: max(1, set.reps)
+                        )
+                        context.insert(log)
+                        nextSetNumber += 1
+                        isExistingRecordedLog = false
+                    }
+                    let actualWeight = snapshot.volumeUnit == .bodyweight
+                        ? (snapshot.bodyWeightKgSnapshot ?? 0)
+                        : max(0, set.weight)
+                    if !preservesReducedNumbers { log.setNumber = setIndex + 1 }
+                    log.actualWeight = actualWeight
+                    if snapshot.volumeUnit.recordsNumericLoad {
+                        log.actualWeightIsBlank = false
+                    }
+                    log.actualReps = max(1, set.reps)
+                    log.rir = set.rir
+                    log.isWarmup = item.isWarmup
+                    log.isCompleted = true
+                    if !isExistingRecordedLog {
+                        log.startedAt = nil
+                        log.completedAt = nil
+                        log.restStartedAt = nil
+                        log.restEndedAt = nil
+                        log.restDurationSeconds = nil
+                    } else if input.startedAt == nil {
+                        log.startedAt = nil
+                        log.completedAt = nil
+                    }
+                    log.actualWeightSide = set.weightSide
+                    log.actualRepsSide = set.repsSide
+                }
+            }
+
+            schedule.status = .completed
+            schedule.skipReason = ""
+            schedule.reminderDate = nil
+            schedule.updatedAt = .now
+            try context.save()
+            return session
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     static func record(
         _ input: HistoricalWorkoutInput,
-        in context: ModelContext
+        in context: ModelContext,
+        save: Bool = true
     ) throws -> WorkoutSession {
         let trimmedName = input.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { throw HistoricalWorkoutServiceError.emptyName }
@@ -575,343 +627,122 @@ enum HistoricalWorkoutService {
             throw HistoricalWorkoutServiceError.supersededSchedule
         }
 
-        let completedAt = input.durationMinutes.map {
-            input.startedAt.addingTimeInterval(TimeInterval(max(1, $0) * 60))
+        let previousAutosave = context.autosaveEnabled
+        if save {
+            context.autosaveEnabled = false
         }
-        let session = WorkoutSession(
-            scheduledWorkoutID: linkedSchedule?.id,
-            templateID: linkedSchedule?.templateID,
-            templateName: trimmedName,
-            plannedDate: input.startedAt,
-            startedAt: input.startedAt,
-            completedAt: completedAt,
-            status: .completed,
-            notes: input.notes.trimmingCharacters(in: .whitespacesAndNewlines),
-            importIdentifier: input.importIdentifier
-        )
-        session.isStartTimeKnown = input.isStartTimeKnown ?? true
-        if let localDay = input.trainingLocalDay, !localDay.isEmpty {
-            session.trainingLocalDay = localDay
+        defer {
+            if save {
+                context.autosaveEnabled = previousAutosave
+            }
         }
-        if let timeZoneIdentifier = input.trainingTimeZoneIdentifier, !timeZoneIdentifier.isEmpty {
-            session.trainingTimeZoneIdentifier = timeZoneIdentifier
-        } else if input.importIdentifier.isEmpty {
-            TrainingHistoryDate.capture(session, date: input.startedAt, schedule: linkedSchedule)
-        }
-        context.insert(session)
 
-        for (index, item) in input.exercises.enumerated() {
-            guard let exercise = exerciseByID[item.exerciseID] else { continue }
-            let reps = item.sets.map(\.reps)
-            let weight = item.sets.map(\.weight).max() ?? 0
-            let bodyWeight = exercise.volumeUnit == .bodyweight
-                ? BodyWeightSnapshotResolver.resolveSnapshot(
-                    for: input.startedAt,
-                    measurements: measurements,
-                    currentHealthWeightKg: nil
-                )
-                : nil
-            let snapshot = SessionExercise(
-                sessionID: session.id,
-                exerciseID: exercise.id,
-                exerciseName: item.rawExerciseName ?? exercise.name,
-                order: index,
-                targetSets: item.sets.count,
-                minReps: reps.min() ?? 1,
-                maxReps: reps.max() ?? 1,
-                targetWeight: weight,
-                restSeconds: exercise.defaultRestSeconds,
-                muscleGroup: exercise.muscleGroup,
-                exerciseNotes: exercise.notes,
-                referenceURL: exercise.referenceURL,
-                volumeUnit: exercise.volumeUnit,
-                performanceNotes: item.performanceNotes.trimmingCharacters(in: .whitespacesAndNewlines),
-                bodyWeightKgSnapshot: bodyWeight?.weightKg,
-                bodyWeightSnapshotSourceDate: bodyWeight?.sourceDate
+        do {
+            let completedAt = input.durationMinutes.map {
+                input.startedAt.addingTimeInterval(TimeInterval(max(1, $0) * 60))
+            }
+            let session = WorkoutSession(
+                scheduledWorkoutID: linkedSchedule?.id,
+                templateID: linkedSchedule?.templateID,
+                templateName: trimmedName,
+                plannedDate: input.startedAt,
+                startedAt: input.startedAt,
+                completedAt: completedAt,
+                status: .completed,
+                notes: input.notes.trimmingCharacters(in: .whitespacesAndNewlines),
+                importIdentifier: input.importIdentifier
             )
-            context.insert(snapshot)
+            session.isStartTimeKnown = input.isStartTimeKnown ?? true
+            if let localDay = input.trainingLocalDay, !localDay.isEmpty {
+                session.trainingLocalDay = localDay
+            }
+            if let timeZoneIdentifier = input.trainingTimeZoneIdentifier, !timeZoneIdentifier.isEmpty {
+                session.trainingTimeZoneIdentifier = timeZoneIdentifier
+            } else if input.importIdentifier.isEmpty {
+                TrainingHistoryDate.capture(session, date: input.startedAt, schedule: linkedSchedule)
+            }
+            context.insert(session)
 
-            for (setIndex, set) in item.sets.enumerated() {
-                context.insert(
-                    SetLog(
-                        sessionID: session.id,
-                        sessionExerciseID: snapshot.id,
-                        exerciseID: exercise.id,
-                        setNumber: setIndex + 1,
-                        targetWeight: max(0, set.weight),
-                        targetReps: max(1, set.reps),
-                        actualWeight: exercise.volumeUnit == .bodyweight
-                            ? (bodyWeight?.weightKg ?? 0)
-                            : max(0, set.weight),
-                        actualReps: max(1, set.reps),
-                        rir: set.rir,
-                        isCompleted: true,
-                        startedAt: set.startedAt,
-                        completedAt: set.startedAt ?? input.durationMinutes.map { _ in
-                            input.startedAt.addingTimeInterval(TimeInterval((setIndex + 1) * 60))
-                        },
-                        targetWeightSide: set.weightSide,
-                        targetRepsSide: set.repsSide,
-                        actualWeightSide: set.weightSide,
-                        actualRepsSide: set.repsSide
+            for (index, item) in input.exercises.enumerated() {
+                guard let exercise = exerciseByID[item.exerciseID] else { continue }
+                let reps = item.sets.map(\.reps)
+                let weight = item.sets.map(\.weight).max() ?? 0
+                let bodyWeight = exercise.volumeUnit == .bodyweight
+                    ? BodyWeightSnapshotResolver.resolveSnapshot(
+                        for: input.startedAt,
+                        measurements: measurements,
+                        currentHealthWeightKg: nil
                     )
+                    : nil
+                let snapshot = SessionExercise(
+                    sessionID: session.id,
+                    exerciseID: exercise.id,
+                    exerciseName: item.rawExerciseName ?? exercise.name,
+                    order: index,
+                    targetSets: item.sets.count,
+                    minReps: reps.min() ?? 1,
+                    maxReps: reps.max() ?? 1,
+                    targetWeight: weight,
+                    restSeconds: exercise.defaultRestSeconds,
+                    muscleGroup: exercise.muscleGroup,
+                    exerciseNotes: exercise.notes,
+                    referenceURL: exercise.referenceURL,
+                    volumeUnit: exercise.volumeUnit,
+                    performanceNotes: item.performanceNotes.trimmingCharacters(in: .whitespacesAndNewlines),
+                    feeling: item.feeling,
+                    bodyWeightKgSnapshot: bodyWeight?.weightKg,
+                    bodyWeightSnapshotSourceDate: bodyWeight?.sourceDate,
+                    equipmentSnapshot: exercise.equipment
                 )
+                context.insert(snapshot)
+
+                for (setIndex, set) in item.sets.enumerated() {
+                    context.insert(
+                        SetLog(
+                            sessionID: session.id,
+                            sessionExerciseID: snapshot.id,
+                            exerciseID: exercise.id,
+                            setNumber: setIndex + 1,
+                            targetWeight: max(0, set.weight),
+                            targetReps: max(1, set.reps),
+                            actualWeight: exercise.volumeUnit == .bodyweight
+                                ? (bodyWeight?.weightKg ?? 0)
+                                : max(0, set.weight),
+                            actualReps: max(1, set.reps),
+                            rir: set.rir,
+                            isWarmup: item.isWarmup,
+                            isCompleted: true,
+                            startedAt: set.startedAt,
+                            completedAt: set.startedAt ?? input.durationMinutes.map { _ in
+                                input.startedAt.addingTimeInterval(TimeInterval((setIndex + 1) * 60))
+                            },
+                            targetWeightSide: set.weightSide,
+                            targetRepsSide: set.repsSide,
+                            actualWeightSide: set.weightSide,
+                            actualRepsSide: set.repsSide
+                        )
+                    )
+                }
             }
-        }
 
-        if let linkedSchedule {
-            linkedSchedule.status = .completed
-            linkedSchedule.updatedAt = .now
-        }
+            if let linkedSchedule {
+                linkedSchedule.status = .completed
+                linkedSchedule.updatedAt = .now
+            }
 
-        try context.save()
-        return session
+            if save {
+                try context.save()
+            }
+            return session
+        } catch {
+            if save {
+                context.rollback()
+            }
+            throw error
+        }
     }
 }
 
-struct ConfirmedHistoricalBackfillResult: Codable, Equatable {
-    let workoutSessionID: UUID
-    let workoutScheduleID: UUID
-    let skippedJumpRopeScheduleID: UUID
-    let createdExerciseCount: Int
-}
-
-enum ConfirmedHistoricalBackfillError: LocalizedError {
-    case missingWorkout
-    case ambiguousWorkout
-    case missingJumpRope
-    case immutableJumpRope
-
-    var errorDescription: String? {
-        switch self {
-        case .missingWorkout: return "找不到 2026-09-14 待恢复训练。"
-        case .ambiguousWorkout: return "2026-09-14 存在多条候选训练，未写入。"
-        case .missingJumpRope: return "找不到 2026-09-19 跳绳日程。"
-        case .immutableJumpRope: return "2026-09-19 跳绳日程已经完成或正在进行，未覆盖。"
-        }
-    }
-}
-
-@MainActor
-enum ConfirmedHistoricalBackfillService {
-    static let maintenanceArgument = "--apply-confirmed-20260914-backfill-v1"
-    static let receiptFileName = "confirmed-20260914-backfill-v1.json"
-
-    static func apply(in context: ModelContext) throws -> ConfirmedHistoricalBackfillResult {
-        let calendar = Calendar.current
-        guard let workoutDate = calendar.date(from: DateComponents(year: 2026, month: 9, day: 14)),
-              let ropeDate = calendar.date(from: DateComponents(year: 2026, month: 9, day: 19)) else {
-            throw ConfirmedHistoricalBackfillError.missingWorkout
-        }
-        let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
-        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
-        let allSnapshots = try context.fetch(FetchDescriptor<SessionExercise>())
-        let allLogs = try context.fetch(FetchDescriptor<SetLog>())
-        let links = try context.fetch(FetchDescriptor<ProgramWorkoutLink>())
-        let ropeScheduleIDs = Set(links.filter {
-            $0.templateCode.hasPrefix("ROPE_")
-        }.map(\.scheduledWorkoutID))
-        let ropeCandidates = schedules.filter {
-            $0.plannedDate.isSameDay(as: ropeDate) && ropeScheduleIDs.contains($0.id)
-        }
-        guard ropeCandidates.count == 1, let ropeSchedule = ropeCandidates.first else {
-            throw ConfirmedHistoricalBackfillError.missingJumpRope
-        }
-        guard ropeSchedule.status == .planned || ropeSchedule.status == .skipped else {
-            throw ConfirmedHistoricalBackfillError.immutableJumpRope
-        }
-
-        let workoutCandidates = schedules.filter { schedule in
-            guard schedule.plannedDate.isSameDay(as: workoutDate) else { return false }
-            return sessions.contains { session in
-                session.scheduledWorkoutID == schedule.id
-                    && allSnapshots.contains {
-                        $0.sessionID == session.id && $0.exerciseName == "前蹲"
-                    }
-            }
-        }
-        guard !workoutCandidates.isEmpty else {
-            throw ConfirmedHistoricalBackfillError.missingWorkout
-        }
-        guard workoutCandidates.count == 1, let workoutSchedule = workoutCandidates.first else {
-            throw ConfirmedHistoricalBackfillError.ambiguousWorkout
-        }
-        guard let workoutSession = sessions.first(where: {
-            let candidateID = $0.id
-            return $0.scheduledWorkoutID == workoutSchedule.id
-                && allSnapshots.contains { $0.sessionID == candidateID }
-        }) else {
-            throw HistoricalWorkoutServiceError.missingSession
-        }
-        let snapshots = allSnapshots.filter { $0.sessionID == workoutSession.id }
-        let logs = allLogs.filter { $0.sessionID == workoutSession.id }
-        let snapshotByName = Dictionary(uniqueKeysWithValues: snapshots.map { ($0.exerciseName, $0) })
-
-        var exercises = try context.fetch(FetchDescriptor<Exercise>())
-        var createdExerciseCount = 0
-        func actualExercise(
-            named name: String,
-            muscleGroup: String,
-            equipment: String,
-            unit: ExerciseVolumeUnit,
-            restSeconds: Int,
-            notes: String
-        ) -> Exercise {
-            if let existing = exercises.first(where: {
-                $0.name == name && $0.volumeUnit == unit && !$0.isArchived
-            }) {
-                return existing
-            }
-            let exercise = Exercise(
-                name: name,
-                muscleGroup: muscleGroup,
-                equipment: equipment,
-                defaultRestSeconds: restSeconds,
-                isBuiltIn: false,
-                notes: notes,
-                volumeUnit: unit
-            )
-            context.insert(exercise)
-            exercises.append(exercise)
-            createdExerciseCount += 1
-            return exercise
-        }
-        func existingExercise(named name: String) throws -> Exercise {
-            guard let snapshot = snapshotByName[name],
-                  let exercise = ExerciseIdentityIndex.resolvedCatalog(exercises)[snapshot.exerciseID] else {
-                throw HistoricalWorkoutServiceError.missingExercise
-            }
-            return exercise
-        }
-        func completedSets(
-            for snapshot: SessionExercise?,
-            count: Int,
-            weight: Double,
-            reps: Int,
-            rir: Int?,
-            weightSide: MeasurementSide = .bilateral,
-            repsSide: MeasurementSide = .bilateral
-        ) -> [ScheduledWorkoutBackfillSetInput] {
-            let existing = snapshot.map { selected in
-                logs.filter { $0.sessionExerciseID == selected.id && $0.reductionOrder == nil }
-                    .sorted { $0.setNumber < $1.setNumber }
-            } ?? []
-            return (0..<count).map { index in
-                ScheduledWorkoutBackfillSetInput(
-                    existingLogID: index < existing.count ? existing[index].id : nil,
-                    weight: weight,
-                    reps: reps,
-                    rir: rir,
-                    weightSide: weightSide,
-                    repsSide: repsSide
-                )
-            }
-        }
-        func input(
-            name: String,
-            exercise: Exercise,
-            count: Int,
-            weight: Double,
-            reps: Int,
-            rir: Int?,
-            notes: String,
-            feeling: WorkoutFeeling? = nil,
-            isWarmup: Bool = false,
-            weightSide: MeasurementSide = .bilateral,
-            repsSide: MeasurementSide = .bilateral
-        ) -> ScheduledWorkoutBackfillExerciseInput {
-            let snapshot = snapshotByName[name]
-            return ScheduledWorkoutBackfillExerciseInput(
-                existingSnapshotID: snapshot?.id,
-                exerciseID: exercise.id,
-                sets: completedSets(
-                    for: snapshot,
-                    count: count,
-                    weight: weight,
-                    reps: reps,
-                    rir: rir,
-                    weightSide: weightSide,
-                    repsSide: repsSide
-                ),
-                performanceNotes: notes,
-                feeling: feeling,
-                isWarmup: isWarmup
-            )
-        }
-
-        let wallAnkle = try existingExercise(named: "膝触墙踝背屈")
-        let frontSquat = try existingExercise(named: "前蹲")
-        let pendulum = try existingExercise(named: "钟摆深蹲")
-        let bulgarian = try existingExercise(named: "保加利亚分腿蹲")
-        let legExtension = try existingExercise(named: "腿屈伸")
-        let soleus = try existingExercise(named: "坐姿比目鱼肌等长")
-        let tibialis = try existingExercise(named: "胫骨前肌抬脚")
-        let farmer = try existingExercise(named: "农夫走")
-        let bodyweightSquat = actualExercise(
-            named: "自重深蹲", muscleGroup: "腿部", equipment: "自重", unit: .count,
-            restSeconds: 30, notes: "一般热身；动作稳定。"
-        )
-        let lungeShift = actualExercise(
-            named: "前后向箭步重心转移", muscleGroup: "腿部", equipment: "自重", unit: .count,
-            restSeconds: 30, notes: "一般热身；控制幅度。"
-        )
-        let ankleCAR = actualExercise(
-            named: "脚踝主动环绕 CAR", muscleGroup: "小腿", equipment: "自重", unit: .count,
-            restSeconds: 30, notes: "踝活动度；小腿尽量不跟着转。"
-        )
-
-        let workoutInput = ScheduledWorkoutBackfillInput(
-            scheduleID: workoutSchedule.id,
-            existingSessionID: workoutSession.id,
-            name: workoutSchedule.templateName,
-            date: workoutDate,
-            startedAt: nil,
-            durationMinutes: nil,
-            notes: "一般热身：单车或椭圆机 5–6 分钟，RPE 4–5（具体器械与精确时长未记录）。",
-            exercises: [
-                input(name: "自重深蹲", exercise: bodyweightSquat, count: 2, weight: 0, reps: 8,
-                      rir: nil, notes: "动作稳定。", isWarmup: true),
-                input(name: "前后向箭步重心转移", exercise: lungeShift, count: 1, weight: 0, reps: 6,
-                      rir: nil, notes: "每侧完成；控制幅度。", isWarmup: true, repsSide: .single),
-                input(name: "膝触墙踝背屈", exercise: wallAnkle, count: 2, weight: 0, reps: 8,
-                      rir: nil, notes: "每侧完成；脚跟不抬，膝盖沿第二脚趾方向。", isWarmup: true,
-                      repsSide: .single),
-                input(name: "脚踝主动环绕 CAR", exercise: ankleCAR, count: 1, weight: 0, reps: 5,
-                      rir: nil, notes: "每侧、每方向完成；小腿尽量不跟着转。", isWarmup: true,
-                      repsSide: .single),
-                input(name: "前蹲", exercise: frontSquat, count: 4, weight: 25, reps: 8,
-                      rir: 3, notes: "25 kg 为杠铃总重。"),
-                input(name: "钟摆深蹲", exercise: pendulum, count: 3, weight: 55, reps: 8,
-                      rir: 2, notes: "55 为器械显示值。"),
-                input(name: "保加利亚分腿蹲", exercise: bulgarian, count: 3, weight: 25, reps: 8,
-                      rir: 2, notes: "25 kg 为总负重；每侧完成。", repsSide: .single),
-                input(name: "腿屈伸", exercise: legExtension, count: 3, weight: 40, reps: 12,
-                      rir: 2, notes: "40 为器械显示值。"),
-                input(name: "坐姿比目鱼肌等长", exercise: soleus, count: 3, weight: 0, reps: 35,
-                      rir: nil, notes: "附加负重 20 kg；35 秒，轻松；脚掌稳定，不在疼痛位置硬顶。",
-                      feeling: .strong),
-                input(name: "胫骨前肌抬脚", exercise: tibialis, count: 2, weight: 0, reps: 12,
-                      rir: nil, notes: "脚跟不离地。"),
-                input(name: "农夫走", exercise: farmer, count: 6, weight: 35, reps: 1,
-                      rir: nil,
-                      notes: "每侧 34 kg；RPE 7–8；从第 2 组开始握力下降；原计划 6×30 米，共 180 米；实际 6×35 米，共 210 米。",
-                      weightSide: .single)
-            ]
-        )
-        ropeSchedule.status = .skipped
-        ropeSchedule.skipReason = "拼家具"
-        ropeSchedule.reminderDate = nil
-        ropeSchedule.updatedAt = .now
-        let restored = try HistoricalWorkoutService.recordScheduledBackfill(workoutInput, in: context)
-
-        return ConfirmedHistoricalBackfillResult(
-            workoutSessionID: restored.id,
-            workoutScheduleID: workoutSchedule.id,
-            skippedJumpRopeScheduleID: ropeSchedule.id,
-            createdExerciseCount: createdExerciseCount
-        )
-    }
-}
 
 struct ConfirmedNotesImportPackage: Codable {
     var version: Int
@@ -1201,13 +1032,18 @@ enum ConfirmedNotesImportService {
         }) else {
             throw ConfirmedNotesImportError.invalidPackage("跳绳次数或时长无效")
         }
+        var packageCalendar = Calendar(identifier: .gregorian)
+        packageCalendar.timeZone = timeZone
+        func isSamePackageDay(_ lhs: Date, _ rhs: Date) -> Bool {
+            packageCalendar.isDate(lhs, inSameDayAs: rhs)
+        }
         let dayFormatter = DateFormatter()
-        dayFormatter.calendar = Calendar(identifier: .gregorian)
+        dayFormatter.calendar = packageCalendar
         dayFormatter.locale = Locale(identifier: "en_US_POSIX")
         dayFormatter.timeZone = timeZone
         dayFormatter.dateFormat = "yyyy-MM-dd"
         let dateTimeFormatter = DateFormatter()
-        dateTimeFormatter.calendar = dayFormatter.calendar
+        dateTimeFormatter.calendar = packageCalendar
         dateTimeFormatter.locale = dayFormatter.locale
         dateTimeFormatter.timeZone = timeZone
         dateTimeFormatter.dateFormat = "yyyy-MM-dd HH:mm"
@@ -1244,7 +1080,7 @@ enum ConfirmedNotesImportService {
             let matchingScheduleIDs = links
                 .filter {
                     $0.templateCode == code
-                        && FatLossCalendar.sameDay($0.originalDate, workoutDay)
+                        && isSamePackageDay($0.originalDate, workoutDay)
                 }
                 .map(\.scheduledWorkoutID)
             let matches = schedules.filter {
@@ -1278,7 +1114,7 @@ enum ConfirmedNotesImportService {
             let candidates = existingSessions.filter { session in
                 session.status == .inProgress
                     && session.templateName == stale.templateName
-                    && session.plannedDate.isSameDay(as: staleDay)
+                    && isSamePackageDay(session.plannedDate, staleDay)
                     && !logs.contains { $0.sessionID == session.id && $0.isCompleted }
             }
             if candidates.count > 1 { throw ConfirmedNotesImportError.ambiguousStaleSession }
@@ -1288,17 +1124,17 @@ enum ConfirmedNotesImportService {
                 guard matchingSessions.count == 1, matchingSchedules.count == 1,
                       let original = matchingSessions.first, let schedule = matchingSchedules.first,
                       original.scheduledWorkoutID == schedule.id, original.templateName == stale.templateName,
-                      original.plannedDate.isSameDay(as: staleDay),
+                      isSamePackageDay(original.plannedDate, staleDay),
                       !logs.contains(where: { $0.sessionID == original.id && $0.isCompleted }),
                       let workout = package.workouts.first, workout.date == stale.plannedDate,
-                      TrainingScheduleDate.localDay(schedule) == stale.plannedDate else {
+                      TrainingScheduleDate.localDay(schedule, timeZone: timeZone) == stale.plannedDate else {
                     throw ConfirmedNotesImportError.invalidPackage("确认的空草稿或计划已变化，未导入")
                 }
                 let workoutDay = try day(workout.date)
                 let completed = existingSessions.filter {
                     $0.status == .completed && ($0.trainingLocalDay == workout.date ||
                         (($0.trainingLocalDay == nil || $0.trainingLocalDay?.isEmpty == true)
-                            && $0.plannedDate.isSameDay(as: workoutDay)))
+                            && isSamePackageDay($0.plannedDate, workoutDay)))
                 }
                 let identifier = importIdentifier(packageID, workout.id)
                 let imported = existingSessions.filter { $0.importIdentifier == identifier }
@@ -1317,193 +1153,202 @@ enum ConfirmedNotesImportService {
             }
         }
 
-        var summary = ConfirmedNotesImportSummary()
+        let previousAutosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = previousAutosave }
 
-        if let stale = package.staleSession {
-            let staleDay = try day(stale.plannedDate)
-            let candidates = existingSessions.filter { session in
-                session.status == .inProgress
-                    && session.templateName == stale.templateName
-                    && session.plannedDate.isSameDay(as: staleDay)
-                    && !logs.contains { $0.sessionID == session.id && $0.isCompleted }
-            }
-            if let session = candidates.first {
-                session.status = .discarded
-                session.completedAt = .now
-                session.restEndDate = nil
-                if let scheduledWorkoutID = session.scheduledWorkoutID,
-                   let schedule = schedules.first(where: { $0.id == scheduledWorkoutID }),
-                   schedule.status == .inProgress {
-                    schedule.status = .planned
-                    schedule.updatedAt = .now
+        do {
+            var summary = ConfirmedNotesImportSummary()
+
+            if let stale = package.staleSession {
+                let staleDay = try day(stale.plannedDate)
+                let candidates = existingSessions.filter { session in
+                    session.status == .inProgress
+                        && session.templateName == stale.templateName
+                        && isSamePackageDay(session.plannedDate, staleDay)
+                        && !logs.contains { $0.sessionID == session.id && $0.isCompleted }
                 }
-                summary.discardedStaleSessions = 1
-            }
-        }
-
-        for workout in package.workouts {
-            let stableID = importIdentifier(packageID, workout.id)
-            if let existing = existingSessions.first(where: { $0.importIdentifier == stableID }) {
-                summary.skippedSessions += 1
-                let workoutDay = try day(workout.date)
-                let hasMissingLocalDay = existing.trainingLocalDay?.isEmpty != false
-                let hasMissingTimeZone = existing.trainingTimeZoneIdentifier?.isEmpty != false
-                if hasMissingLocalDay || hasMissingTimeZone {
-                    if hasMissingLocalDay { existing.trainingLocalDay = workout.date }
-                    if hasMissingTimeZone { existing.trainingTimeZoneIdentifier = package.timeZoneIdentifier }
-                    if existing.startedAt == workoutDay {
-                        existing.isStartTimeKnown = workout.startTimeKnown ?? false
+                if let session = candidates.first {
+                    session.status = .discarded
+                    session.completedAt = .now
+                    session.restEndDate = nil
+                    if let scheduledWorkoutID = session.scheduledWorkoutID,
+                       let schedule = schedules.first(where: { $0.id == scheduledWorkoutID }),
+                       schedule.status == .inProgress {
+                        schedule.status = .planned
+                        schedule.updatedAt = .now
                     }
-                    summary.repairedSessionDateMetadata += 1
+                    summary.discardedStaleSessions = 1
                 }
-                continue
             }
 
-            var inputs: [HistoricalExerciseInput] = []
-            for item in workout.exercises {
-                let exercise: Exercise
-                if let existing = exercises.first(where: {
-                    $0.name.caseInsensitiveCompare(item.name) == .orderedSame
-                }) {
-                    exercise = existing
-                } else {
-                    let created = Exercise(
-                        name: item.name,
-                        muscleGroup: item.muscleGroup,
-                        equipment: item.equipment,
-                        defaultRestSeconds: 90,
-                        isBuiltIn: false,
-                        notes: item.notes,
-                        volumeUnit: item.volumeUnit
-                    )
-                    ExerciseTerminologyService.stageCandidate(for: created)
-                    context.insert(created)
-                    exercises.append(created)
-                    exercise = created
-                    summary.createdExercises += 1
+            for workout in package.workouts {
+                let stableID = importIdentifier(packageID, workout.id)
+                if let existing = existingSessions.first(where: { $0.importIdentifier == stableID }) {
+                    summary.skippedSessions += 1
+                    let workoutDay = try day(workout.date)
+                    let hasMissingLocalDay = existing.trainingLocalDay?.isEmpty != false
+                    let hasMissingTimeZone = existing.trainingTimeZoneIdentifier?.isEmpty != false
+                    if hasMissingLocalDay || hasMissingTimeZone {
+                        if hasMissingLocalDay { existing.trainingLocalDay = workout.date }
+                        if hasMissingTimeZone { existing.trainingTimeZoneIdentifier = package.timeZoneIdentifier }
+                        if existing.startedAt == workoutDay {
+                            existing.isStartTimeKnown = workout.startTimeKnown ?? false
+                        }
+                        summary.repairedSessionDateMetadata += 1
+                    }
+                    continue
                 }
-                inputs.append(
-                    HistoricalExerciseInput(
-                        exerciseID: exercise.id,
-                        sets: item.sets.map {
-                            HistoricalSetInput(
-                                weight: $0.weight,
-                                reps: $0.reps,
-                                rir: nil,
-                                weightSide: $0.weightSide,
-                                repsSide: $0.repsSide
-                            )
-                        },
-                        performanceNotes: item.notes
+
+                var inputs: [HistoricalExerciseInput] = []
+                for item in workout.exercises {
+                    let exercise: Exercise
+                    if let existing = exercises.first(where: {
+                        $0.name.caseInsensitiveCompare(item.name) == .orderedSame
+                    }) {
+                        exercise = existing
+                    } else {
+                        let created = Exercise(
+                            name: item.name,
+                            muscleGroup: item.muscleGroup,
+                            equipment: item.equipment,
+                            defaultRestSeconds: 90,
+                            isBuiltIn: false,
+                            notes: item.notes,
+                            volumeUnit: item.volumeUnit
+                        )
+                        context.insert(created)
+                        exercises.append(created)
+                        exercise = created
+                        summary.createdExercises += 1
+                    }
+                    inputs.append(
+                        HistoricalExerciseInput(
+                            exerciseID: exercise.id,
+                            sets: item.sets.map {
+                                HistoricalSetInput(
+                                    weight: $0.weight,
+                                    reps: $0.reps,
+                                    rir: nil,
+                                    weightSide: $0.weightSide,
+                                    repsSide: $0.repsSide
+                                )
+                            },
+                            performanceNotes: item.notes
+                        )
                     )
+                }
+
+                let workoutDay = try day(workout.date)
+                _ = try HistoricalWorkoutService.record(
+                    HistoricalWorkoutInput(
+                        name: workout.name,
+                        startedAt: workoutDay,
+                        durationMinutes: workout.durationMinutes,
+                        notes: workout.notes,
+                        exercises: inputs,
+                        importIdentifier: stableID,
+                        scheduledWorkoutID: resolvedSchedules[workout.id]?.id,
+                        trainingLocalDay: workout.date,
+                        trainingTimeZoneIdentifier: package.timeZoneIdentifier,
+                        isStartTimeKnown: workout.startTimeKnown ?? false
+                    ),
+                    in: context,
+                    save: false
                 )
+                summary.importedSessions += 1
+                summary.importedSessionExercises += workout.exercises.count
+                summary.importedSets += workout.exercises.reduce(0) { $0 + $1.sets.count }
+                if resolvedSchedules[workout.id] != nil { summary.linkedSchedules += 1 }
             }
 
-            let workoutDay = try day(workout.date)
-            _ = try HistoricalWorkoutService.record(
-                HistoricalWorkoutInput(
-                    name: workout.name,
-                    startedAt: workoutDay,
-                    durationMinutes: workout.durationMinutes,
-                    notes: workout.notes,
-                    exercises: inputs,
-                    importIdentifier: stableID,
-                    scheduledWorkoutID: resolvedSchedules[workout.id]?.id,
-                    trainingLocalDay: workout.date,
-                    trainingTimeZoneIdentifier: package.timeZoneIdentifier,
-                    isStartTimeKnown: workout.startTimeKnown ?? false
-                ),
-                in: context
-            )
-            summary.importedSessions += 1
-            summary.importedSessionExercises += workout.exercises.count
-            summary.importedSets += workout.exercises.reduce(0) { $0 + $1.sets.count }
-            if resolvedSchedules[workout.id] != nil { summary.linkedSchedules += 1 }
-        }
-
-        var measurements = try context.fetch(FetchDescriptor<BodyMeasurement>())
-        var measurementIDs = Set(measurements.map(\.id))
-        for item in package.bodyMeasurements {
-            guard !measurementIDs.contains(item.id), wellnessPreview?.skippedMeasurementIDs.contains(item.id) != true else {
-                summary.skippedBodyMeasurements += 1
-                continue
+            var measurements = try context.fetch(FetchDescriptor<BodyMeasurement>())
+            var measurementIDs = Set(measurements.map(\.id))
+            for item in package.bodyMeasurements {
+                guard !measurementIDs.contains(item.id), wellnessPreview?.skippedMeasurementIDs.contains(item.id) != true else {
+                    summary.skippedBodyMeasurements += 1
+                    continue
+                }
+                let measuredAt = try dateTime(item.recordedAt)
+                let measurement = BodyMeasurement(
+                    id: item.id,
+                    date: measuredAt,
+                    weightKg: item.weightJin / 2,
+                    notes: item.notes,
+                    source: .manual,
+                    createdAt: measuredAt
+                )
+                context.insert(measurement)
+                measurements.append(measurement)
+                measurementIDs.insert(item.id)
+                summary.importedBodyMeasurements += 1
             }
-            let measuredAt = try dateTime(item.recordedAt)
-            let measurement = BodyMeasurement(
-                id: item.id,
-                date: measuredAt,
-                weightKg: item.weightJin / 2,
-                notes: item.notes,
-                source: .manual,
-                createdAt: measuredAt
-            )
-            context.insert(measurement)
-            measurements.append(measurement)
-            measurementIDs.insert(item.id)
-            summary.importedBodyMeasurements += 1
-        }
 
-        var mealIDs = existingMealIDs
-        for item in package.meals {
-            guard !mealIDs.contains(item.id), wellnessPreview?.skippedMealIDs.contains(item.id) != true else {
-                summary.skippedMeals += 1
-                continue
+            var mealIDs = existingMealIDs
+            for item in package.meals {
+                guard !mealIDs.contains(item.id), wellnessPreview?.skippedMealIDs.contains(item.id) != true else {
+                    summary.skippedMeals += 1
+                    continue
+                }
+                let mealDate = try day(item.date)
+                let meal = MealEntry(
+                    id: item.id,
+                    date: mealDate,
+                    mealType: item.mealType,
+                    name: item.name,
+                    calories: item.calories ?? 0,
+                    proteinGrams: 0,
+                    carbsGrams: 0,
+                    fatGrams: 0,
+                    createdAt: mealDate
+                )
+                meal.nutritionKnown = false
+                meal.knownNutritionFieldsRaw = item.calories == nil ? "" : "calories"
+                meal.estimationMethod = item.estimationSource ?? "Notes 原始记录；营养未核算"
+                meal.recordedLocalDay = item.date
+                meal.captureTimeZoneIdentifier = package.timeZoneIdentifier
+                meal.recordedTimeKnown = false
+                context.insert(meal)
+                mealIDs.insert(item.id)
+                summary.importedMeals += 1
             }
-            let mealDate = try day(item.date)
-            let meal = MealEntry(
-                id: item.id,
-                date: mealDate,
-                mealType: item.mealType,
-                name: item.name,
-                calories: item.calories ?? 0,
-                proteinGrams: 0,
-                carbsGrams: 0,
-                fatGrams: 0,
-                createdAt: mealDate
-            )
-            meal.nutritionKnown = false
-            meal.knownNutritionFieldsRaw = item.calories == nil ? "" : "calories"
-            meal.estimationMethod = item.estimationSource ?? "Notes 原始记录；营养未核算"
-            meal.recordedLocalDay = item.date
-            meal.captureTimeZoneIdentifier = package.timeZoneIdentifier
-            meal.recordedTimeKnown = false
-            context.insert(meal)
-            mealIDs.insert(item.id)
-            summary.importedMeals += 1
-        }
 
-        var jumpRopeIDs = Set(try context.fetch(FetchDescriptor<JumpRopeEntry>()).map(\.id))
-        for item in package.jumpRopeEntries ?? [] {
-            guard !jumpRopeIDs.contains(item.id) else {
-                summary.skippedJumpRopeEntries += 1
-                continue
+            var jumpRopeIDs = Set(try context.fetch(FetchDescriptor<JumpRopeEntry>()).map(\.id))
+            for item in package.jumpRopeEntries ?? [] {
+                guard !jumpRopeIDs.contains(item.id) else {
+                    summary.skippedJumpRopeEntries += 1
+                    continue
+                }
+                let jumpDate = try day(item.date)
+                context.insert(JumpRopeEntry(
+                    id: item.id,
+                    count: item.count,
+                    activeDurationSeconds: item.activeDurationSeconds,
+                    elapsedDurationSeconds: item.elapsedDurationSeconds,
+                    date: jumpDate,
+                    createdAt: jumpDate
+                ))
+                jumpRopeIDs.insert(item.id)
+                summary.importedJumpRopeEntries += 1
             }
-            let jumpDate = try day(item.date)
-            context.insert(JumpRopeEntry(
-                id: item.id,
-                count: item.count,
-                activeDurationSeconds: item.activeDurationSeconds,
-                elapsedDurationSeconds: item.elapsedDurationSeconds,
-                date: jumpDate,
-                createdAt: jumpDate
-            ))
-            jumpRopeIDs.insert(item.id)
-            summary.importedJumpRopeEntries += 1
-        }
 
-        for id in package.voidMealIDs ?? [] {
-            guard let meal = existingMeals.first(where: { $0.id == id }) else { continue }
-            if meal.isVoided == true {
-                summary.alreadyVoidedMeals += 1
-            } else {
-                meal.isVoided = true
-                meal.updatedAt = .now
-                summary.voidedMeals += 1
+            for id in package.voidMealIDs ?? [] {
+                guard let meal = existingMeals.first(where: { $0.id == id }) else { continue }
+                if meal.isVoided == true {
+                    summary.alreadyVoidedMeals += 1
+                } else {
+                    meal.isVoided = true
+                    meal.updatedAt = .now
+                    summary.voidedMeals += 1
+                }
             }
-        }
 
-        try context.save()
-        return summary
+            try context.save()
+            return summary
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     private static func importRopeRecords(_ package: ConfirmedNotesImportPackage, timeZone: TimeZone,

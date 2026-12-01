@@ -32,12 +32,12 @@ struct HomeAppleWatchCycling {
             return
         }
 
-        let manualSessionIDs = Set(logs.filter {
-            $0.isCompleted && !$0.isWarmup && $0.actualReps > 0 && $0.actualEntrySource == .manual
+        let recordedSessionIDs = Set(logs.filter {
+            $0.isCompleted && !$0.isWarmup && $0.actualReps > 0 && $0.actualEntrySource != .blank
         }.map(\.sessionID))
         let manualRecords = entries.compactMap { entry -> ManualRecord? in
             guard case let .session(session, schedule) = entry,
-                  session.status == .completed, manualSessionIDs.contains(session.id),
+                  session.status == .completed, recordedSessionIDs.contains(session.id),
                   let summary = CardioWorkoutPresentation.actual(session, exercises: localExercises, logs: logs),
                   summary.durationSeconds != nil
             else { return nil }
@@ -52,9 +52,14 @@ struct HomeAppleWatchCycling {
                 session: session, schedule: schedule, summary: summary)
         }
 
-        let linkedIDs = Set(choices.values.compactMap { choice -> UUID? in
-            if case let .linked(id) = choice { return id }
-            return nil
+        let rideByID = Dictionary(uniqueKeysWithValues: dayRides.map { ($0.id, $0) })
+        let manualByID = Dictionary(uniqueKeysWithValues: manualRecords.map { ($0.id, $0) })
+        let linkedIDs = Set(choices.compactMap { rideID, choice -> UUID? in
+            guard case let .linked(manualID) = choice,
+                  let ride = rideByID[rideID],
+                  let record = manualByID[manualID],
+                  record.ride.canMatch(ride) else { return nil }
+            return manualID
         })
         self.entries = dayRides.map { ride in
             let compatible = manualRecords.filter { $0.ride.canMatch(ride) }

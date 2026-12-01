@@ -7,7 +7,6 @@ struct PlanView: View {
     @Query private var sessionExercises: [SessionExercise]
     @Query private var setLogs: [SetLog]
     @Query private var templateExercises: [TemplateExercise]
-    @Query(sort: \FatLossProgram.createdAt, order: .reverse) private var programs: [FatLossProgram]
 
     private var progressSummary: TrainingProgressSummary {
         TrainingMetrics.progressSummary(
@@ -24,8 +23,12 @@ struct PlanView: View {
     }
 
     private var nextSchedule: ScheduledWorkout? {
-        schedules.first {
-            $0.plannedDate >= Date.now.startOfDay && $0.status == .planned
+        let today = TrainingLocalDate.key(.now)
+        let superseded = ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: schedules)
+        return schedules.first {
+            !superseded.contains($0.id)
+                && TrainingScheduleDate.localDay($0) >= today
+                && $0.status == .planned
         }
     }
 
@@ -72,8 +75,12 @@ struct PlanView: View {
 
     private var progressCard: some View {
         let summary = progressSummary
+        let superseded = ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: schedules)
         let weekSchedules = schedules.filter {
-            summary.interval.contains($0.plannedDate) && $0.status != .skipped
+            $0.plannedDate >= summary.interval.start
+                && $0.plannedDate < summary.interval.end
+                && $0.status != .skipped
+                && !superseded.contains($0.id)
         }
         let completedSchedules = weekSchedules.filter { $0.status == .completed }.count
 
@@ -140,13 +147,26 @@ struct PlanView: View {
                 let logs = setLogs.filter {
                     $0.sessionID == session.id && $0.isCompleted && !$0.isWarmup
                 }
-                let exerciseCount = sessionExercises.filter { $0.sessionID == session.id }.count
+                let exercisesInSession = sessionExercises.filter { $0.sessionID == session.id }
+                let detail: String = {
+                    if let cardio = CardioWorkoutPresentation.actual(session, exercises: exercisesInSession, logs: logs) {
+                        return cardio.label
+                    }
+                    let totals = TrainingMetrics.volumeSummary(sessionExercises: exercisesInSession, setLogs: logs)
+                    let parts = ExerciseVolumeUnit.allCases.compactMap { unit -> String? in
+                        let value = totals[unit] ?? 0
+                        guard value > 0 else { return nil }
+                        return "\(Int(value).formatted()) \(unit.symbol)"
+                    }
+                    let volumeText = parts.isEmpty ? "0 kg" : parts.joined(separator: " · ")
+                    return "\(exercisesInSession.count) 个动作 · \(logs.count) 个工作组 · \(volumeText)"
+                }()
 
                 entryCard(
                     icon: "clock.arrow.circlepath",
                     eyebrow: briefDate(session.startedAt),
                     title: session.templateName,
-                    detail: "\(exerciseCount) 个动作 · \(logs.count) 个工作组 · \(Int(TrainingMetrics.volume(for: logs, sessionExercises: sessionExercises)).formatted()) kg",
+                    detail: detail,
                     empty: false
                 )
             } else {
@@ -172,16 +192,28 @@ struct PlanView: View {
                     .foregroundStyle(AppTheme.ink)
             }
             if let schedule = nextSchedule {
-                let items = templateExercises.filter { $0.templateID == schedule.templateID }
-                let totalSets = items.reduce(0) { $0 + $1.targetSets }
+                let snapshot = schedule.planSnapshot
+                let planDetail: String = {
+                    if let rope = schedule.jumpRopePlan {
+                        return rope.summary
+                    }
+                    if let cardio = CardioWorkoutPresentation.plan(schedule) {
+                        return cardio.durationLabel.isEmpty ? cardio.title : cardio.durationLabel
+                    }
+                    if !snapshot.isEmpty {
+                        return "\(snapshot.count) 个动作 · \(snapshot.reduce(0) { $0 + $1.targetSets }) 个工作组"
+                    }
+                    let items = templateExercises.filter { $0.templateID == schedule.templateID }
+                    return "\(items.count) 个动作 · \(items.reduce(0) { $0 + $1.targetSets }) 个工作组"
+                }()
                 VStack(alignment: .leading, spacing: 7) {
                     Text(schedule.templateName)
                         .font(.title2.weight(.bold)).foregroundStyle(AppTheme.ink)
-                    Text(briefDate(schedule.plannedDate))
+                    Text(briefDate(TrainingScheduleDate.displayDate(schedule)))
                         .font(.subheadline).foregroundStyle(AppTheme.secondaryText)
                 }
                 HStack {
-                    Text("\(items.count) 个动作 · \(totalSets) 个工作组")
+                    Text(planDetail)
                         .font(.caption).foregroundStyle(AppTheme.secondaryText)
                     Spacer(minLength: 8)
                     Text("查看日程").font(.caption.weight(.semibold)).foregroundStyle(AppTheme.ink)
@@ -247,23 +279,11 @@ struct PlanView: View {
 
     private var quickSettings: some View {
         VStack(spacing: 0) {
-            if let program = programs.first(where: { $0.statusRaw == "active" }) {
-                NavigationLink(destination: FatLossTrainingView(program: program)) {
-                    quickSettingCard(
-                        icon: "calendar.badge.plus",
-                        title: "训练编排与导入",
-                        detail: "先预览，再确认加入日程"
-                    )
-                }
-                .accessibilityLabel("训练编排与导入")
-                .accessibilityIdentifier("训练管理-训练编排导入")
-                Divider().overlay(AppTheme.line).padding(.leading, 54)
-            }
             NavigationLink(destination: DailyWorkoutBuilderView()) {
                 quickSettingCard(
                     icon: "wand.and.stars",
                     title: "今日编排",
-                    detail: "按状态选动作"
+                    detail: "手动选动作设组数"
                 )
             }
             .accessibilityLabel("今日编排")
@@ -317,6 +337,8 @@ private struct TrainingSetupView: View {
     @Query private var templateExercises: [TemplateExercise]
     @Query private var exercises: [Exercise]
     @Query private var schedules: [ScheduledWorkout]
+    @Query private var programWorkoutLinks: [ProgramWorkoutLink]
+    @Query private var programRevisions: [TrainingProgramRevision]
     @Query(sort: \WorkoutSession.startedAt, order: .reverse) private var workoutSessions: [WorkoutSession]
     @Query private var sessionExercises: [SessionExercise]
     @Query private var setLogs: [SetLog]
@@ -324,6 +346,7 @@ private struct TrainingSetupView: View {
     @State private var showNewTemplateEditor = false
     @State private var editingTemplate: WorkoutTemplate?
     @State private var pendingDelete: WorkoutTemplate?
+    @State private var operationErrorMessage: String?
     @State private var selectedMode = 0
     @State private var selectedMajorMuscleGroup = "全部"
     @State private var selectedMinorMuscleGroup = "全部"
@@ -388,8 +411,8 @@ private struct TrainingSetupView: View {
         return ExerciseCatalogService.search(muscleMatches, query: searchText)
     }
 
-    private var groupedFilteredExercises: [(id: String, equipment: String, muscleGroup: String, items: [Exercise])] {
-        Dictionary(grouping: filteredExercises) { exercise in
+    private func groupedExercises(from items: [Exercise]) -> [(id: String, equipment: String, muscleGroup: String, items: [Exercise])] {
+        Dictionary(grouping: items) { exercise in
             let equipment = exercise.equipment.isEmpty ? "未分类器械" : exercise.equipment
             let muscleGroup = exercise.muscleGroup.isEmpty ? "未分类肌群" : exercise.muscleGroup
             return "\(equipment)␟\(muscleGroup)"
@@ -529,6 +552,14 @@ private struct TrainingSetupView: View {
         } message: {
             Text("动作会从搜索和新计划中移除，但历史训练记录仍会完整保留；之后可在已删除动作中恢复。")
         }
+        .alert("操作未完成", isPresented: Binding(
+            get: { operationErrorMessage != nil },
+            set: { if !$0 { operationErrorMessage = nil } }
+        )) {
+            Button("知道了", role: .cancel) { operationErrorMessage = nil }
+        } message: {
+            Text(operationErrorMessage ?? "")
+        }
     }
 
     private var modePicker: some View {
@@ -555,48 +586,6 @@ private struct TrainingSetupView: View {
                 .frame(minHeight: 44)
                 .background(selectedMode == value ? AppTheme.accent : .clear, in: RoundedRectangle(cornerRadius: 10))
         }
-    }
-
-    private var weekOverview: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("本周训练")
-                        .font(.headline.bold())
-                        .foregroundStyle(AppTheme.ink)
-                    Text("\(templates.filter(\.isActive).count) 个训练日")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.secondaryText)
-                }
-                Spacer()
-                Image(systemName: "calendar.badge.checkmark")
-                    .font(.title3)
-                    .foregroundStyle(AppTheme.ink)
-            }
-
-            HStack(spacing: 7) {
-                ForEach(WeekdayName.orderedCalendarValues, id: \.self) { weekday in
-                    let isTrainingDay = templates.contains { $0.weekday == weekday && $0.isActive }
-                    VStack(spacing: 7) {
-                        Text(WeekdayName.short(weekday).replacingOccurrences(of: "周", with: ""))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(AppTheme.secondaryText)
-                        Circle()
-                            .fill(isTrainingDay ? AppTheme.accent : AppTheme.elevatedSurface)
-                            .frame(width: 30, height: 30)
-                            .overlay {
-                                if isTrainingDay {
-                                    Image(systemName: "checkmark")
-                                        .font(.caption.bold())
-                                        .foregroundStyle(.black)
-                                }
-                            }
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-        }
-        .cardSurface()
     }
 
     private func templateCard(_ template: WorkoutTemplate) -> some View {
@@ -641,8 +630,19 @@ private struct TrainingSetupView: View {
         }
     }
 
+    private struct ExerciseLatestPerformance {
+        let dateText: String
+        let volume: Double
+        let unit: String
+        let feelingEmoji: String
+        let feelingTitle: String
+    }
+
     private var exerciseLibrary: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        let visible = filteredExercises
+        let grouped = groupedExercises(from: visible)
+        let performanceByExerciseID = latestPerformanceByExerciseID()
+        return VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(AppTheme.secondaryText)
@@ -679,7 +679,7 @@ private struct TrainingSetupView: View {
                 }
             }
 
-            SectionHeader(title: "动作库", actionTitle: "\(filteredExercises.count) 个动作")
+            SectionHeader(title: "动作库", actionTitle: "\(visible.count) 个动作")
 
             Button {
                 showArchivedExercises.toggle()
@@ -695,13 +695,13 @@ private struct TrainingSetupView: View {
             }
 
             LazyVStack(spacing: 10) {
-                ForEach(groupedFilteredExercises, id: \.id) { group in
+                ForEach(grouped, id: \.id) { group in
                     SectionHeader(
                         title: "\(group.equipment) · \(group.muscleGroup)",
                         actionTitle: "\(group.items.count) 个"
                     )
                     ForEach(group.items) { exercise in
-                        exerciseRow(exercise)
+                        exerciseRow(exercise, latest: performanceByExerciseID[exercise.id])
                     }
                 }
             }
@@ -741,8 +741,7 @@ private struct TrainingSetupView: View {
         }
     }
 
-    private func exerciseRow(_ exercise: Exercise) -> some View {
-        let latest = latestPerformance(for: exercise.id)
+    private func exerciseRow(_ exercise: Exercise, latest: ExerciseLatestPerformance?) -> some View {
         let label = VStack(alignment: .leading, spacing: 4) {
                 Text(exercise.displayName)
                     .font(.subheadline.bold())
@@ -833,34 +832,42 @@ private struct TrainingSetupView: View {
         }
     }
 
-    private func latestPerformance(for exerciseID: UUID) -> (
-        dateText: String,
-        volume: Double,
-        unit: String,
-        feelingEmoji: String,
-        feelingTitle: String
-    )? {
-        let completedSessions = workoutSessions
-            .filter { $0.status == .completed }
-            .sorted { ($0.completedAt ?? $0.startedAt) > ($1.completedAt ?? $1.startedAt) }
-
-        for session in completedSessions {
-            guard let snapshot = sessionExercises.first(where: {
-                $0.sessionID == session.id && $0.exerciseID == exerciseID
-            }) else { continue }
-            let logs = setLogs.filter {
-                $0.sessionExerciseID == snapshot.id && $0.isCompleted && !$0.isWarmup
+    private func latestPerformanceByExerciseID() -> [UUID: ExerciseLatestPerformance] {
+        let completedDateBySessionID: [UUID: Date] = Dictionary(
+            workoutSessions.compactMap { session -> (UUID, Date)? in
+                guard session.status == .completed else { return nil }
+                return (session.id, session.completedAt ?? session.startedAt)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var latestSnapshotByExerciseID: [UUID: (date: Date, snapshot: SessionExercise)] = [:]
+        for snapshot in sessionExercises {
+            guard let completedDate = completedDateBySessionID[snapshot.sessionID] else { continue }
+            if let current = latestSnapshotByExerciseID[snapshot.exerciseID], current.date >= completedDate {
+                continue
             }
-            let volume = TrainingMetrics.volumeReading(for: logs, sessionExercises: [snapshot], unit: snapshot.volumeUnit)
-            return (
-                dateText: "上次 \((session.completedAt ?? session.startedAt).formatted(.dateTime.month().day()))",
+            latestSnapshotByExerciseID[snapshot.exerciseID] = (completedDate, snapshot)
+        }
+        guard !latestSnapshotByExerciseID.isEmpty else { return [:] }
+        let targetSnapshotIDs = Set(latestSnapshotByExerciseID.values.map(\.snapshot.id))
+        var logsBySnapshotID: [UUID: [SetLog]] = [:]
+        for log in setLogs where log.isCompleted && !log.isWarmup && targetSnapshotIDs.contains(log.sessionExerciseID) {
+            logsBySnapshotID[log.sessionExerciseID, default: []].append(log)
+        }
+        var result: [UUID: ExerciseLatestPerformance] = [:]
+        result.reserveCapacity(latestSnapshotByExerciseID.count)
+        for (exerciseID, entry) in latestSnapshotByExerciseID {
+            let logs = logsBySnapshotID[entry.snapshot.id] ?? []
+            let volume = TrainingMetrics.volumeReading(for: logs, sessionExercises: [entry.snapshot], unit: entry.snapshot.volumeUnit)
+            result[exerciseID] = ExerciseLatestPerformance(
+                dateText: "上次 \(entry.date.formatted(.dateTime.month().day()))",
                 volume: volume.amount,
-                unit: snapshot.volumeUnit.symbol + (volume.needsReview ? " · 口径待核" : ""),
-                feelingEmoji: snapshot.feeling?.emoji ?? "➖",
-                feelingTitle: snapshot.feeling?.title ?? "未记录感受"
+                unit: entry.snapshot.volumeUnit.symbol + (volume.needsReview ? " · 口径待核" : ""),
+                feelingEmoji: entry.snapshot.feeling?.emoji ?? "➖",
+                feelingTitle: entry.snapshot.feeling?.title ?? "未记录感受"
             )
         }
-        return nil
+        return result
     }
 
     private func templateIcon(_ template: WorkoutTemplate) -> String {
@@ -869,45 +876,49 @@ private struct TrainingSetupView: View {
         return "dumbbell.fill"
     }
 
-    private func exerciseName(_ id: UUID) -> String {
-        exercises.first(where: { $0.id == id })?.displayName ?? "未知动作"
-    }
-
     private func edit(_ template: WorkoutTemplate) {
         editingTemplate = template
     }
 
     private func setArchived(_ exercise: Exercise, archived: Bool) {
+        let previousArchived = exercise.isArchived
+        let previousUpdatedAt = exercise.updatedAt
+        let previousAutosave = modelContext.autosaveEnabled
+        modelContext.autosaveEnabled = false
+        defer { modelContext.autosaveEnabled = previousAutosave }
         exercise.isArchived = archived
         exercise.updatedAt = .now
         do {
             try modelContext.save()
         } catch {
-            assertionFailure("更新动作归档状态失败：\(error)")
+            exercise.isArchived = previousArchived
+            exercise.updatedAt = previousUpdatedAt
+            modelContext.rollback()
+            operationErrorMessage = "更新动作归档状态失败：\(error.localizedDescription)"
         }
     }
 
     private func canDelete(_ template: WorkoutTemplate) -> Bool {
-        let protected = ConfirmedDailyTrainingPlanService.protectedReplacementScheduleIDs(in: schedules)
-        return !schedules.contains { $0.templateID == template.id && protected.contains($0.id) }
+        ScheduleService.canDeleteTemplate(
+            template,
+            schedules: schedules,
+            links: programWorkoutLinks,
+            revisions: programRevisions,
+            sessions: workoutSessions
+        )
     }
 
     private func delete(_ template: WorkoutTemplate) {
-        guard canDelete(template) else { pendingDelete = nil; return }
-        templateExercises
-            .filter { $0.templateID == template.id }
-            .forEach(modelContext.delete)
-        schedules
-            .filter { $0.templateID == template.id && $0.status == .planned }
-            .forEach(modelContext.delete)
-        modelContext.delete(template)
-
-        do {
-            try modelContext.save()
-        } catch {
-            assertionFailure("删除训练计划失败：\(error)")
+        defer { pendingDelete = nil }
+        guard canDelete(template) else {
+            operationErrorMessage = ScheduleServiceError.immutableSchedule.localizedDescription
+            return
         }
-        pendingDelete = nil
+        do {
+            try ScheduleService.deleteTemplate(template, in: modelContext)
+        } catch {
+            operationErrorMessage = "删除训练计划失败：\(error.localizedDescription)"
+        }
     }
 }
 
@@ -1006,11 +1017,11 @@ struct TemplateEditorView: View {
                             .frame(minHeight: 44)
                     }
                     .accessibilityIdentifier("模板添加动作")
-                    .disabled(availableExercises.isEmpty)
+                    .disabled(!hasAvailableExercises)
                 } header: {
                     Text("动作与目标")
                 } footer: {
-                    Text("完成专项训练后，已有动作会沿用本次完成的工作组、次数与重量；历史记录仍保留当时的独立快照。")
+                    Text("完成全部计划组数后，已有动作会沿用本次完成的工作组、次数与重量；提前结束不会缩减原模板组数，历史记录仍保留当时的独立快照。")
                 }
             }
             .scrollContentBackground(.hidden)
@@ -1090,17 +1101,9 @@ struct TemplateEditorView: View {
         isLoadingStoredItems = false
     }
 
-    private var availableExercises: [Exercise] {
-        exercises
-            .filter { exercise in
-                !exercise.isArchived && !drafts.contains { $0.exerciseID == exercise.id }
-            }
-            .sorted { lhs, rhs in
-                let lhsKey = ExerciseCatalogService.pinyinSortKey(for: lhs.name)
-                let rhsKey = ExerciseCatalogService.pinyinSortKey(for: rhs.name)
-                if lhsKey != rhsKey { return lhsKey < rhsKey }
-                return lhs.id.uuidString < rhs.id.uuidString
-            }
+    private var hasAvailableExercises: Bool {
+        let selectedIDs = Set(drafts.map(\.exerciseID))
+        return exercises.contains { !$0.isArchived && !selectedIDs.contains($0.id) }
     }
 
     private var availableMuscleGroups: [String] {
@@ -1126,32 +1129,6 @@ struct TemplateEditorView: View {
         }
     }
 
-    private var groupedAvailableExercises: [(id: String, equipment: String, muscleGroup: String, items: [Exercise])] {
-        Dictionary(grouping: availableExercises) { exercise in
-            let equipment = exercise.equipment.isEmpty ? "未分类器械" : exercise.equipment
-            let muscleGroup = exercise.muscleGroup.isEmpty ? "未分类肌群" : exercise.muscleGroup
-            return "\(equipment)␟\(muscleGroup)"
-        }
-        .map { key, items in
-            let parts = key.split(separator: "␟", omittingEmptySubsequences: false)
-            return (
-                id: key,
-                equipment: parts.first.map(String.init) ?? "未分类器械",
-                muscleGroup: parts.dropFirst().first.map(String.init) ?? "未分类肌群",
-                items: items
-            )
-        }
-        .sorted { lhs, rhs in
-            let lhsEquipment = ExerciseCatalogService.pinyinSortKey(for: lhs.equipment)
-            let rhsEquipment = ExerciseCatalogService.pinyinSortKey(for: rhs.equipment)
-            if lhsEquipment != rhsEquipment { return lhsEquipment < rhsEquipment }
-            let lhsMuscle = ExerciseCatalogService.pinyinSortKey(for: lhs.muscleGroup)
-            let rhsMuscle = ExerciseCatalogService.pinyinSortKey(for: rhs.muscleGroup)
-            if lhsMuscle != rhsMuscle { return lhsMuscle < rhsMuscle }
-            return lhs.id < rhs.id
-        }
-    }
-
     private func add(_ exercise: Exercise) {
         drafts.append(
             ExerciseDraft(
@@ -1170,53 +1147,75 @@ struct TemplateEditorView: View {
     }
 
     private func save() {
-        let savedTemplate: WorkoutTemplate
-        if let template {
-            savedTemplate = template
-            template.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            template.isActive = false
-            template.focusMuscleGroups = sortedSelectedMuscleGroups
-        } else {
-            let newTemplate = WorkoutTemplate(
-                name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-                weekday: Date.now.weekdayNumber,
-                isActive: false,
-                focusMuscleGroups: sortedSelectedMuscleGroups
-            )
-            modelContext.insert(newTemplate)
-            savedTemplate = newTemplate
+        KeyboardDismissal.dismiss()
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else {
+            errorMessage = "请填写训练计划名称。"
+            return
         }
-
-        let existing = storedItems.filter { $0.templateID == savedTemplate.id }
-        let keptIDs = Set(drafts.compactMap(\.storedItemID))
-        existing.filter { !keptIDs.contains($0.id) }.forEach(modelContext.delete)
-
-        for (index, draft) in drafts.enumerated() {
-            if let storedID = draft.storedItemID,
-               let item = existing.first(where: { $0.id == storedID }) {
-                apply(draft, order: index, to: item)
-            } else {
-                modelContext.insert(
-                    TemplateExercise(
-                        templateID: savedTemplate.id,
-                        exerciseID: draft.exerciseID,
-                        order: index,
-                        targetSets: draft.plannedSets.count,
-                        minReps: draft.plannedSets.map(\.reps).min() ?? 1,
-                        maxReps: draft.plannedSets.map(\.reps).max() ?? 1,
-                        targetWeight: draft.plannedSets.first?.weight ?? 0,
-                        restSeconds: draft.restSeconds,
-                        plannedSets: draft.plannedSets
-                    )
-                )
+        for draft in drafts {
+            for set in draft.plannedSets {
+                guard set.reps > 0 else {
+                    errorMessage = "每组目标次数必须大于 0。"
+                    return
+                }
+                guard set.weight.isFinite, set.weight >= 0 else {
+                    errorMessage = "目标负重不能为负数或无效数值。"
+                    return
+                }
             }
         }
-
+        let autosave = modelContext.autosaveEnabled
+        modelContext.autosaveEnabled = false
+        defer { modelContext.autosaveEnabled = autosave }
         do {
+            let savedTemplate: WorkoutTemplate
+            if let template {
+                savedTemplate = template
+                template.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                template.isActive = false
+                template.focusMuscleGroups = sortedSelectedMuscleGroups
+            } else {
+                let newTemplate = WorkoutTemplate(
+                    name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+                    weekday: Date.now.weekdayNumber,
+                    isActive: false,
+                    focusMuscleGroups: sortedSelectedMuscleGroups
+                )
+                modelContext.insert(newTemplate)
+                savedTemplate = newTemplate
+            }
+
+            let existing = storedItems.filter { $0.templateID == savedTemplate.id }
+            let keptIDs = Set(drafts.compactMap(\.storedItemID))
+            existing.filter { !keptIDs.contains($0.id) }.forEach(modelContext.delete)
+
+            for (index, draft) in drafts.enumerated() {
+                if let storedID = draft.storedItemID,
+                   let item = existing.first(where: { $0.id == storedID }) {
+                    apply(draft, order: index, to: item)
+                } else {
+                    modelContext.insert(
+                        TemplateExercise(
+                            templateID: savedTemplate.id,
+                            exerciseID: draft.exerciseID,
+                            order: index,
+                            targetSets: draft.plannedSets.count,
+                            minReps: draft.plannedSets.map(\.reps).min() ?? 1,
+                            maxReps: draft.plannedSets.map(\.reps).max() ?? 1,
+                            targetWeight: draft.plannedSets.first?.weight ?? 0,
+                            restSeconds: draft.restSeconds,
+                            plannedSets: draft.plannedSets
+                        )
+                    )
+                }
+            }
+
             try ScheduleService.refreshUpcoming(in: modelContext)
             try modelContext.save()
             dismiss()
         } catch {
+            modelContext.rollback()
             errorMessage = error.localizedDescription
         }
     }
@@ -1229,136 +1228,6 @@ struct TemplateEditorView: View {
     }
 }
 
-private struct LegacyExerciseEditorView: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
-    @Query private var allExercises: [Exercise]
-
-    let exercise: Exercise?
-
-    @State private var name: String
-    @State private var muscleGroup: String
-    @State private var equipment: String
-    @State private var restSeconds: Int
-    @State private var notes: String
-    @State private var errorMessage: String?
-
-    init(exercise: Exercise?) {
-        self.exercise = exercise
-        _name = State(initialValue: exercise?.name ?? "")
-        _muscleGroup = State(initialValue: exercise?.muscleGroup ?? "胸部")
-        _equipment = State(initialValue: exercise?.equipment ?? "哑铃")
-        _restSeconds = State(initialValue: exercise?.defaultRestSeconds ?? 90)
-        _notes = State(initialValue: exercise?.notes ?? "")
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    SprintPageHeader(title: exercise == nil ? "新建动作" : "编辑动作", icon: "dumbbell")
-                        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-                        .listRowBackground(Color.clear)
-                }
-                Section {
-                    TextField("动作名称", text: $name)
-                    if let exercise { ExerciseNameSourceDetails(exerciseID: exercise.id, rawName: name) }
-                    TextField("目标肌群", text: $muscleGroup)
-                    TextField("器械", text: $equipment)
-                    Picker("默认休息", selection: $restSeconds) {
-                        ForEach([30, 45, 60, 90, 120, 150, 180, 240, 300], id: \.self) { seconds in
-                            Text("\(seconds) 秒").tag(seconds)
-                        }
-                    }
-                } header: {
-                    SprintSectionHeading(title: "动作信息", icon: "dumbbell")
-                }
-
-                Section {
-                    TextField("动作要点、器械位置等", text: $notes, axis: .vertical)
-                        .lineLimit(3...6)
-                } header: {
-                    SprintSectionHeading(title: "备注", icon: "note.text")
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .sprintPage()
-            .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(exercise == nil ? "新建动作" : "编辑动作")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { save() }
-                        .fontWeight(.semibold)
-                        .disabled(trimmedName.isEmpty || trimmedMuscleGroup.isEmpty || trimmedEquipment.isEmpty)
-                }
-            }
-            .alert("保存失败", isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )) {
-                Button("知道了", role: .cancel) { errorMessage = nil }
-            } message: {
-                Text(errorMessage ?? "未知错误")
-            }
-        }
-    }
-
-    private var trimmedName: String {
-        name.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var trimmedMuscleGroup: String {
-        muscleGroup.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var trimmedEquipment: String {
-        equipment.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private func save() {
-        let editingID = exercise?.id
-        let duplicate = allExercises.contains {
-            $0.id != editingID
-                && !$0.isArchived
-                && $0.name.caseInsensitiveCompare(trimmedName) == .orderedSame
-        }
-        guard !duplicate else {
-            errorMessage = "动作库中已经存在同名动作。"
-            return
-        }
-
-        if let exercise {
-            exercise.name = trimmedName
-            exercise.muscleGroup = trimmedMuscleGroup
-            exercise.equipment = trimmedEquipment
-            exercise.defaultRestSeconds = restSeconds
-            exercise.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-            exercise.updatedAt = .now
-        } else {
-            modelContext.insert(
-                Exercise(
-                    name: trimmedName,
-                    muscleGroup: trimmedMuscleGroup,
-                    equipment: trimmedEquipment,
-                    defaultRestSeconds: restSeconds,
-                    isBuiltIn: false,
-                    notes: notes.trimmingCharacters(in: .whitespacesAndNewlines)
-                )
-            )
-        }
-
-        do {
-            try modelContext.save()
-            dismiss()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-}
 
 private struct DraftExerciseEditor: View {
     @Binding var draft: ExerciseDraft
@@ -1383,12 +1252,12 @@ private struct DraftExerciseEditor: View {
 
             Stepper("工作组：\(draft.plannedSets.count)", value: setCountBinding, in: 1...12)
 
-            ForEach(draft.plannedSets.indices, id: \.self) { index in
-                setRow(index)
+            ForEach(Array(draft.plannedSets.enumerated()), id: \.element.id) { index, plan in
+                setRow(planID: plan.id, number: index + 1)
             }
 
             Picker("组间休息", selection: $draft.restSeconds) {
-                ForEach([45, 60, 90, 120, 150, 180], id: \.self) { seconds in
+                ForEach(Set([30, 45, 60, 90, 120, 150, 180, 240, 300, draft.restSeconds]).sorted(), id: \.self) { seconds in
                     Text("\(seconds) 秒").tag(seconds)
                 }
             }
@@ -1397,21 +1266,38 @@ private struct DraftExerciseEditor: View {
     }
 
     @ViewBuilder
-    private func setRow(_ index: Int) -> some View {
-        let plan = Binding<WorkoutSetPlan> {
-            draft.plannedSets[index]
-        } set: { draft.plannedSets[index] = $0 }
+    private func setRow(planID: UUID, number: Int) -> some View {
+        let weightBinding = Binding<Double>(
+            get: {
+                guard let index = draft.plannedSets.firstIndex(where: { $0.id == planID }) else { return 0 }
+                return draft.plannedSets[index].weight
+            },
+            set: { newValue in
+                guard let index = draft.plannedSets.firstIndex(where: { $0.id == planID }) else { return }
+                draft.plannedSets[index].weight = newValue
+            }
+        )
+        let repsBinding = Binding<Int>(
+            get: {
+                guard let index = draft.plannedSets.firstIndex(where: { $0.id == planID }) else { return 8 }
+                return draft.plannedSets[index].reps
+            },
+            set: { newValue in
+                guard let index = draft.plannedSets.firstIndex(where: { $0.id == planID }) else { return }
+                draft.plannedSets[index].reps = newValue
+            }
+        )
 
         HStack(spacing: 10) {
-            Text("\(index + 1)")
+            Text("\(number)")
                 .font(.caption.bold().monospacedDigit())
                 .frame(width: 20)
 
             if exercise?.volumeUnit.recordsNumericLoad == true {
                 TextField(
                     exercise?.volumeUnit.symbol ?? "kg",
-                    value: plan.weight,
-                    format: .number.precision(.fractionLength(0...3))
+                    value: weightBinding,
+                    format: .number.grouping(.never).precision(.fractionLength(0...3))
                 )
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.center)
@@ -1428,8 +1314,8 @@ private struct DraftExerciseEditor: View {
                 exercise?.volumeUnit.recordsSingleAmount == true
                     ? exercise?.volumeUnit.inputTitle ?? "数量"
                     : exercise?.volumeUnit.repetitionTitle ?? "次数",
-                value: plan.reps,
-                format: .number
+                value: repsBinding,
+                format: .number.grouping(.never)
             )
             .keyboardType(.numberPad)
             .multilineTextAlignment(.center)
@@ -1456,6 +1342,7 @@ private struct DraftExerciseEditor: View {
                     )
                 }
             } else if count < draft.plannedSets.count {
+                KeyboardDismissal.dismiss()
                 draft.plannedSets.removeLast(draft.plannedSets.count - count)
             }
         }

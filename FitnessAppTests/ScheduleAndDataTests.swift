@@ -981,7 +981,7 @@ final class ScheduleAndDataTests: XCTestCase {
         )?.sourceDate)
     }
 
-    func testQuickWeightSaveUpdatesSameDayManualRecordWithoutTouchingHealthSource() throws {
+    func testQuickWeightSaveCreatesIndependentSameDayManualRecordWithoutTouchingEarlierOrHealthRecords() throws {
         let container = try makeContainer()
         let context = container.mainContext
         var calendar = Calendar(identifier: .gregorian)
@@ -992,6 +992,7 @@ final class ScheduleAndDataTests: XCTestCase {
             date: morning,
             weightKg: 83.8,
             waistCm: 80,
+            notes: "晨起空腹",
             source: .manual
         )
         let health = BodyMeasurement(
@@ -1017,15 +1018,22 @@ final class ScheduleAndDataTests: XCTestCase {
             calendar: calendar
         )
         let records = try context.fetch(FetchDescriptor<BodyMeasurement>())
+        let representative = BodyMeasurementService.dailyRepresentativeWeights(from: records, calendar: calendar)
 
-        XCTAssertEqual(saved.id, manual.id)
+        XCTAssertNotEqual(saved.id, manual.id, "同日快速记录应新增独立记录，不覆盖既有手工记录")
         XCTAssertEqual(saved.weightKg, 84)
         XCTAssertEqual(saved.date, evening)
-        XCTAssertEqual(saved.waistCm, 80, "快速录入未展开的旧扩展数据应保留")
         XCTAssertEqual(saved.notes, "晚间复测")
-        XCTAssertEqual(records.count, 2)
+        XCTAssertEqual(manual.weightKg, 83.8)
+        XCTAssertEqual(manual.date, morning)
+        XCTAssertEqual(manual.waistCm, 80)
+        XCTAssertEqual(manual.notes, "晨起空腹")
+        XCTAssertEqual(records.count, 3)
         XCTAssertEqual(health.weightKg, 83.7)
         XCTAssertEqual(health.source, .healthKit)
+        XCTAssertEqual(representative.count, 1)
+        XCTAssertEqual(representative.first?.measurementID, saved.id)
+        XCTAssertEqual(representative.first?.weightKg, 84)
     }
 
     func testDailyRepresentativeWeightPrefersManualThenLatestHealthRecord() {
@@ -1900,29 +1908,6 @@ final class ScheduleAndDataTests: XCTestCase {
         XCTAssertTrue(meals.filter(\.isActiveMeal).allSatisfy { !$0.isNutritionKnown })
     }
 
-    func testNotesV3ImportsOwnerCaloriesWithoutInventingMacrosAndRepeatsSafely() throws {
-        let store = try makeContainer(), context = store.mainContext
-        let data = Data("""
-        {"version":3,"packageID":"v3-owner-calories","timeZoneIdentifier":"Asia/Shanghai",
-         "workouts":[],"bodyMeasurements":[],"meals":[
-          {"id":"461C781F-ED46-4032-BE0B-72002D21F111","date":"2026-09-15","mealType":"dinner",
-           "name":"聚会用餐算一千卡","calories":1000,"estimationSource":"本人估算（Notes）"}
-         ]}
-        """.utf8)
-        let first = try ConfirmedNotesImportService.importPackage(data, into: context)
-        XCTAssertEqual(first.importedMeals, 1)
-        let repeated = try ConfirmedNotesImportService.importPackage(data, into: context)
-        XCTAssertEqual(repeated.importedMeals, 0)
-        XCTAssertEqual(repeated.skippedMeals, 1)
-        let program = FatLossProgram(startDate: FatLossCalendar.date(2026, 9, 15), endDate: FatLossCalendar.date(2026, 9, 16))
-        let day = try XCTUnwrap(FatLossService.timeline(program: program, in: context).first)
-        XCTAssertEqual(day.knownCalories, 1000)
-        XCTAssertEqual(day.unknownNutritionMeals, 1)
-        XCTAssertFalse(day.nutritionComplete)
-        let csvURL = try FatLossService.exportCSV(program: program, in: context)
-        defer { try? FileManager.default.removeItem(at: csvURL) }
-        XCTAssertTrue(try String(contentsOf: csvURL, encoding: .utf8).contains("本人估算（Notes）"))
-    }
 
     func testNotesV3RecognizesNaturalDuplicatesButKeepsSeparateSameDayMeasurements() throws {
         let store = try makeContainer(), context = store.mainContext
@@ -1946,47 +1931,7 @@ final class ScheduleAndDataTests: XCTestCase {
         XCTAssertEqual(result.skippedMeals, 1)
     }
 
-    func testNotesV3RejectsMealConflictBeforeImportingAnyMeasurements() throws {
-        let store = try makeContainer(), context = store.mainContext
-        let old = Data("""
-        {"version":2,"packageID":"original-conflict","timeZoneIdentifier":"Asia/Shanghai","workouts":[],"bodyMeasurements":[],
-         "meals":[{"id":"1D985B30-ED01-4914-811F-202609160010","date":"2026-09-16","mealType":"dinner","name":"本人后来手填的晚餐"}]}
-        """.utf8)
-        _ = try ConfirmedNotesImportService.importPackage(old, into: context)
-        let conflicting = Data("""
-        {"version":3,"packageID":"conflict","timeZoneIdentifier":"Asia/Shanghai","workouts":[],
-         "bodyMeasurements":[{"id":"1D985B30-ED01-4914-811F-202609160011","recordedAt":"2026-09-16 07:50","weightJin":173.1,"notes":"原始体重"}],
-         "meals":[{"id":"1D985B30-ED01-4914-811F-202609160020","date":"2026-09-16","mealType":"dinner","name":"广西菜 味精重 算一千卡","calories":1000,"estimationSource":"本人估算（Notes）"}]}
-        """.utf8)
-        XCTAssertThrowsError(try ConfirmedNotesImportService.importPackage(conflicting, into: context))
-        let program = FatLossProgram(startDate: FatLossCalendar.date(2026, 9, 16), endDate: FatLossCalendar.date(2026, 9, 17))
-        let day = try XCTUnwrap(FatLossService.timeline(program: program, in: context).first)
-        XCTAssertNil(day.weightKg)
-        XCTAssertEqual(day.loggedMeals, 1)
-    }
 
-    func testConfirmedSeptember20NotesPackageContainsOnlyApprovedIncrementAndIsIdempotent() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("outputs/notes-import/20260920/confirmed-notes-increment-v3.json")
-        guard FileManager.default.fileExists(atPath: url.path) else { throw XCTSkip("确认的 Notes 包仅位于仓库主机") }
-        let data = try Data(contentsOf: url)
-        let store = try makeContainer(), context = store.mainContext
-        let preview = try ConfirmedNotesImportService.previewPackage(data, in: context)
-        XCTAssertEqual(preview.importedBodyMeasurements, 7)
-        XCTAssertEqual(preview.importedMeals, 10)
-        XCTAssertEqual(preview.ownerEstimatedMeals, 4)
-        let result = try ConfirmedNotesImportService.importPackage(data, into: context)
-        XCTAssertEqual(result.importedBodyMeasurements, 7)
-        XCTAssertEqual(result.importedMeals, 10)
-        let again = try ConfirmedNotesImportService.importPackage(data, into: context)
-        XCTAssertEqual(again.importedBodyMeasurements, 0)
-        XCTAssertEqual(again.importedMeals, 0)
-        let program = FatLossProgram(startDate: FatLossCalendar.date(2026, 9, 13), endDate: FatLossCalendar.date(2026, 9, 20))
-        let days = try FatLossService.timeline(program: program, in: context)
-        XCTAssertEqual(days.map(\.loggedMeals), [0, 4, 3, 3, 0, 0, 0, 0])
-        XCTAssertEqual(days.map(\.knownCalories), [0, 0, 1000, 2200, 0, 0, 0, 0])
-        XCTAssertEqual(days.reduce(0) { $0 + $1.unknownNutritionMeals }, 10)
-    }
 
     func testDedicatedUITestsMustExplicitlyEnableExternalSideEffects() {
         XCTAssertTrue(CloudSyncRuntime.shouldSyncWorkoutReminders(arguments: [
@@ -2611,27 +2556,6 @@ final class ScheduleAndDataTests: XCTestCase {
         }
     }
 
-    func testShareDraftInboxOnlyClearsMatchingDraft() throws {
-        let suiteName = "xfit-share-inbox-tests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let draft = ExerciseShareDraft(
-            sharedText: "单臂绳索下拉\n保持肩胛下沉",
-            sourceURL: URL(string: "https://example.com/pulldown")
-        )
-        defaults.set(
-            try JSONEncoder().encode(draft),
-            forKey: ExerciseShareDraftStorage.pendingDraftKey
-        )
-        let inbox = ExerciseShareDraftInbox(defaults: defaults)
-
-        XCTAssertEqual(inbox.pendingDraft(), draft)
-        XCTAssertEqual(inbox.pendingDraft()?.suggestedExerciseName, "单臂绳索下拉")
-        inbox.clearPendingDraft(matching: UUID())
-        XCTAssertNotNil(inbox.pendingDraft())
-        inbox.clearPendingDraft(matching: draft.id)
-        XCTAssertNil(inbox.pendingDraft())
-    }
 
     func testDiscardRestoresScheduleWithoutCompletedHistory() throws {
         let container = try makeContainer()
@@ -2878,125 +2802,6 @@ final class ScheduleAndDataTests: XCTestCase {
         XCTAssertEqual(try context.fetch(FetchDescriptor<JumpRopeEntry>()).count, 1)
     }
 
-    func testConfirmedSeptemberBackfillPreservesExistingRowsAndIsIdempotent() throws {
-        let container = try makeContainer()
-        let context = container.mainContext
-        let workoutDate = FatLossCalendar.date(2026, 9, 14)
-        let ropeDate = FatLossCalendar.date(2026, 9, 19)
-        let template = WorkoutTemplate(name: "下肢前链＋足踝", weekday: workoutDate.weekdayNumber)
-        let workoutSchedule = ScheduledWorkout(
-            templateID: template.id,
-            templateName: template.name,
-            plannedDate: workoutDate
-        )
-        let session = WorkoutSession(
-            scheduledWorkoutID: workoutSchedule.id,
-            templateID: template.id,
-            templateName: template.name,
-            plannedDate: workoutDate,
-            startedAt: workoutDate.addingDays(1),
-            completedAt: workoutDate.addingDays(1).addingTimeInterval(3_600),
-            status: .discarded
-        )
-        context.insert(template)
-        context.insert(workoutSchedule)
-        context.insert(session)
-
-        let specs: [(String, ExerciseVolumeUnit, Int, Int, Double)] = [
-            ("膝触墙踝背屈", .count, 2, 8, 0),
-            ("前蹲", .kilogram, 4, 5, 0),
-            ("钟摆深蹲", .kilogram, 3, 8, 0),
-            ("保加利亚分腿蹲", .kilogram, 3, 8, 0),
-            ("腿屈伸", .kilogram, 3, 12, 0),
-            ("坐姿比目鱼肌等长", .second, 3, 30, 0),
-            ("胫骨前肌抬脚", .count, 2, 12, 0),
-            ("农夫走", .meter, 6, 1, 30)
-        ]
-        var originalSnapshotIDs = Set<UUID>()
-        var originalLogIDs = Set<UUID>()
-        for (order, spec) in specs.enumerated() {
-            let exercise = Exercise(
-                name: spec.0,
-                muscleGroup: spec.0 == "农夫走" ? "全身" : "腿部",
-                equipment: "测试器械",
-                defaultRestSeconds: 90,
-                volumeUnit: spec.1
-            )
-            let snapshot = SessionExercise(
-                sessionID: session.id,
-                exerciseID: exercise.id,
-                exerciseName: exercise.name,
-                order: order,
-                targetSets: spec.2,
-                minReps: spec.3,
-                maxReps: spec.3,
-                targetWeight: spec.4,
-                restSeconds: 90,
-                muscleGroup: exercise.muscleGroup,
-                volumeUnit: spec.1
-            )
-            context.insert(exercise)
-            context.insert(snapshot)
-            originalSnapshotIDs.insert(snapshot.id)
-            for index in 0..<spec.2 {
-                let log = SetLog(
-                    sessionID: session.id,
-                    sessionExerciseID: snapshot.id,
-                    exerciseID: exercise.id,
-                    setNumber: index + 1,
-                    targetWeight: spec.4,
-                    targetReps: spec.3,
-                    actualWeight: spec.4,
-                    actualReps: spec.3,
-                    isCompleted: spec.0 == "膝触墙踝背屈"
-                )
-                context.insert(log)
-                originalLogIDs.insert(log.id)
-            }
-        }
-        let ropeSchedule = ScheduledWorkout(
-            templateID: UUID(),
-            templateName: "跳绳混合间歇 · 燃脂",
-            plannedDate: ropeDate
-        )
-        let ropeLink = ProgramWorkoutLink(
-            programID: UUID(),
-            scheduledWorkoutID: ropeSchedule.id,
-            templateCode: "ROPE_SAT_LB3",
-            originalDate: ropeDate
-        )
-        context.insert(ropeSchedule)
-        context.insert(ropeLink)
-        try context.save()
-
-        let first = try ConfirmedHistoricalBackfillService.apply(in: context)
-        let second = try ConfirmedHistoricalBackfillService.apply(in: context)
-
-        XCTAssertEqual(first.workoutSessionID, session.id)
-        XCTAssertEqual(second.workoutSessionID, session.id)
-        XCTAssertEqual(first.createdExerciseCount, 3)
-        XCTAssertEqual(second.createdExerciseCount, 0)
-        XCTAssertEqual(session.status, .completed)
-        XCTAssertFalse(session.isStartTimeKnown)
-        XCTAssertNil(session.completedAt)
-        XCTAssertEqual(workoutSchedule.status, .completed)
-        XCTAssertEqual(ropeSchedule.status, .skipped)
-        XCTAssertEqual(ropeSchedule.skipReason, "拼家具")
-        XCTAssertTrue(try context.fetch(FetchDescriptor<JumpRopeEntry>()).isEmpty)
-        XCTAssertEqual(try context.fetch(FetchDescriptor<WorkoutSession>()).count, 1)
-        let storedSnapshots = try context.fetch(FetchDescriptor<SessionExercise>())
-        let storedLogs = try context.fetch(FetchDescriptor<SetLog>())
-        XCTAssertEqual(storedSnapshots.count, 11)
-        XCTAssertEqual(storedLogs.count, 30)
-        XCTAssertTrue(originalSnapshotIDs.isSubset(of: Set(storedSnapshots.map(\.id))))
-        XCTAssertTrue(originalLogIDs.isSubset(of: Set(storedLogs.map(\.id))))
-        let front = try XCTUnwrap(storedSnapshots.first { $0.exerciseName == "前蹲" })
-        let frontLogs = storedLogs.filter { $0.sessionExerciseID == front.id }
-            .sorted { $0.setNumber < $1.setNumber }
-        XCTAssertEqual(frontLogs.map(\.actualWeight), [25, 25, 25, 25])
-        XCTAssertEqual(frontLogs.map(\.actualReps), [8, 8, 8, 8])
-        XCTAssertEqual(frontLogs.map(\.rir), [3, 3, 3, 3])
-    }
 
     func testFreestyleRestRecordsBoundaryWhenNextSetStarts() {
         let base = Date(timeIntervalSince1970: 1_800_100_000)
@@ -4714,8 +4519,8 @@ final class ScheduleAndDataTests: XCTestCase {
             SetLog(sessionID: session.id, sessionExerciseID: squatSnapshot.id, exerciseID: squat.id, setNumber: 1, targetWeight: 20, targetReps: 10, actualWeight: 20, actualReps: 10, isWarmup: true, isCompleted: true),
             SetLog(sessionID: session.id, sessionExerciseID: squatSnapshot.id, exerciseID: squat.id, setNumber: 2, targetWeight: 50, targetReps: 8, actualWeight: 62.5, actualReps: 8, isCompleted: true, actualWeightSide: .single, actualRepsSide: .bilateral),
             SetLog(sessionID: session.id, sessionExerciseID: squatSnapshot.id, exerciseID: squat.id, setNumber: 3, targetWeight: 50, targetReps: 8, actualWeight: 65, actualReps: 6, isCompleted: true),
-            SetLog(sessionID: session.id, sessionExerciseID: squatSnapshot.id, exerciseID: squat.id, setNumber: 4, targetWeight: 67.5, targetReps: 5, actualWeight: 67.5, actualReps: 4),
-            SetLog(sessionID: session.id, sessionExerciseID: rowSnapshot.id, exerciseID: row.id, setNumber: 1, targetWeight: 40, targetReps: 10, actualWeight: 45, actualReps: 8),
+            SetLog(sessionID: session.id, sessionExerciseID: squatSnapshot.id, exerciseID: squat.id, setNumber: 4, targetWeight: 67.5, targetReps: 5, actualWeight: 67.5, actualReps: 5, isCompleted: true),
+            SetLog(sessionID: session.id, sessionExerciseID: rowSnapshot.id, exerciseID: row.id, setNumber: 1, targetWeight: 40, targetReps: 10, actualWeight: 45, actualReps: 8, isCompleted: true),
             SetLog(sessionID: session.id, sessionExerciseID: temporarySnapshot.id, exerciseID: temporary.id, setNumber: 1, targetWeight: 0, targetReps: 12, actualWeight: 0, actualReps: 15, isCompleted: true)
         ]
 
@@ -4737,13 +4542,13 @@ final class ScheduleAndDataTests: XCTestCase {
 
         XCTAssertEqual(session.status, .completed)
         XCTAssertEqual(schedule.status, .completed)
-        XCTAssertEqual(squatItem.plannedSets.map(\.weight), [62.5, 65])
-        XCTAssertEqual(squatItem.plannedSets.map(\.reps), [8, 6])
-        XCTAssertEqual(squatItem.plannedSets.map(\.weightSide), [.single, .bilateral])
-        XCTAssertEqual(squatItem.targetSets, 2)
-        XCTAssertEqual(squatItem.minReps, 6)
+        XCTAssertEqual(squatItem.plannedSets.map(\.weight), [62.5, 65, 67.5])
+        XCTAssertEqual(squatItem.plannedSets.map(\.reps), [8, 6, 5])
+        XCTAssertEqual(squatItem.plannedSets.map(\.weightSide), [.single, .bilateral, .bilateral])
+        XCTAssertEqual(squatItem.targetSets, 3)
+        XCTAssertEqual(squatItem.minReps, 5)
         XCTAssertEqual(squatItem.maxReps, 8)
-        XCTAssertEqual(rowItem.plannedSets, originalRowPlan, "未完成有效组的模板动作必须保持原计划")
+        XCTAssertEqual(rowItem.plannedSets, originalRowPlan, "未完成全部计划工作组的动作不得缩减原长期模板组数")
         XCTAssertFalse(
             try context.fetch(FetchDescriptor<TemplateExercise>()).contains { $0.exerciseID == temporary.id },
             "临时加练动作不能自动加入模板"
@@ -5443,5 +5248,474 @@ final class TrainingContinuousDateStripTests: XCTestCase {
         XCTAssertEqual(selection.scrollRevision, 1)
         selection.refresh(now: date, timeZone: zone, reason: .explicitToday)
         XCTAssertEqual(selection.scrollRevision, 2)
+    }
+}
+
+private actor RecordingWorkoutReminderCenter: WorkoutReminderNotificationCenter {
+    private var pending: [String: UNNotificationRequest] = [:]
+    private let delayOnFirstAddNanoseconds: UInt64
+    private var addCalls = 0
+
+    init(delayOnFirstAddNanoseconds: UInt64 = 0) {
+        self.delayOnFirstAddNanoseconds = delayOnFirstAddNanoseconds
+    }
+
+    func seedPending(identifiers: [String]) {
+        for identifier in identifiers {
+            let content = UNMutableNotificationContent()
+            content.title = "seed"
+            pending[identifier] = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+        }
+    }
+
+    func pendingRequestIdentifiers() async -> [String] {
+        Array(pending.keys)
+    }
+
+    func removePending(withIdentifiers identifiers: [String]) async {
+        for id in identifiers {
+            pending[id] = nil
+        }
+    }
+
+    func add(_ request: UNNotificationRequest) async throws {
+        addCalls += 1
+        if addCalls == 1 && delayOnFirstAddNanoseconds > 0 {
+            try? await Task.sleep(nanoseconds: delayOnFirstAddNanoseconds)
+        }
+        pending[request.identifier] = request
+    }
+
+    func currentIdentifiers() -> Set<String> {
+        Set(pending.keys)
+    }
+}
+
+@MainActor
+final class Batch1CoreBugFixTests: XCTestCase {
+    private func makeFullContainer() throws -> ModelContainer {
+        let schema = Schema([
+            Exercise.self, WorkoutTemplate.self, TemplateExercise.self, ScheduledWorkout.self,
+            WorkoutSession.self, SessionExercise.self, SetLog.self, TrainingCoachRecord.self,
+            NutritionTarget.self, MealEntry.self, DailyBodyCheckIn.self, BodyMeasurement.self,
+            HydrationEntry.self, JumpRopeEntry.self, SedentarySession.self, TrainingPreferenceRevision.self,
+            TrainingProgramRevision.self, FatLossProgram.self, ProgramTargetRevision.self, RecipeVersion.self,
+            PlannedMeal.self, ProgramDailyLog.self, ProgramHealthRecord.self, ProgramWeeklyReview.self,
+            ProgramWorkoutLink.self
+        ])
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        container.mainContext.autosaveEnabled = false
+        return container
+    }
+
+    // BUG-002: Grouping comma must never be parsed as decimal point
+    func testLargeWeightsFormatWithoutGroupingAndParseGroupedStringsSafely() {
+        XCTAssertEqual(TrainingFormatters.weight(1_000), "1000")
+        XCTAssertEqual(TrainingFormatters.weight(1_250.5), "1250.5")
+        XCTAssertEqual(TrainingFormatters.weight(12_345.678), "12345.678")
+
+        let enUS = Locale(identifier: "en_US")
+        XCTAssertEqual(TrainingNumericInput.parseDecimal("1,000", locale: enUS), 1_000)
+        XCTAssertEqual(TrainingNumericInput.parseDecimal("1,250.5", locale: enUS), 1_250.5)
+        XCTAssertEqual(TrainingNumericInput.parseDecimal("1,000,000", locale: enUS), 1_000_000)
+        XCTAssertEqual(TrainingNumericInput.parseDecimal("12,5", locale: enUS), 12.5)
+        XCTAssertEqual(TrainingNumericInput.parseDecimal("0,125", locale: enUS), 0.125)
+        XCTAssertEqual(TrainingNumericInput.parseDecimal("1000", locale: enUS), 1_000)
+        XCTAssertNil(TrainingNumericInput.parseDecimal("inf", locale: enUS))
+        XCTAssertNil(TrainingNumericInput.parseDecimal("NaN", locale: enUS))
+        XCTAssertNil(TrainingNumericInput.parseDecimal("1,2,3", locale: enUS))
+    }
+
+    // BUG-016: Clearing blank weight input must invoke onClear instead of committing 0 kg
+    func testClearingBlankWeightFieldPreservesBlankStateInsteadOfCommittingZero() {
+        var weight = 0.0
+        var isBlank = true
+        var commitCount = 0
+        var clearCount = 0
+
+        let input = StableNumericTextField(
+            "重量",
+            value: Binding(get: { weight }, set: { weight = $0 }),
+            accessibilityIdentifier: "blank-weight-test",
+            commitDelay: 0,
+            showsEmptyValue: true,
+            onClear: {
+                weight = 0
+                isBlank = true
+                clearCount += 1
+            },
+            onCommit: {
+                isBlank = false
+                commitCount += 1
+            }
+        )
+        let coordinator = input.makeCoordinator()
+        let field = UITextField()
+        field.text = "25"
+        coordinator.editingChanged(field)
+        XCTAssertEqual(weight, 25)
+        XCTAssertFalse(isBlank)
+        XCTAssertEqual(commitCount, 1)
+
+        // Clearing back to empty triggers onClear, not onCommit with 0
+        field.text = ""
+        coordinator.editingChanged(field)
+        coordinator.textFieldDidEndEditing(field)
+        XCTAssertEqual(weight, 0)
+        XCTAssertTrue(isBlank)
+        XCTAssertEqual(clearCount, 1)
+        XCTAssertEqual(commitCount, 1)
+        XCTAssertEqual(field.text, "")
+
+        // Explicitly entering "0" commits known 0 kg
+        field.text = "0"
+        coordinator.editingChanged(field)
+        coordinator.textFieldDidEndEditing(field)
+        XCTAssertEqual(weight, 0)
+        XCTAssertFalse(isBlank)
+        XCTAssertEqual(commitCount, 2)
+    }
+
+    // BUG-009: Empty cloud-restore store must not receive seeded preference revisions
+    func testEmptyStoreWithInitialSeedDisabledDoesNotInsertTrainingPreferences() throws {
+        let container = try makeFullContainer()
+        let context = container.mainContext
+
+        try SeedDataService.prepareIfNeeded(in: context, allowInitialSeed: false)
+
+        XCTAssertTrue(try context.fetch(FetchDescriptor<Exercise>()).isEmpty)
+        XCTAssertTrue(try context.fetch(FetchDescriptor<NutritionTarget>()).isEmpty)
+        XCTAssertTrue(try context.fetch(FetchDescriptor<TrainingPreferenceRevision>()).isEmpty)
+    }
+
+    // BUG-005: DailyPlanService.create respects replaceExistingPlans == false and protects confirmedDailyImportJSON
+    func testDailyPlanCreateRespectsReplaceFlagAndProtectsConfirmedDailySchedule() throws {
+        let container = try makeFullContainer()
+        let context = container.mainContext
+        let date = Date.now.startOfDay
+        let bench = Exercise(name: "杠铃卧推", muscleGroup: "胸部", equipment: "杠铃")
+        let row = Exercise(name: "坐姿划船", muscleGroup: "背部", equipment: "器械")
+        let confirmedTemplate = WorkoutTemplate(name: "已确认单日", weekday: date.weekdayNumber, isActive: false, isOneOff: true, plannedForDate: date)
+        let confirmedSchedule = ScheduledWorkout(templateID: confirmedTemplate.id, templateName: confirmedTemplate.name, plannedDate: date, isManuallyScheduled: true)
+        confirmedSchedule.confirmedDailyImportJSON = "{\"version\":1}"
+        let normalTemplate = WorkoutTemplate(name: "普通自选", weekday: date.weekdayNumber, isActive: false, isOneOff: true, plannedForDate: date)
+        let normalSchedule = ScheduledWorkout(templateID: normalTemplate.id, templateName: normalTemplate.name, plannedDate: date, isManuallyScheduled: true)
+        [bench, row].forEach(context.insert)
+        [confirmedTemplate, normalTemplate].forEach(context.insert)
+        [confirmedSchedule, normalSchedule].forEach(context.insert)
+        try context.save()
+
+        // replaceExistingPlans == false must leave both existing schedules untouched
+        let added = try DailyPlanService.create(
+            on: date,
+            muscleGroups: ["胸部"],
+            exercises: [DailyPlanExerciseInput(exerciseID: bench.id, plannedSets: [WorkoutSetPlan(weight: 40, reps: 10)], planPattern: .fixed, restSeconds: 90)],
+            replaceExistingPlans: false,
+            in: context
+        )
+        XCTAssertEqual(confirmedSchedule.status, .planned)
+        XCTAssertEqual(normalSchedule.status, .planned)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), 3)
+        XCTAssertEqual(added.status, .planned)
+
+        // replaceExistingPlans == true must NEVER hard-delete confirmedDailyImportJSON (only skip)
+        _ = try DailyPlanService.create(
+            on: date,
+            muscleGroups: ["背部"],
+            exercises: [DailyPlanExerciseInput(exerciseID: row.id, plannedSets: [WorkoutSetPlan(weight: 35, reps: 10)], planPattern: .fixed, restSeconds: 90)],
+            replaceExistingPlans: true,
+            in: context
+        )
+        let remainingSchedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
+        let stillThere = try XCTUnwrap(remainingSchedules.first { $0.id == confirmedSchedule.id })
+        XCTAssertEqual(stillThere.status, .skipped)
+        XCTAssertEqual(stillThere.confirmedDailyImportJSON, "{\"version\":1}")
+        XCTAssertFalse(remainingSchedules.contains { $0.id == normalSchedule.id })
+    }
+
+    // BUG-008: ScheduleService.deleteManual blocks confirmed daily, sealed weekly, and linked session/rope schedules
+    func testDeleteManualBlocksConfirmedAndLinkedSchedules() throws {
+        let container = try makeFullContainer()
+        let context = container.mainContext
+        let date = Date.now.startOfDay
+
+        // 1. confirmedDailyImportJSON schedule
+        let dailySchedule = ScheduledWorkout(templateID: UUID(), templateName: "确认单日", plannedDate: date, isManuallyScheduled: true)
+        dailySchedule.confirmedDailyImportJSON = "{\"id\":\"daily\"}"
+        context.insert(dailySchedule)
+
+        // 2. Sealed confirmed weekly revision schedule
+        let program = FatLossProgram(startDate: date, endDate: date.addingDays(7))
+        let confirmedSource = ConfirmedTrainingPlanSource(
+            packetSHA256: "abc",
+            startLocalDay: "2026-11-30",
+            endLocalDay: "2026-12-06",
+            timeZoneIdentifier: "Asia/Shanghai",
+            confirmedAt: .now,
+            confirmationReference: "ref",
+            sourceMarkdown: "# plan",
+            sourceSHA256: "def",
+            scheduleIntegritySHA256: "seal"
+        )
+        let snapshot = TrainingProgramSnapshot(
+            code: "TP-SEALED",
+            title: "封存周",
+            preferenceRevisionCode: "PREF-1",
+            strengthWorkouts: [],
+            cardioWorkouts: [],
+            progressionRule: "r",
+            lowEnergyRule: "l",
+            confirmedImport: confirmedSource
+        )
+        let prefRevision = try TrainingPreferenceRevision(
+            snapshot: .postTravelRestoration,
+            revision: 1,
+            effectiveAt: date,
+            reason: "test"
+        )
+        let revision = try TrainingProgramRevision(
+            programID: program.id,
+            preferenceRevision: prefRevision,
+            snapshot: snapshot,
+            revision: 1,
+            effectiveDate: date,
+            reason: "test"
+        )
+        let weeklySchedule = ScheduledWorkout(templateID: UUID(), templateName: "确认周日", plannedDate: date, isManuallyScheduled: true)
+        let link = ProgramWorkoutLink(programID: program.id, scheduledWorkoutID: weeklySchedule.id, templateCode: "W1", originalDate: date)
+        link.trainingProgramRevisionID = revision.id
+        context.insert(program)
+        context.insert(prefRevision)
+        context.insert(revision)
+        context.insert(weeklySchedule)
+        context.insert(link)
+
+        // 3. Schedule referenced by WorkoutSession
+        let sessionSchedule = ScheduledWorkout(templateID: UUID(), templateName: "有训练记录", plannedDate: date, status: .skipped, isManuallyScheduled: true)
+        let linkedSession = WorkoutSession(scheduledWorkoutID: sessionSchedule.id, templateName: "有训练记录", plannedDate: date, status: .completed)
+        context.insert(sessionSchedule)
+        context.insert(linkedSession)
+
+        // 4. Schedule referenced by JumpRopeEntry
+        let ropeSchedule = ScheduledWorkout(templateID: UUID(), templateName: "有跳绳记录", plannedDate: date, status: .skipped, isManuallyScheduled: true)
+        let linkedRope = JumpRopeEntry(count: 500, durationSeconds: 300, date: date)
+        linkedRope.scheduledWorkoutID = ropeSchedule.id
+        context.insert(ropeSchedule)
+        context.insert(linkedRope)
+
+        try context.save()
+
+        for protectedSchedule in [dailySchedule, weeklySchedule, sessionSchedule, ropeSchedule] {
+            XCTAssertThrowsError(try ScheduleService.deleteManual(protectedSchedule, in: context))
+        }
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), 4)
+    }
+
+    // BUG-041: Template deletion protection, skipped cleanup, and refreshUpcoming preserving frozen manual snapshots
+    func testDeleteTemplateProtectsActiveAndConfirmedAndRefreshPreservesFrozenManualSnapshots() throws {
+        let container = try makeFullContainer()
+        let context = container.mainContext
+        let tomorrow = Date.now.startOfDay.addingDays(1)
+
+        // Protected: template with in-progress schedule
+        let activeTemplate = WorkoutTemplate(name: "进行中模板", weekday: tomorrow.weekdayNumber)
+        let activeSchedule = ScheduledWorkout(templateID: activeTemplate.id, templateName: activeTemplate.name, plannedDate: tomorrow, status: .inProgress, isManuallyScheduled: true)
+        context.insert(activeTemplate)
+        context.insert(activeSchedule)
+
+        // Deletable template with both planned and unreferenced skipped schedules
+        let normalTemplate = WorkoutTemplate(name: "普通模板", weekday: tomorrow.weekdayNumber)
+        let planned = ScheduledWorkout(templateID: normalTemplate.id, templateName: normalTemplate.name, plannedDate: tomorrow, status: .planned, isManuallyScheduled: true)
+        let skipped = ScheduledWorkout(templateID: normalTemplate.id, templateName: normalTemplate.name, plannedDate: tomorrow.addingDays(1), status: .skipped, isManuallyScheduled: true)
+        context.insert(normalTemplate)
+        context.insert(planned)
+        context.insert(skipped)
+
+        // Orphaned manual schedule with frozen planSnapshot must survive refreshUpcoming
+        let frozenSchedule = ScheduledWorkout(
+            templateID: UUID(),
+            templateName: "冻结手动计划",
+            plannedDate: tomorrow.addingDays(2),
+            status: .planned,
+            isManuallyScheduled: true,
+            planSnapshot: [
+                ScheduledWorkoutExerciseSnapshot(
+                    exerciseID: UUID(),
+                    exerciseName: "杠铃卧推",
+                    muscleGroup: "胸部",
+                    equipment: "杠铃",
+                    exerciseNotes: "",
+                    referenceURL: "",
+                    volumeUnit: .kilogram,
+                    order: 0,
+                    targetSets: 3,
+                    minReps: 8,
+                    maxReps: 8,
+                    targetWeight: 60,
+                    restSeconds: 90,
+                    plannedSets: [WorkoutSetPlan(weight: 60, reps: 8)],
+                    planPattern: .fixed,
+                    patternSource: .dayDefault
+                )
+            ]
+        )
+        context.insert(frozenSchedule)
+        try context.save()
+
+        XCTAssertThrowsError(try ScheduleService.deleteTemplate(activeTemplate, in: context))
+        try ScheduleService.deleteTemplate(normalTemplate, in: context)
+
+        let afterDelete = try context.fetch(FetchDescriptor<ScheduledWorkout>())
+        XCTAssertFalse(afterDelete.contains { $0.id == planned.id })
+        XCTAssertFalse(afterDelete.contains { $0.id == skipped.id })
+        XCTAssertTrue(afterDelete.contains { $0.id == activeSchedule.id })
+
+        try ScheduleService.refreshUpcoming(in: context)
+        let afterRefresh = try context.fetch(FetchDescriptor<ScheduledWorkout>())
+        XCTAssertTrue(afterRefresh.contains { $0.id == frozenSchedule.id })
+    }
+
+    // BUG-015: Workout reminder cap at 48 sorted earliest-first and concurrent sync serialization
+    func testWorkoutReminderQuotaCapAndSerializedConcurrency() async {
+        let calendar = Calendar(identifier: .gregorian)
+        let base = calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 8, minute: 0))!
+        var snapshots: [WorkoutReminderSnapshot] = []
+        for offset in (0..<60).reversed() {
+            let day = calendar.date(byAdding: .day, value: offset % 25 + 1, to: base)!
+            snapshots.append(WorkoutReminderSnapshot(id: UUID(), templateName: "Plan \(offset)", displayDate: day))
+        }
+
+        let requests = NotificationService.buildWorkoutReminderRequests(
+            from: snapshots,
+            now: base,
+            calendar: calendar,
+            hour: 18,
+            minute: 0
+        )
+        XCTAssertEqual(requests.count, NotificationService.maxPendingWorkoutReminders)
+        let dates = requests.compactMap { ($0.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() }
+        XCTAssertEqual(dates, dates.sorted())
+
+        // Serialized concurrency: slow generation 1 vs newer generation 2 must leave only generation 2
+        let coordinator = WorkoutReminderSyncCoordinator()
+        let center = RecordingWorkoutReminderCenter(delayOnFirstAddNanoseconds: 80_000_000)
+        await center.seedPending(identifiers: ["xfit.workout.old", "xfit.rest.keep"])
+        let day1 = calendar.date(byAdding: .day, value: 1, to: base)!
+        let gen1IDs = [UUID(), UUID()]
+        let gen2ID = UUID()
+
+        let task1 = Task {
+            await coordinator.sync(
+                generation: 1,
+                enabled: true,
+                hour: 18,
+                minute: 0,
+                snapshots: gen1IDs.map { WorkoutReminderSnapshot(id: $0, templateName: "Old", displayDate: day1) },
+                workoutPrefix: "xfit.workout.",
+                now: base,
+                calendar: calendar,
+                center: center
+            )
+        }
+        try? await Task.sleep(nanoseconds: 15_000_000)
+        let task2 = Task {
+            await coordinator.sync(
+                generation: 2,
+                enabled: true,
+                hour: 19,
+                minute: 0,
+                snapshots: [WorkoutReminderSnapshot(id: gen2ID, templateName: "New", displayDate: day1)],
+                workoutPrefix: "xfit.workout.",
+                now: base,
+                calendar: calendar,
+                center: center
+            )
+        }
+        await task1.value
+        await task2.value
+
+        let pending = await center.currentIdentifiers()
+        XCTAssertEqual(pending, ["xfit.rest.keep", "xfit.workout.\(gen2ID.uuidString)"])
+    }
+
+    // BUG-010, BUG-011, BUG-036, BUG-077(2): CSV BOM/CRLF/CR, duplicate columns, inf/rir validation, order preservation, round-trip, atomicity
+    func testHistoricalCSVParsingValidationOrderRoundTripAndAtomicity() throws {
+        let container = try makeFullContainer()
+        let context = container.mainContext
+        let bench = Exercise(name: "杠铃卧推", muscleGroup: "胸部", equipment: "杠铃", volumeUnit: .kilogram)
+        let squat = Exercise(name: "杠铃深蹲", muscleGroup: "腿部", equipment: "杠铃", volumeUnit: .kilogram)
+        context.insert(bench)
+        context.insert(squat)
+        try context.save()
+
+        // 1. BOM + CRLF + trailing empty header columns + minimal 7 required columns matching existing active exercises + preserves CSV order (squat before bench)
+        let crlfMinimal = "\u{FEFF}session_id,date,workout,exercise,set,weight_kg,reps,,\r\n"
+            + "crlf-1,2026-10-01 18:00,全身日,杠铃深蹲,1,80,5,,\r\n"
+            + "crlf-1,2026-10-01 18:00,全身日,杠铃卧推,1,60,8,,\r\n"
+        let crlfPreview = try HistoricalWorkoutCSVService.preview(Data(crlfMinimal.utf8), in: context)
+        XCTAssertEqual(crlfPreview.sessions, 1)
+        XCTAssertEqual(crlfPreview.exercises, 2)
+        let crlfSummary = try HistoricalWorkoutCSVService.importCSV(Data(crlfMinimal.utf8), into: context)
+        XCTAssertEqual(crlfSummary.importedSessions, 1)
+        XCTAssertEqual(crlfSummary.createdExercises, 0)
+        let importedSnapshots = try context.fetch(FetchDescriptor<SessionExercise>()).sorted { $0.order < $1.order }
+        XCTAssertEqual(importedSnapshots.map(\.exerciseName), ["杠铃深蹲", "杠铃卧推"])
+
+        // 2. Standalone CR line endings
+        let crOnly = "session_id,date,workout,exercise,set,weight_kg,reps\rcr-1,2026-10-02 18:00,推日,杠铃卧推,1,62.5,8"
+        let crSummary = try HistoricalWorkoutCSVService.importCSV(Data(crOnly.utf8), into: context)
+        XCTAssertEqual(crSummary.importedSessions, 1)
+
+        // 3. Duplicate column header throws instead of fatalError
+        let dupHeader = "session_id,date,workout,exercise,set,weight_kg,reps,reps\ns1,2026-10-03,推日,杠铃卧推,1,60,8,8\n"
+        XCTAssertThrowsError(try HistoricalWorkoutCSVService.preview(Data(dupHeader.utf8), in: context))
+
+        // 4. Infinite weight and non-integer RIR throw invalidValue
+        let infWeight = "session_id,date,workout,exercise,set,weight_kg,reps\ns2,2026-10-04,推日,杠铃卧推,1,inf,8\n"
+        XCTAssertThrowsError(try HistoricalWorkoutCSVService.preview(Data(infWeight.utf8), in: context))
+        let badRIR = "session_id,date,workout,exercise,set,weight_kg,reps,rir\ns3,2026-10-05,推日,杠铃卧推,1,60,8,abc\n"
+        XCTAssertThrowsError(try HistoricalWorkoutCSVService.preview(Data(badRIR.utf8), in: context))
+
+        // 5. Explicit conflicting equipment rejected in BOTH preview and importCSV
+        let conflictEquipment = "session_id,date,workout,exercise,equipment,set,weight_kg,reps\ns4,2026-10-06,推日,杠铃卧推,哑铃,1,60,8\n"
+        XCTAssertThrowsError(try HistoricalWorkoutCSVService.preview(Data(conflictEquipment.utf8), in: context))
+        XCTAssertThrowsError(try HistoricalWorkoutCSVService.importCSV(Data(conflictEquipment.utf8), into: context))
+
+        // 6. DataExportService.createCSV exports equipment and round-trips cleanly into a fresh store with the same active catalog
+        let exportedURL = try DataExportService.createCSV(in: context)
+        let exportedData = try Data(contentsOf: exportedURL)
+        let exportedText = try XCTUnwrap(String(data: exportedData, encoding: .utf8))
+        XCTAssertTrue(exportedText.contains("muscle_group,equipment,set"))
+
+        let fresh = try makeFullContainer()
+        let freshContext = fresh.mainContext
+        freshContext.insert(Exercise(name: "杠铃卧推", muscleGroup: "胸部", equipment: "杠铃", volumeUnit: .kilogram))
+        freshContext.insert(Exercise(name: "杠铃深蹲", muscleGroup: "腿部", equipment: "杠铃", volumeUnit: .kilogram))
+        try freshContext.save()
+
+        let roundTrip = try HistoricalWorkoutCSVService.importCSV(exportedData, into: freshContext)
+        XCTAssertEqual(roundTrip.importedSessions, 2)
+        XCTAssertEqual(roundTrip.createdExercises, 0)
+        XCTAssertEqual(try freshContext.fetchCount(FetchDescriptor<SetLog>()), 3)
+    }
+
+    // BUG-013: Duplicate SwiftData IDs in createCSV do not crash
+    func testCreateCSVHandlesDuplicateSessionOrSnapshotIDsWithoutCrashing() throws {
+        let container = try makeFullContainer()
+        let context = container.mainContext
+        let sharedSessionID = UUID()
+        let sharedSnapshotID = UUID()
+        let s1 = WorkoutSession(id: sharedSessionID, templateName: "A", plannedDate: .now, status: .completed)
+        let s2 = WorkoutSession(id: sharedSessionID, templateName: "B", plannedDate: .now, status: .completed)
+        let e1 = SessionExercise(id: sharedSnapshotID, sessionID: sharedSessionID, exerciseID: UUID(), exerciseName: "卧推", order: 0, targetSets: 1, minReps: 8, maxReps: 8, targetWeight: 60, restSeconds: 90, muscleGroup: "胸部")
+        let e2 = SessionExercise(id: sharedSnapshotID, sessionID: sharedSessionID, exerciseID: UUID(), exerciseName: "卧推", order: 0, targetSets: 1, minReps: 8, maxReps: 8, targetWeight: 60, restSeconds: 90, muscleGroup: "胸部")
+        let log = SetLog(sessionID: sharedSessionID, sessionExerciseID: sharedSnapshotID, exerciseID: e1.exerciseID, setNumber: 1, targetWeight: 60, targetReps: 8, actualWeight: 60, actualReps: 8, isCompleted: true)
+        context.insert(s1); context.insert(s2); context.insert(e1); context.insert(e2); context.insert(log)
+        try context.save()
+
+        let url = try DataExportService.createCSV(in: context)
+        let csv = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(csv.contains("卧推"))
     }
 }

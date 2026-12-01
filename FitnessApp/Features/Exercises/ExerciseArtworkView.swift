@@ -53,8 +53,13 @@ enum ExerciseArtwork {
 
         private let sources: [Identity: Source]
         private let bundle: Bundle
-        private var images: [Source: UIImage] = [:]
-        private lazy var atlas = UIImage(named: "SavedPlanExerciseAtlas", in: bundle, compatibleWith: nil)?.cgImage
+        private let images: NSCache<NSString, UIImage> = {
+            let cache = NSCache<NSString, UIImage>()
+            cache.countLimit = 160
+            cache.totalCostLimit = 24 * 1024 * 1024
+            return cache
+        }()
+        private var cachedAtlas: CGImage?
 
         init(data: Data, bundle: Bundle = .main) throws {
             let document = try JSONDecoder().decode(Document.self, from: data)
@@ -82,23 +87,46 @@ enum ExerciseArtwork {
             self.bundle = bundle
         }
 
-        func image(exerciseID: UUID, name: String) -> UIImage? {
+        func image(exerciseID: UUID, name: String, targetSize: CGFloat? = nil) -> UIImage? {
             guard let source = sources[Identity(exerciseID: exerciseID, name: name)] else { return nil }
-            if let cached = images[source] { return cached }
-            let image: UIImage?
+            let bucket: Int
+            if let targetSize, targetSize <= 80 {
+                bucket = 160
+            } else {
+                bucket = 0
+            }
+            let cacheKey: NSString
             switch source {
             case .namedImage(let asset):
-                image = UIImage(named: asset, in: bundle, compatibleWith: nil)
+                cacheKey = "named:\(asset):\(bucket)" as NSString
             case .legacyTile(let tile):
+                cacheKey = "tile:\(tile):\(bucket)" as NSString
+            }
+            if let cached = images.object(forKey: cacheKey) { return cached }
+            let baseImage: UIImage?
+            switch source {
+            case .namedImage(let asset):
+                baseImage = UIImage(named: asset, in: bundle, compatibleWith: nil)
+            case .legacyTile(let tile):
+                let atlas = cachedAtlas ?? UIImage(named: "SavedPlanExerciseAtlas", in: bundle, compatibleWith: nil)?.cgImage
+                cachedAtlas = atlas
                 guard let atlas else { return nil }
                 let column = tile % 4, row = tile / 4
                 let left = column * atlas.width / 4, right = (column + 1) * atlas.width / 4
                 let top = row * atlas.height / 2, bottom = (row + 1) * atlas.height / 2
-                image = atlas.cropping(to: CGRect(x: left, y: top, width: right - left, height: bottom - top))
+                baseImage = atlas.cropping(to: CGRect(x: left, y: top, width: right - left, height: bottom - top))
                     .map { UIImage(cgImage: $0) }
             }
-            if let image { images[source] = image }
-            return image
+            guard let baseImage else { return nil }
+            let resolved: UIImage
+            if bucket > 0, let thumb = baseImage.preparingThumbnail(of: CGSize(width: bucket, height: bucket)) {
+                resolved = thumb
+            } else {
+                resolved = baseImage
+            }
+            let cost = Int(resolved.size.width * resolved.scale * resolved.size.height * resolved.scale * 4)
+            images.setObject(resolved, forKey: cacheKey, cost: max(1, cost))
+            return resolved
         }
     }
 
@@ -108,8 +136,8 @@ enum ExerciseArtwork {
         return try? Catalog(data: data)
     }()
 
-    static func image(exerciseID: UUID, name: String) -> UIImage? {
-        catalog?.image(exerciseID: exerciseID, name: name)
+    static func image(exerciseID: UUID, name: String, targetSize: CGFloat? = nil) -> UIImage? {
+        catalog?.image(exerciseID: exerciseID, name: name, targetSize: targetSize)
     }
 }
 
@@ -119,12 +147,15 @@ struct ExerciseArtworkView: View {
     var size: CGFloat = 52
     var previewTitle: String? = nil
 
-    private var image: UIImage? {
-        if previewTitle != nil,
-           ExerciseTechniqueCatalog.bundled.personalEntry(id: exerciseID, rawName: name, equipment: "")?.hidesArtwork == true {
+    static func resolvedImage(exerciseID: UUID, name: String, size: CGFloat = 52) -> UIImage? {
+        if ExerciseTechniqueCatalog.bundledHidesArtwork(id: exerciseID, rawName: name) {
             return nil
         }
-        return ExerciseArtwork.image(exerciseID: exerciseID, name: name)
+        return ExerciseArtwork.image(exerciseID: exerciseID, name: name, targetSize: size)
+    }
+
+    private var image: UIImage? {
+        Self.resolvedImage(exerciseID: exerciseID, name: name, size: size)
     }
 
     var body: some View {

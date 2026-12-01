@@ -71,9 +71,6 @@ struct ActiveWorkoutView: View {
     @State private var replacementPresentation: WorkoutExerciseReplacementPresentation?
     @State private var exerciseList: WorkoutExerciseList?
     @State private var inputBeforeExerciseList: WorkoutOrderInputFocus?
-    // Legacy rest helpers remain decode-compatible but are no longer reachable from the workout UI.
-    @State private var showRestEndedAlert = false
-    @State private var restPromptedForEndDate: Date?
     @State private var selectedExerciseID: UUID?
     @State private var detailExercise: SessionExercise?
     @State private var editingNotesExerciseIDs: Set<UUID> = []
@@ -84,6 +81,8 @@ struct ActiveWorkoutView: View {
     @State private var errorMessage: String?
     @State private var historyReferences: [UUID: WorkoutHistoryReference] = [:]
     @State private var historyDatesBySetID: [UUID: Date] = [:]
+    @State private var loadedHistoryExerciseIDs: [UUID] = []
+    @State private var hasLoadedHistory = false
     @State private var completionSummary: WorkoutCompletionSummary?
     @State private var isKeyboardVisible = false
 
@@ -99,16 +98,6 @@ struct ActiveWorkoutView: View {
 
     private var completedCount: Int {
         logs.filter(\.isCompleted).count
-    }
-
-    // Read-only legacy helpers keep old persisted rest state recoverable while the
-    // active workout flow no longer exposes or starts rest tracking.
-    private var activeRestLog: SetLog? {
-        WorkoutRestTracking.activeLog(in: logs)
-    }
-
-    private var hasActiveRest: Bool {
-        activeRestLog != nil || session?.restEndDate != nil
     }
 
     var body: some View {
@@ -171,10 +160,6 @@ struct ActiveWorkoutView: View {
                 .dismissKeyboardWhenScrolling {
                     dismissKeyboard()
                 }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 4)
-                        .onChanged { _ in dismissKeyboard() }
-                )
                 .background(AppTheme.background)
                 .contentShape(Rectangle())
                 .onTapGesture { dismissKeyboard() }
@@ -244,8 +229,14 @@ struct ActiveWorkoutView: View {
         }
         .alert("这组已有输入", isPresented: $showReductionConfirmation) {
             Button("确认减组", role: .destructive) {
-                if let pending = pendingReduction { reduceSet(pending.exercise, candidateID: pending.candidateID, confirmed: true) }
-                pendingReduction = nil
+                if let pending = pendingReduction {
+                    pendingReduction = nil
+                    DispatchQueue.main.async {
+                        reduceSet(pending.exercise, candidateID: pending.candidateID, confirmed: true)
+                    }
+                } else {
+                    pendingReduction = nil
+                }
             }
             Button("取消", role: .cancel) { pendingReduction = nil }
         } message: {
@@ -439,223 +430,6 @@ struct ActiveWorkoutView: View {
         .padding(.top, 3).padding(.bottom, 12)
     }
 
-    private func restModeCard(_ session: WorkoutSession) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("组间休息模式", systemImage: "stopwatch")
-                    .font(.headline)
-                Spacer()
-                if hasActiveRest {
-                    Text("本段结束后可切换")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Picker(
-                "组间休息模式",
-                selection: Binding(
-                    get: { session.restMode.rawValue },
-                    set: { rawValue in
-                        session.restModeRaw = rawValue
-                        session.restEndDate = nil
-                        NotificationService.cancelRestEnd(sessionID: session.id)
-                        saveQuietly()
-                    }
-                )
-            ) {
-                ForEach(WorkoutRestMode.allCases) { mode in
-                    Text(mode.title).tag(mode.rawValue)
-                }
-            }
-            .pickerStyle(.segmented)
-            .disabled(hasActiveRest)
-            .accessibilityIdentifier("组间休息模式")
-
-            Text(
-                session.restMode == .countdown
-                    ? "完成一组后按计划倒计时，仍可临时增减 30 秒。"
-                    : "每组开始前点“开始本组”；完成后正向记录休息，下一组开始时自动保存真实间歇。"
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        }
-        .cardSurface()
-    }
-
-    private var adjustmentCard: some View {
-        HStack(alignment: .center, spacing: 13) {
-            Image(systemName: "slider.horizontal.3")
-                .font(.headline.bold())
-                .foregroundStyle(AppTheme.ink)
-                .frame(width: 42, height: 42)
-                .background(AppTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("按今天状态调整训练量")
-                    .font(.subheadline.bold())
-                Text("可增减未完成组、修改重量与次数；需要时也可临时增加动作。")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 6)
-
-            Button("临时加动作") {
-                showExercisePicker = true
-            }
-            .font(.caption.bold())
-            .buttonStyle(SprintSecondaryButtonStyle())
-            .fixedSize(horizontal: true, vertical: false)
-            .tint(AppTheme.ink)
-        }
-        .cardSurface()
-    }
-
-    @ViewBuilder
-    private func restTimer(_ session: WorkoutSession, plannedRestSeconds: Int?) -> some View {
-        if session.restMode == .freestyle, let startedAt = activeRestLog?.restStartedAt {
-            freestyleRestTimer(session, startedAt: startedAt)
-        } else {
-            countdownRestTimer(session, plannedRestSeconds: plannedRestSeconds)
-        }
-    }
-
-    private func countdownRestTimer(_ session: WorkoutSession, plannedRestSeconds: Int?) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            let remaining = max(0, Int((session.restEndDate ?? timeline.date).timeIntervalSince(timeline.date).rounded(.up)))
-
-            VStack(spacing: 14) {
-                HStack(spacing: 14) {
-                    ZStack {
-                        Circle()
-                            .fill(AppTheme.accent.opacity(0.14))
-                        Image(systemName: "timer")
-                            .font(.title2.bold())
-                            .foregroundStyle(AppTheme.ink)
-                    }
-                    .frame(width: 52, height: 52)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(remaining > 0 ? "组间休息" : "休息结束")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
-                        Text(TrainingFormatters.clock(remaining))
-                            .font(.title.bold().monospacedDigit())
-                            .accessibilityIdentifier("rest-timer-value")
-                        if let plannedRestSeconds {
-                            Text("计划默认休息 \(plannedRestSeconds) 秒")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    Spacer()
-
-                    Button {
-                        endRest(session)
-                    } label: {
-                        Image(systemName: "xmark")
-                    }
-                    .buttonStyle(SprintSecondaryButtonStyle())
-                    .fixedSize(horizontal: true, vertical: false)
-                    .accessibilityLabel("结束休息")
-                }
-
-                HStack(spacing: 12) {
-                    Button {
-                        adjustRest(session, by: -30)
-                    } label: {
-                        Label("−30 秒", systemImage: "minus")
-                            .font(.subheadline.bold().monospacedDigit())
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(SprintSecondaryButtonStyle())
-                    .fixedSize(horizontal: true, vertical: false)
-                    .accessibilityLabel("减少 30 秒休息")
-
-                    Button {
-                        adjustRest(session, by: 30)
-                    } label: {
-                        Label("+30 秒", systemImage: "plus")
-                            .font(.subheadline.bold().monospacedDigit())
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(SprintPrimaryButtonStyle())
-                    .accessibilityLabel("增加 30 秒休息")
-                }
-            }
-            .cardSurface()
-            .onChange(of: remaining) { _, value in
-                // A newly backgrounded app can continue receiving timeline ticks
-                // during iOS's short suspension grace period. Cancelling the
-                // request there races notificationd and can suppress the alert
-                // exactly when the user locks the phone. Let the system deliver
-                // in the background; scene activation reconciles the expired rest.
-                if value == 0, session.restEndDate != nil, scenePhase == .active {
-                    presentRestEndedAlert(session)
-                }
-            }
-        }
-    }
-
-    private func freestyleRestTimer(_ session: WorkoutSession, startedAt: Date) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            let elapsed = max(0, Int(timeline.date.timeIntervalSince(startedAt).rounded(.down)))
-
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 14) {
-                    ZStack {
-                        Circle()
-                            .fill(AppTheme.accent.opacity(0.14))
-                        Image(systemName: "stopwatch.fill")
-                            .font(.title2.bold())
-                            .foregroundStyle(AppTheme.ink)
-                    }
-                    .frame(width: 52, height: 52)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("自由组间计时")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
-                        Text(TrainingFormatters.clock(elapsed))
-                            .font(.title.bold().monospacedDigit())
-                            .accessibilityIdentifier("freestyle-rest-timer-value")
-                        Text("下一组开始前点对应的“开始本组”")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-                }
-
-                HStack(spacing: 12) {
-                    Button {
-                        finishRest(session)
-                    } label: {
-                        Label("仅结束休息", systemImage: "stop.fill")
-                            .font(.subheadline.bold())
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(SprintPrimaryButtonStyle())
-                    .accessibilityLabel("结束自由休息")
-
-                    Button {
-                        abandonRest(session)
-                    } label: {
-                        Text("漏点了，稍后补录")
-                            .font(.caption.bold())
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(SprintSecondaryButtonStyle())
-                    .fixedSize(horizontal: true, vertical: false)
-                    .accessibilityLabel("取消本段休息并稍后补录")
-                }
-            }
-            .cardSurface()
-        }
-    }
-
     @ViewBuilder
     private func exerciseCard(_ exercise: SessionExercise, session: WorkoutSession) -> some View {
         let exerciseLogs = logs
@@ -672,6 +446,7 @@ struct ActiveWorkoutView: View {
                 expanded: true, completed: isExerciseComplete,
                 disabled: pendingFeelingExerciseIDs.contains(exercise.id),
                 titleIdentifier: "展开动作标题-\(exercise.exerciseName)", spokenTitle: "折叠",
+                accessibilityHintText: "收起 \(exercise.displayName)",
                 onToggle: {
                     guard !pendingFeelingExerciseIDs.contains(exercise.id), flushPendingInput() else { return }
                     selectedExerciseID = nil
@@ -910,7 +685,10 @@ struct ActiveWorkoutView: View {
             } label: {
                 Label("PR 测试组", systemImage: "flag")
                     .font(.subheadline.weight(.medium))
+                    .foregroundStyle(AppTheme.ink)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
                     .frame(minHeight: 44)
+                    .borderedCardSurface(padding: 0, cornerRadius: AppTheme.secondaryButtonCornerRadius)
             }
             .accessibilityIdentifier("active-pr-tests-\(exercise.exerciseName)")
         }
@@ -919,13 +697,18 @@ struct ActiveWorkoutView: View {
     private func togglePRTest(_ log: SetLog, exercise: SessionExercise) {
         guard flushPendingInput() else { return }
         let previous = log.isPRTest
+        let previousRIR = log.rir
         log.isPRTest = previous == true ? nil : true
+        if log.isPRTest == nil {
+            log.rir = nil
+        }
         do {
             try modelContext.save()
             selectedExerciseID = exercise.id
             closeExerciseDetails()
         } catch {
             log.isPRTest = previous
+            log.rir = previousRIR
             errorMessage = "无法保存 PR 测试组：\(error.localizedDescription)"
         }
     }
@@ -1036,13 +819,15 @@ struct ActiveWorkoutView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let firstPlan = exercise.plannedSets.first {
                     ExerciseDetailValueHeader(fields: ExerciseDetailValue.fields(unit: exercise.volumeUnit,
-                        weight: firstPlan.weight, reps: firstPlan.reps))
+                        weight: firstPlan.weight, reps: firstPlan.reps,
+                        recordsMachineAssistance: exercise.recordsMachineAssistance))
                 }
                 ForEach(Array(exercise.plannedSets.enumerated()), id: \.element.id) { index, plan in
                     let value = TrainingWorkoutPresentation.planValue(plan, unit: exercise.volumeUnit)
                     let fields = ExerciseDetailValue.fields(unit: exercise.volumeUnit, weight: plan.weight, reps: plan.reps,
                         weightIsBlank: exercise.volumeUnit.recordsNumericLoad && plan.actualDefaultPolicy == .blank && plan.weight == 0,
-                        missingWeightLabel: "待校准")
+                        missingWeightLabel: "待校准",
+                        recordsMachineAssistance: exercise.recordsMachineAssistance)
                     let basis = ExerciseDetailValue.planBasis(plan, unit: exercise.volumeUnit)
                     ExerciseDetailValueRow(number: index + 1,
                         fields: fields,
@@ -1074,7 +859,10 @@ struct ActiveWorkoutView: View {
 
         ExerciseNameSourceDisclosure(exerciseID: exercise.exerciseID, rawName: exercise.exerciseName,
             originalNotes: exercise.exerciseNotes)
-        if let url = URL(string: exercise.referenceURL), !exercise.referenceURL.isEmpty {
+        if let url = URL(string: exercise.referenceURL.trimmingCharacters(in: .whitespacesAndNewlines)),
+           let scheme = url.scheme?.lowercased(),
+           (scheme == "http" || scheme == "https"),
+           url.host != nil {
             Link(destination: url) { Label("查看动作资料", systemImage: "link") }
                 .font(.subheadline).foregroundStyle(AppTheme.ink)
         }
@@ -1262,14 +1050,22 @@ struct ActiveWorkoutView: View {
     private func completeFeeling(_ feeling: WorkoutFeeling, for exercise: SessionExercise) {
         exercise.feeling = feeling
         pendingFeelingExerciseIDs.remove(exercise.id)
-        selectedExerciseID = MuscleCoverageService.initialExpandedID(orderedExercises.filter { $0.id != exercise.id }, logs: logs)
+        selectedExerciseID = MuscleCoverageService.initialExpandedID(
+            orderedExercises.filter { $0.id != exercise.id },
+            logs: logs,
+            fallbackToFirst: false
+        )
         saveQuietly()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
     private func skipFeeling(for exercise: SessionExercise) {
         pendingFeelingExerciseIDs.remove(exercise.id)
-        selectedExerciseID = MuscleCoverageService.initialExpandedID(orderedExercises.filter { $0.id != exercise.id }, logs: logs)
+        selectedExerciseID = MuscleCoverageService.initialExpandedID(
+            orderedExercises.filter { $0.id != exercise.id },
+            logs: logs,
+            fallbackToFirst: false
+        )
         saveQuietly()
     }
 
@@ -1286,7 +1082,9 @@ struct ActiveWorkoutView: View {
             showExercisePicker = false
             selectedExerciseID = orderedExercises.last { $0.exerciseID == exercise.id }?.id
         } catch {
-            errorMessage = error.localizedDescription
+            showExercisePicker = false
+            let message = error.localizedDescription
+            DispatchQueue.main.async { errorMessage = message }
         }
     }
 
@@ -1318,7 +1116,8 @@ struct ActiveWorkoutView: View {
             selectedExerciseID = replacement.id
         } catch {
             replacementPresentation = nil
-            errorMessage = error.localizedDescription
+            let message = error.localizedDescription
+            DispatchQueue.main.async { errorMessage = message }
         }
     }
 
@@ -1472,6 +1271,10 @@ struct ActiveWorkoutView: View {
             errorMessage = "这组计划要求重量留空，请先填写今天实际使用的重量，再勾选完成。"
             return
         }
+        if !log.isCompleted, log.actualReps <= 0 {
+            errorMessage = "请先填写大于 0 的次数或数值后再勾选完成。"
+            return
+        }
         let now = Date.now
         let isCompletingExercise = !log.isCompleted && logs
             .filter { $0.sessionExerciseID == log.sessionExerciseID }
@@ -1501,66 +1304,6 @@ struct ActiveWorkoutView: View {
         saveQuietly()
     }
 
-    private func startSet(_ log: SetLog, session: WorkoutSession) {
-        guard session.restMode == .freestyle, !log.isCompleted, log.startedAt == nil else { return }
-        NotificationService.cancelRestEnd(sessionID: session.id)
-        _ = WorkoutRestTracking.startSet(log, session: session, logs: logs)
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        saveQuietly()
-    }
-
-    private func adjustRest(_ session: WorkoutSession, by seconds: Int) {
-        let now = Date.now
-        let currentEndDate = max(session.restEndDate ?? now, now)
-        let adjustedEndDate = currentEndDate.addingTimeInterval(TimeInterval(seconds))
-
-        guard adjustedEndDate > now else {
-            finishRest(session, at: now)
-            return
-        }
-
-        session.restEndDate = adjustedEndDate
-        saveQuietly()
-        NotificationService.scheduleRestEnd(sessionID: session.id, at: adjustedEndDate)
-    }
-
-    private func endRest(_ session: WorkoutSession) {
-        finishRest(session)
-    }
-
-    private func finishRest(_ session: WorkoutSession, at date: Date = .now) {
-        _ = WorkoutRestTracking.finish(session: session, logs: logs, at: date)
-        NotificationService.cancelRestEnd(sessionID: session.id)
-        saveQuietly()
-    }
-
-    private func abandonRest(_ session: WorkoutSession, save: Bool = true) {
-        WorkoutRestTracking.abandon(session: session, logs: logs)
-        NotificationService.cancelRestEnd(sessionID: session.id)
-        if save { saveQuietly() }
-    }
-
-    private func finishExpiredCountdownIfNeeded(_ session: WorkoutSession) {
-        guard session.restMode == .countdown,
-              let endDate = session.restEndDate,
-              endDate <= .now else { return }
-        presentRestEndedAlert(session)
-    }
-
-    private func presentRestEndedAlert(_ session: WorkoutSession) {
-        guard let endDate = session.restEndDate,
-              restPromptedForEndDate != endDate else { return }
-        restPromptedForEndDate = endDate
-        showRestEndedAlert = true
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-    }
-
-    private func recoverRestState(_ session: WorkoutSession) {
-        let repaired = WorkoutRestTracking.reconcile(session: session, logs: logs)
-        finishExpiredCountdownIfNeeded(session)
-        if repaired { saveQuietly() }
-    }
-
     private func finishWorkout() {
         guard completionSummary == nil, let session, flushPendingInput() else { return }
         do {
@@ -1570,7 +1313,11 @@ struct ActiveWorkoutView: View {
                let completedAt = session.completedAt {
                 let startedAt = session.startedAt
                 Task {
-                    try? await HealthKitService.shared.saveWorkout(start: startedAt, end: completedAt)
+                    do {
+                        try await HealthKitService.shared.saveWorkout(start: startedAt, end: completedAt)
+                    } catch {
+                        NSLog("HealthKit workout export skipped or failed: %@", error.localizedDescription)
+                    }
                 }
             }
             let summary = WorkoutCompletionFeedback.shared.receiveSavedCompletion(
@@ -1591,7 +1338,11 @@ struct ActiveWorkoutView: View {
 
     private func discardWorkout() {
         guard let session else { return }
-        guard flushPendingInput() else { return }
+        // Never trap the user from discarding a workout when a prior draft save failed.
+        WorkoutInputDraft.flushAll()
+        if modelContext.hasChanges {
+            modelContext.rollback()
+        }
         do {
             try WorkoutService.discard(session: session, schedules: schedules, in: modelContext)
             NotificationService.cancelRestEnd(sessionID: session.id)
@@ -1618,7 +1369,10 @@ struct ActiveWorkoutView: View {
             // It must not be attached only to the initially absent session branch.
             guard flushPendingInput() else { return }
             try WorkoutService.backfillInitialBlankActuals(sessionID: sessionID, in: modelContext)
-            try reloadWorkoutData(refreshHistory: true)
+            try reloadWorkoutData(refreshHistory: !hasLoadedHistory)
+            if hasLoadedHistory, loadedHistoryExerciseIDs != orderedExercises.map(\.id) {
+                refreshHistoryReferences()
+            }
             guard let session, session.status == .inProgress else { return }
             // Returning from sorting must not retroactively start the newly first
             // exercise at the session's original start time.
@@ -1734,10 +1488,10 @@ struct ActiveWorkoutView: View {
             }))
             let referenceSessions = historySessions + [session].compactMap { $0 }
             let referenceSchedules = historySchedules + schedules
-            let sessionDates = Dictionary(uniqueKeysWithValues: historySessions.map { ($0.id, $0.startedAt) })
-            let sourceDates = Dictionary(uniqueKeysWithValues: historicalLogs.compactMap { log -> (UUID, Date)? in
+            let sessionDates = Dictionary(historySessions.map { ($0.id, $0.startedAt) }, uniquingKeysWith: { first, _ in first })
+            let sourceDates = Dictionary(historicalLogs.compactMap { log -> (UUID, Date)? in
                 sessionDates[log.sessionID].map { (log.id, $0) }
-            })
+            }, uniquingKeysWith: { first, _ in first })
             var result: [UUID: WorkoutHistoryReference] = [:]
             for exercise in orderedExercises {
                 let equipment = WorkoutHistoryResolver.equipment(for: exercise, sessions: referenceSessions, schedules: referenceSchedules) ?? ""
@@ -1750,6 +1504,8 @@ struct ActiveWorkoutView: View {
             }
             historyReferences = result
             historyDatesBySetID = sourceDates
+            loadedHistoryExerciseIDs = orderedExercises.map(\.id)
+            hasLoadedHistory = true
         } catch { errorMessage = "上次记录读取失败：\(error.localizedDescription)" }
     }
 
@@ -1759,7 +1515,13 @@ struct ActiveWorkoutView: View {
         let day = TrainingScheduleDate.localDay(schedule)
         do {
             // Read day membership once after completion, never while typing or rendering.
-            let daySchedules = try modelContext.fetch(FetchDescriptor<ScheduledWorkout>()).filter { TrainingScheduleDate.localDay($0) == day }
+            let allSchedules = try modelContext.fetch(FetchDescriptor<ScheduledWorkout>())
+            let superseded = ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: allSchedules)
+            let daySchedules = allSchedules.filter {
+                TrainingScheduleDate.localDay($0) == day
+                    && !superseded.contains($0.id)
+                    && $0.status != .skipped
+            }
             let dayScheduleIDs = daySchedules.map(\.id)
             let completedStatus = WorkoutSessionStatus.completed.rawValue
             let completed = try modelContext.fetch(FetchDescriptor<WorkoutSession>(predicate: #Predicate {
@@ -1837,66 +1599,6 @@ private final class WorkoutOrderInputFocus {
     }
 }
 
-private struct LegacyWorkoutExercisePickerSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Query(sort: \Exercise.name) private var exercises: [Exercise]
-
-    let excludedExerciseIDs: Set<UUID>
-    let onSelect: (Exercise) -> Void
-
-    @State private var searchText = ""
-
-    private var availableExercises: [Exercise] {
-        exercises.filter {
-            !$0.isArchived
-                && !excludedExerciseIDs.contains($0.id)
-                && (searchText.isEmpty || ExerciseDisplayNames.resolve(id: $0.id, rawName: $0.name).searchTerms
-                    .contains(where: { $0.localizedCaseInsensitiveContains(searchText) }))
-        }
-    }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if availableExercises.isEmpty {
-                    ContentUnavailableView(
-                        "没有可添加的动作",
-                        systemImage: "dumbbell",
-                        description: Text("可先在动作库新增动作，或尝试其他搜索词。")
-                    )
-                    .listRowBackground(Color.clear)
-                } else {
-                    ForEach(availableExercises) { exercise in
-                        Button {
-                            onSelect(exercise)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "plus.circle.fill")
-                                    .foregroundStyle(AppTheme.ink)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(exercise.displayName)
-                                        .foregroundStyle(.primary)
-                                    Text("\(exercise.muscleGroup) · \(exercise.equipment) · 默认休息 \(exercise.defaultRestSeconds) 秒")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .sprintPage()
-            .searchable(text: $searchText, prompt: "搜索动作")
-            .navigationTitle("添加临时动作")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-            }
-        }
-    }
-}
 
 private enum WorkoutExerciseList: String, Identifiable {
     case adjustment
@@ -1949,34 +1651,53 @@ private struct WorkoutExerciseAdjustmentSheet: View {
         let ordered = MuscleCoverageService.stableOrder(exercises, sessionID: sessionID)
         let byExercise = Dictionary(grouping: logs, by: \.sessionExerciseID)
         NavigationStack {
-            List {
-                Button {
-                    showsPicker = true
-                } label: {
-                    Label("添加动作", systemImage: "plus")
-                }
-                .buttonStyle(SprintPrimaryButtonStyle())
-                .accessibilityIdentifier("active-adjust-add")
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Button {
+                        showsPicker = true
+                    } label: {
+                        Label("添加动作", systemImage: "plus")
+                    }
+                    .buttonStyle(SprintPrimaryButtonStyle())
+                    .accessibilityIdentifier("active-adjust-add")
 
-                NavigationLink {
-                    WorkoutExerciseOrderView(sessionID: sessionID, plannedDate: plannedDate, onReorder: onReorder)
-                } label: {
-                    Label("调整顺序", systemImage: "arrow.up.arrow.down")
-                        .frame(minHeight: 44)
-                }
-                .disabled(ordered.count < 2)
-                .accessibilityIdentifier("active-adjust-order")
-                .listRowBackground(Color.clear)
+                    SprintFormSection {
+                        NavigationLink {
+                            WorkoutExerciseOrderView(sessionID: sessionID, plannedDate: plannedDate, onReorder: onReorder)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Label("调整顺序", systemImage: "arrow.up.arrow.down")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(AppTheme.ink)
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(AppTheme.secondaryText)
+                                    .accessibilityHidden(true)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+                            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(ordered.count < 2)
+                        .opacity(ordered.count < 2 ? 0.4 : 1)
+                        .accessibilityIdentifier("active-adjust-order")
+                    }
 
-                ForEach(ordered) { exercise in
-                    exerciseRow(exercise, logs: byExercise[exercise.id] ?? [])
-                        .listRowBackground(Color.clear)
+                    SprintFormSection(title: "本次动作") {
+                        ForEach(Array(ordered.enumerated()), id: \.element.id) { index, exercise in
+                            exerciseRow(exercise, logs: byExercise[exercise.id] ?? [])
+                                .padding(.horizontal, 16).padding(.vertical, 10)
+                            if index < ordered.count - 1 {
+                                SprintFormDivider()
+                            }
+                        }
+                    }
                 }
+                .padding(.horizontal, AppTheme.pageMargin)
+                .padding(.vertical, 18)
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
             .sprintPage()
             .navigationTitle("调整动作")
             .navigationBarTitleDisplayMode(.inline)
@@ -2002,12 +1723,14 @@ private struct WorkoutExerciseAdjustmentSheet: View {
                 set: { if !$0 { removal = nil } }
             ), presenting: removal) { selection in
                 Button("确认移除", role: .destructive) {
-                    do {
-                        guard let exercise = exercises.first(where: { $0.id == selection.id }) else {
-                            throw WorkoutServiceError.invalidExerciseRemoval
-                        }
-                        try onRemove(exercise)
-                    } catch { errorMessage = error.localizedDescription }
+                    DispatchQueue.main.async {
+                        do {
+                            guard let exercise = exercises.first(where: { $0.id == selection.id }) else {
+                                throw WorkoutServiceError.invalidExerciseRemoval
+                            }
+                            try onRemove(exercise)
+                        } catch { errorMessage = error.localizedDescription }
+                    }
                 }
                 Button("取消", role: .cancel) {}
             } message: { selection in
@@ -2075,7 +1798,10 @@ private struct WorkoutExerciseAdjustmentSheet: View {
 
     private func add(_ exercise: Exercise, draft: ExerciseSetupDraft?) {
         do { try onAdd(exercise, draft) }
-        catch { errorMessage = error.localizedDescription }
+        catch {
+            let message = error.localizedDescription
+            DispatchQueue.main.async { errorMessage = message }
+        }
     }
 }
 
@@ -2083,7 +1809,6 @@ private struct WorkoutExerciseOrderView: View {
     @Environment(\.dismiss) private var dismiss
     @Query private var exercises: [SessionExercise]
     @State private var errorMessage: String?
-    @State private var showsDailyMenu = false
     let sessionID: UUID
     let plannedDate: Date
     let onReorder: ([UUID]) throws -> Void
@@ -2108,6 +1833,8 @@ private struct WorkoutExerciseOrderView: View {
                         title: exercise.displayName, controls: .move(
                             up: index > 0 ? { move(exercise.id, by: -1) } : nil,
                             down: index + 1 < orderedExercises.count ? { move(exercise.id, by: 1) } : nil))
+                    .listRowBackground(AppTheme.background)
+                    .listRowSeparatorTint(AppTheme.line)
                 }
                 .onMove { source, destination in
                     var ids = orderedExercises.map(\.id)
@@ -2116,29 +1843,20 @@ private struct WorkoutExerciseOrderView: View {
                 }
             } header: {
                 Text("本次动作顺序")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.secondaryText)
             } footer: {
                 Text("拖动右侧手柄或点按箭头，调整后立即保存。")
-            }
-            Section {
-                Button {
-                    showsDailyMenu = true
-                } label: {
-                    Label("调整今日菜单", systemImage: "slider.horizontal.3")
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("排序页-调整今日菜单")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.secondaryText)
             }
         }
+        .listStyle(.insetGrouped)
         .environment(\.editMode, .constant(.active))
         .scrollContentBackground(.hidden)
         .sprintPage()
         .navigationTitle("动作顺序")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(isPresented: $showsDailyMenu) {
-            DailyWorkoutBuilderView(initialDate: plannedDate)
-        }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("完成") { dismiss() }.accessibilityIdentifier("完成动作排序")
@@ -2288,12 +2006,11 @@ private struct SetLogRow: View {
                             rirGrid
                         }.frame(maxWidth: .infinity)
                     }
-                    Button { selectRIR(nil) } label: {
-                        Text("不记录 RIR").frame(maxWidth: .infinity, minHeight: 48)
-                    }.buttonStyle(WorkoutSetCountButtonStyle(isPrimary: false))
-                }.padding(20)
+                    Button("不记录 RIR") { selectRIR(nil) }
+                        .buttonStyle(SprintOutlineButtonStyle())
+                }.padding(.horizontal, AppTheme.pageMargin).padding(.vertical, 18)
             }
-            .background(AppTheme.background)
+            .sprintPage()
             .navigationTitle("记录余力")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { showRIRPicker = false } } }
@@ -2311,14 +2028,18 @@ private struct SetLogRow: View {
     }
 
     private func rirChoice(_ value: Int) -> some View {
-        Button { selectRIR(value) } label: {
+        let selected = log.rir == value
+        let shape = RoundedRectangle(cornerRadius: AppTheme.secondaryButtonCornerRadius, style: .continuous)
+        return Button { selectRIR(value) } label: {
             Text("\(value)").font(.title2.bold().monospacedDigit())
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .foregroundStyle(log.rir == value ? AppTheme.background : AppTheme.ink)
-                .background(log.rir == value ? AppTheme.ink : AppTheme.surface,
-                    in: RoundedRectangle(cornerRadius: 12))
+                .foregroundStyle(selected ? AppTheme.background : AppTheme.ink)
+                .background(selected ? AppTheme.ink : AppTheme.background, in: shape)
+                .overlay {
+                    if !selected { shape.strokeBorder(AppTheme.line, lineWidth: 1) }
+                }
         }.buttonStyle(.plain).accessibilityLabel(rirOptionTitle(value))
-            .accessibilityAddTraits(log.rir == value ? .isSelected : [])
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var completedRow: some View {
@@ -2413,6 +2134,12 @@ private struct SetLogRow: View {
                 commitDelay: 0.3,
                 showsEmptyValue: recordsMachineAssistance
                     ? MachineAssistance.recordedWeight(log.actualWeight) == nil : log.isActualWeightBlank,
+                onClear: {
+                    log.actualWeight = 0
+                    log.actualWeightIsBlank = true
+                    log.markActualEntryEdited()
+                    onEdit()
+                },
                 onCommit: {
                     log.actualWeightIsBlank = recordsMachineAssistance && log.actualWeight == 0
                     log.markActualEntryEdited()

@@ -65,7 +65,7 @@ enum ExerciseDisplayNames {
 
     private static let byID: [UUID: Entry] = {
         switch entries {
-        case .success(let entries): return Dictionary(uniqueKeysWithValues: entries.map { ($0.exerciseID, $0) })
+        case .success(let entries): return Dictionary(entries.map { ($0.exerciseID, $0) }, uniquingKeysWith: { first, _ in first })
         case .failure(let error):
             NSLog("ExerciseDisplayNames resource unavailable: %@", String(describing: error))
             return [:]
@@ -102,19 +102,6 @@ extension ProgramExerciseDraft {
 extension ConfirmedDailyPlanExercise {
     var displayTitle: String { ExerciseDisplayNames.resolve(id: catalogExerciseID, rawName: catalogName).title }
 }
-
-extension CoachObservation {
-    var displayName: String { ExerciseDisplayNames.resolve(id: exerciseID, rawName: name).title }
-}
-
-extension CoachWeekActual {
-    var displayName: String { ExerciseDisplayNames.resolve(id: exerciseID, rawName: name).title }
-}
-
-extension CoachWeekCatalogItem {
-    var displayName: String { ExerciseDisplayNames.resolve(id: id, rawName: name).title }
-}
-
 
 enum ExerciseSelectionCatalog {
     private struct Member {
@@ -269,10 +256,6 @@ enum ExerciseSelectionCatalog {
             .init("8DE3EE03-A5A3-4767-954B-333D4BD17332", "站姿绳索夹胸", equipment: "龙门架", muscleGroup: "胸部")
         ], evidence: reviewEvidence),
         .init(members: [
-            .init("AC3D466D-64FC-49B3-B311-CABBD4F2A6DA", "Cable shoulder reverse pull", equipment: "龙门架"),
-            .init("67518BD0-1C2E-464C-8753-EB48E62581DB", "绳索反向飞鸟", equipment: "龙门架")
-        ], evidence: reviewEvidence),
-        .init(members: [
             .init("7E0AA555-3DC7-4B85-AC39-658B8C8785FB", "Cable arm curl", equipment: "未记录", muscleGroup: "手臂"),
             .init("5C90B598-3E9D-41DB-A698-598FFD10CFC9", "绳索弯举", equipment: "龙门架", muscleGroup: "手臂")
         ], evidence: reviewEvidence),
@@ -356,21 +339,51 @@ enum ExerciseSelectionCatalog {
     }
 
     static func options(in catalog: [Exercise], query: String, excluding ids: Set<UUID> = []) -> [Exercise] {
-        project(ExerciseCatalogService.search(catalog, query: query,
-            excludedExerciseIDs: expandedExclusions(ids, in: catalog)), in: catalog, excluding: ids)
-            .sorted {
-                let left = ExerciseCatalogService.pinyinSortKey(for: $0.name)
-                let right = ExerciseCatalogService.pinyinSortKey(for: $1.name)
-                return left == right ? $0.id.uuidString < $1.id.uuidString : left < right
+        let validGroups = validatedGroups(in: catalog)
+        let excluded = expandedExclusions(ids, groups: validGroups)
+        let projected = project(
+            ExerciseCatalogService.search(
+                catalog,
+                query: query,
+                excludedExerciseIDs: excluded
+            ),
+            in: catalog,
+            excluding: ids,
+            validGroups: validGroups
+        )
+        return projected
+            .map { (exercise: $0, isArchived: $0.isArchived, pinyin: ExerciseCatalogService.pinyinSortKey(for: $0.displayName), id: $0.id.uuidString) }
+            .sorted { lhs, rhs in
+                if lhs.isArchived != rhs.isArchived { return !lhs.isArchived }
+                if lhs.pinyin != rhs.pinyin { return lhs.pinyin < rhs.pinyin }
+                return lhs.id < rhs.id
             }
+            .map(\.exercise)
     }
 
     static func project(_ candidates: [Exercise], in catalog: [Exercise], excluding ids: Set<UUID> = []) -> [Exercise] {
-        let validGroups = validatedGroups(in: catalog)
+        project(candidates, in: catalog, excluding: ids, validGroups: validatedGroups(in: catalog))
+    }
+
+    private static func project(
+        _ candidates: [Exercise],
+        in catalog: [Exercise],
+        excluding ids: Set<UUID>,
+        validGroups: [ConfirmedGroup]
+    ) -> [Exercise] {
         let excluded = expandedExclusions(ids, groups: validGroups)
+        let byID = Dictionary(catalog.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var repByMemberID: [UUID: Exercise] = [:]
+        for group in validGroups {
+            if let rep = byID[group.representativeID] {
+                for member in group.members {
+                    repByMemberID[member.id] = rep
+                }
+            }
+        }
         var seen: Set<UUID> = []
         return candidates.compactMap { candidate in
-            let exercise = representative(for: candidate, in: catalog, groups: validGroups)
+            let exercise = repByMemberID[candidate.id] ?? candidate
             guard !excluded.contains(exercise.id), seen.insert(exercise.id).inserted else { return nil }
             return exercise
         }
@@ -384,17 +397,39 @@ enum ExerciseSelectionCatalog {
         expandedExclusions(ids, groups: validatedGroups(in: catalog))
     }
 
-    static func distinction(for exercise: Exercise, in catalog: [Exercise]) -> String? {
+    static func duplicateDisplayNames(in catalog: [Exercise]) -> Set<String> {
+        var counts: [String: Int] = [:]
+        for exercise in catalog where !exercise.isArchived {
+            counts[exercise.displayName, default: 0] += 1
+        }
+        return Set(counts.compactMap { $0.value > 1 ? $0.key : nil })
+    }
+
+    static func validatedGroupMemberIDs(in catalog: [Exercise]) -> Set<UUID> {
+        Set(validatedGroups(in: catalog).flatMap { $0.members.map(\.id) })
+    }
+
+    static func distinction(
+        for exercise: Exercise,
+        in catalog: [Exercise],
+        duplicateNames: Set<String>? = nil,
+        groupedMemberIDs: Set<UUID>? = nil
+    ) -> String? {
         let lateralRaise = exercise.id == UUID(uuidString: "5D749DD6-3353-4E6A-BCD8-2D071DC3BB23")
             && exercise.name == "哑铃站姿侧平举"
         let reverseFly = exercise.id == UUID(uuidString: "96A9EB0F-2A26-4EFF-8FCD-0241B9CC37A8")
             && exercise.name == "哑铃站姿反向飞鸟"
-        guard lateralRaise || reverseFly || catalog.contains(where: {
-            !$0.isArchived && $0.id != exercise.id && $0.displayName == exercise.displayName
-        }) else { return nil }
-        if validatedGroups(in: catalog).contains(where: { $0.members.contains(where: { $0.id == exercise.id }) }) {
-            return nil
+        let hasDuplicateName: Bool
+        if let duplicateNames {
+            hasDuplicateName = !exercise.isArchived && duplicateNames.contains(exercise.displayName)
+        } else {
+            hasDuplicateName = catalog.contains(where: {
+                !$0.isArchived && $0.id != exercise.id && $0.displayName == exercise.displayName
+            })
         }
+        guard lateralRaise || reverseFly || hasDuplicateName else { return nil }
+        let grouped = groupedMemberIDs ?? validatedGroupMemberIDs(in: catalog)
+        if grouped.contains(exercise.id) { return nil }
         if lateralRaise { return "当前定义待核对，暂时独立保留。双臂同时、交替或单臂做法需对照原记录。" }
         if reverseFly { return "当前定义待核对，暂时独立保留。俯身与胸托方式需对照原记录。" }
         if exercise.volumeUnit == .count { return "按次数记录 · 原名：\(exercise.name)" }

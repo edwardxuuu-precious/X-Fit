@@ -159,9 +159,10 @@ enum ConfirmedTrainingPlanService {
             existing.snapshot.confirmedImport?.packetSHA256 != packetSHA256 {
             conflicts.append("相同版本已有不同内容或来源")
         }
+        let packetZone = TimeZone(identifier: packet.timeZoneIdentifier) ?? .current
         let allSchedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
         let schedules = allSchedules.filter {
-            let day = TrainingScheduleDate.localDay($0)
+            let day = TrainingScheduleDate.localDay($0, timeZone: packetZone)
             return day >= packet.startLocalDay && day <= packet.endLocalDay
         }
         let ownIDs = try ConfirmedDailyTrainingPlanService.allowingOwnerReplacementDescendants(
@@ -170,7 +171,7 @@ enum ConfirmedTrainingPlanService {
             conflicts.append("该周已有其他日程，不自动覆盖或取消")
         }
         let sessions = try context.fetch(FetchDescriptor<WorkoutSession>()).filter {
-            let day = TrainingHistoryDate.localDay($0)
+            let day = TrainingHistoryDate.localDay($0, timeZone: packetZone)
             return day >= packet.startLocalDay && day <= packet.endLocalDay && $0.status != .discarded
         }
         if sessions.contains(where: { $0.scheduledWorkoutID.map { !ownIDs.contains($0) } ?? true }) {
@@ -475,16 +476,11 @@ enum ConfirmedTrainingPlanService {
                 weekly.append((revision, record))
             }
         }
-        return ConfirmedScheduleAdjustmentCapture(daily: daily,
-            rope: try ConfirmedDailyTrainingPlanService.verifiedRopeSchedule(schedule, in: context), weekly: weekly)
+        return ConfirmedScheduleAdjustmentCapture(daily: daily, weekly: weekly)
     }
 
     static func appendScheduleAdjustment(_ schedule: ScheduledWorkout, capture: ConfirmedScheduleAdjustmentCapture,
                                          kind: String, in context: ModelContext? = nil) throws {
-        if let before = capture.rope {
-            guard let context else { throw ConfirmedTrainingPlanError.conflict("跳绳调整缺少事务上下文") }
-            try ConfirmedDailyTrainingPlanService.appendRopeScheduleAdjustment(schedule, before: before, kind: kind, in: context)
-        }
         if let before = capture.daily {
             try ConfirmedDailyTrainingPlanService.appendScheduleAdjustment(schedule, before: before, kind: kind)
         }

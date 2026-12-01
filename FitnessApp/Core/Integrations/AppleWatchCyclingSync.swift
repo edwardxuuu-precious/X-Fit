@@ -100,7 +100,7 @@ struct AppleWatchCyclingFile {
         var resourceValues = URLResourceValues()
         resourceValues.isExcludedFromBackup = true
         try directory.setResourceValues(resourceValues)
-        try JSONEncoder().encode(state).write(to: url, options: [.atomic, .completeFileProtection])
+        try JSONEncoder().encode(state).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 }
 
@@ -141,6 +141,7 @@ final class AppleWatchCyclingSync {
     private var authorizationID: UUID?
     private var refreshID: UUID?
     private(set) var status: Status = .idle
+    private var cachedSortedRides: [AppleWatchRide] = []
 
     init(reader: any AppleWatchCyclingReading, file: AppleWatchCyclingFile?,
          now: @escaping () -> Date = { .now }, timeZone: @escaping () -> TimeZone = { .current }) {
@@ -150,17 +151,20 @@ final class AppleWatchCyclingSync {
         self.timeZone = timeZone
         self.needsLoad = file != nil
         do { try loadIfNeeded() } catch { status = .storageUnavailable }
+        rebuildSortedRides()
     }
 
     var isEnabled: Bool { state.enabledFrom != nil }
     var isRequestingAuthorization: Bool { authorizationID != nil }
-    var rides: [AppleWatchRide] {
-        state.rides.values.sorted {
+    var rides: [AppleWatchRide] { cachedSortedRides }
+    var choices: [UUID: AppleWatchRideChoice] { state.choices }
+
+    private func rebuildSortedRides() {
+        cachedSortedRides = state.rides.values.sorted {
             if $0.startDate != $1.startDate { return $0.startDate > $1.startDate }
             return $0.id.uuidString < $1.id.uuidString
         }
     }
-    var choices: [UUID: AppleWatchRideChoice] { state.choices }
 
     func setEnabled(_ enabled: Bool) async throws {
         try loadIfNeeded()
@@ -254,6 +258,7 @@ final class AppleWatchCyclingSync {
         guard needsLoad, let file else { return }
         do {
             state = try file.load()
+            rebuildSortedRides()
             needsLoad = false
             status = .idle
         } catch {
@@ -266,5 +271,6 @@ final class AppleWatchCyclingSync {
         guard state != next else { return }
         try file?.save(next)
         state = next
+        rebuildSortedRides()
     }
 }

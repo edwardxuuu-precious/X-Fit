@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 enum MealExchangeOperation: String, Codable {
-    case exportWeek, applyReview, importNotes, previewTravelWeek, applyTravelWeek
+    case exportWeek, applyReview, importNotes
     case previewTrainingPlan, applyTrainingPlan, readTrainingPlan
     case previewDailyTrainingPlan, applyDailyTrainingPlan, readDailyTrainingPlan
     case correctHistoricalExercise
@@ -36,8 +36,7 @@ struct MealExchangeRequest: Codable {
                   let start = MealLocalDay.date(startLocalDay, timeZone: utc),
                   let end = MealLocalDay.date(endLocalDay, timeZone: utc),
                   end.timeIntervalSince(start) == 6 * 86_400 else { throw MealExchangeError.invalidRequest }
-        case .previewTravelWeek: break
-        case .applyReview, .importNotes, .applyTravelWeek, .previewTrainingPlan, .applyTrainingPlan, .readTrainingPlan,
+        case .applyReview, .importNotes, .previewTrainingPlan, .applyTrainingPlan, .readTrainingPlan,
              .previewDailyTrainingPlan, .applyDailyTrainingPlan, .readDailyTrainingPlan, .correctHistoricalExercise:
             guard let payloadFileName, Self.isSafeFileName(payloadFileName),
                   let approvedSHA256, approvedSHA256.count == 64,
@@ -85,7 +84,6 @@ enum MealExchangeService {
         let output = documents.appendingPathComponent("MealExchange", isDirectory: true)
             .appendingPathComponent(request.id.uuidString.lowercased(), isDirectory: true)
         guard output.resolvingSymlinksInPath().path == output.standardizedFileURL.path else { throw MealExchangeError.unsafePath }
-        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         do {
             try request.validate()
             let message: String
@@ -123,15 +121,6 @@ enum MealExchangeService {
                         ? (version == 2 ? "已更正 1 个历史动作并补入 4 组实际，原组 ID 保留。" : "已纠正 1 个历史动作，原组记录保持。")
                         : "该历史动作已按同一确认内容纠正，无新增修改。"
                 }
-            case .previewTravelWeek:
-                let preview = try ConfirmedTravelWeekService.preview(in: context)
-                try write(preview, to: output.appendingPathComponent("travel-preview.json"))
-                message = "已生成旅行周写入预览；未修改训练。"
-            case .applyTravelWeek:
-                let preview = try decoder.decode(ConfirmedTravelWeekPreview.self, from: payload(request, documents: documents))
-                let result = try ConfirmedTravelWeekService.apply(expectedPreview: preview, in: context)
-                try write(result, to: output.appendingPathComponent("travel-result.json"))
-                message = "已写入已确认旅行周训练；保留历史完成记录。"
             case .previewTrainingPlan:
                 let packet = try decoder.decode(ConfirmedTrainingPlanPacket.self, from: payload(request, documents: documents))
                 let preview = try ConfirmedTrainingPlanService.preview(packet, in: context)
@@ -210,6 +199,7 @@ enum MealExchangeService {
     }
 
     private static func write<T: Encodable>(_ value: T, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -453,6 +443,7 @@ enum HistoricalExerciseCorrectionService {
                 snapshot.performanceNotes = expected.performanceNotes
                 for log in logs { log.exerciseID = expected.exerciseID }
                 if let createdExercise { context.delete(createdExercise) }
+                context.rollback()
             }
             context.autosaveEnabled = previousAutosave
         }
@@ -863,7 +854,6 @@ extension HistoricalExerciseCorrectionService {
         if targets.isEmpty {
             let exercise = Exercise(id: target.id, name: target.name, muscleGroup: target.muscleGroup,
                 equipment: target.equipment, isBuiltIn: false, notes: target.notes, volumeUnit: target.volumeUnit)
-            ExerciseTerminologyService.stageCandidate(for: exercise)
             context.insert(exercise)
         }
         for (snapshot, logs) in pending {

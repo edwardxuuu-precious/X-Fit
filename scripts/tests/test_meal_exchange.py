@@ -85,6 +85,33 @@ class MealExchangeTests(unittest.TestCase):
                 exchange.materialize_photos({"schemaVersion": 1, "meals": [{"photos": [asset, asset]}]}, Path(folder) / "bad")
             self.assertFalse((Path(folder) / "bad").exists())
 
+    def test_retry_cleans_stale_result_directory_before_recopying(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            output = root / "out"
+            attempts = {"count": 0}
+
+            def device_boundary(arguments, receipt):
+                if arguments[:2] == ["copy", "from"]:
+                    attempts["count"] += 1
+                    result = output / "result"
+                    self.assertFalse(result.exists(), "retry must remove stale result dir before copy")
+                    result.mkdir()
+                    if attempts["count"] >= 2:
+                        request = json.loads((output / "request.json").read_text())
+                        (result / "receipt.json").write_text(json.dumps({
+                            "requestID": request["id"], "status": "completed", "message": "ok on retry"
+                        }))
+                return {}
+
+            arguments = ["xfit-meal-exchange.py", "export", "--device", "isolated-device",
+                         "--output", str(output), "--week-start", "2026-09-21"]
+            with patch.object(sys, "argv", arguments), \
+                 patch.object(exchange, "device_command", side_effect=device_boundary), \
+                 patch.object(exchange.time, "sleep"):
+                exchange.main()
+            self.assertEqual(attempts["count"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

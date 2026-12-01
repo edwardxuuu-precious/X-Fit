@@ -21,26 +21,7 @@ final class WorkoutExerciseOrderUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["动作详情"].waitForExistence(timeout: 5))
         reveal(explanation, in: app); explanation.tap()
         XCTAssertTrue(app.navigationBars["动作说明"].waitForExistence(timeout: 5))
-        let candidate = app.buttons["动作说明候选-0025"]
-        reveal(candidate, in: app); XCTAssertTrue(candidate.exists); candidate.tap()
-        XCTAssertTrue(app.staticTexts["动作说明中文名"].waitForExistence(timeout: 5))
-        let play = app.buttons["播放动作演示"]
-        reveal(play, in: app); XCTAssertTrue(play.exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Goulart")).firstMatch.exists)
-        play.tap()
-        let ready = app.staticTexts["动作演示已就绪"]
-        let unavailable = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "视频暂时无法播放")).firstMatch
-        for _ in 0..<3 {
-            if ready.exists || unavailable.exists { break }
-            let origin = app.coordinate(withNormalizedOffset: .zero)
-            let from = origin.withOffset(CGVector(dx: app.frame.minX + 8, dy: app.frame.midY + 60))
-            let to = origin.withOffset(CGVector(dx: app.frame.minX + 8, dy: app.frame.midY - 60))
-            from.press(forDuration: 0.01, thenDragTo: to)
-        }
-        let playbackResult = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true"), object: ready)
-        if XCTWaiter.wait(for: [playbackResult], timeout: 22) != .completed {
-            XCTAssertTrue(unavailable.exists, "网络不可用时应显示文字保底及重试，而不是一直空白")
-        }
+        XCTAssertTrue(app.staticTexts["怎么做"].waitForExistence(timeout: 5))
         app.buttons["完成"].firstMatch.tap()
         XCTAssertTrue(weight.waitForExistence(timeout: 5))
         XCTAssertTrue((weight.value as? String ?? "").contains("27.5"))

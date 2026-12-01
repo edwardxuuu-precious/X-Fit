@@ -22,8 +22,7 @@ struct CardioWorkoutRecordSheet: View {
         seconds != nil && (level.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || parsedLevel.map { $0 >= 0 } == true)
     }
     private func number(_ text: String) -> Double? {
-        guard let value = Double(text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")), value.isFinite else { return nil }
-        return value
+        TrainingNumericInput.parseDecimal(text)
     }
     var body: some View {
         let summary = CardioWorkoutPresentation.plan(schedule)
@@ -44,7 +43,8 @@ struct CardioWorkoutRecordSheet: View {
                 }
             } footer: {
                 if let error { Text(error).foregroundStyle(.red).accessibilityIdentifier("有氧-错误") }
-                Button { save() } label: { EditorialPrimary(title: "保存记录", icon: "checkmark") }
+                Button("保存记录") { save() }
+                    .buttonStyle(SprintPrimaryButtonStyle())
                     .disabled(!valid).accessibilityIdentifier("有氧-保存实际")
             }
                 .navigationTitle(editingSessionID == nil ? "记录有氧" : "修改有氧记录")
@@ -61,9 +61,14 @@ struct CardioWorkoutRecordSheet: View {
     private func loadActual() {
         guard let id = editingSessionID else { return }
         do {
-            guard let session = try context.fetch(FetchDescriptor<WorkoutSession>()).first(where: { $0.id == id }),
-                  let summary = CardioWorkoutPresentation.actual(session,
-                    exercises: try context.fetch(FetchDescriptor<SessionExercise>()), logs: try context.fetch(FetchDescriptor<SetLog>())) else { return }
+            var sessionRequest = FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.id == id })
+            sessionRequest.fetchLimit = 1
+            guard let session = try context.fetch(sessionRequest).first,
+                  let summary = CardioWorkoutPresentation.actual(
+                    session,
+                    exercises: try context.fetch(FetchDescriptor<SessionExercise>(predicate: #Predicate { $0.sessionID == id })),
+                    logs: try context.fetch(FetchDescriptor<SetLog>(predicate: #Predicate { $0.sessionID == id }))
+                  ) else { return }
             if let seconds = summary.durationSeconds { minutes = TrainingFormatters.weight(Double(seconds) / 60) }
             level = summary.level.map { TrainingFormatters.weight($0) } ?? ""
         } catch { self.error = error.localizedDescription }
@@ -99,29 +104,51 @@ struct CardioWorkoutSummaryView: View {
             if let session = sessions.first, session.status == .completed,
                let summary = CardioWorkoutPresentation.actual(session, exercises: exercises, logs: logs) {
                 let schedule = schedules.first { $0.id == session.scheduledWorkoutID }
+                let dateText = TrainingHistoryDate.displayDate(session, schedule: schedule)
+                    .formatted(.dateTime.year().month().day().weekday(.abbreviated).locale(Locale(identifier: "zh_CN")))
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
-                        SprintPageHeader(title: summary.title, icon: summary.symbolName, subtitle: "已完成")
-                        Text(TrainingHistoryDate.displayDate(session, schedule: schedule), format: .dateTime.year().month().day().weekday(.wide))
-                            .font(.subheadline).foregroundStyle(AppTheme.secondaryText)
-                        (dynamicTypeSize.isAccessibilitySize
-                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))) {
-                            Text(summary.durationValue).font(.title.bold().italic()).monospacedDigit()
-                            Text(summary.durationUnit).font(.caption).foregroundStyle(AppTheme.secondaryText)
-                            if let level = summary.level {
-                                Text("Level").font(.caption).foregroundStyle(AppTheme.secondaryText)
-                                Text(TrainingFormatters.weight(level)).font(.title.bold().italic()).monospacedDigit()
+                    VStack(alignment: .leading, spacing: 20) {
+                        SprintContextHeader(
+                            eyebrow: dateText,
+                            eyebrowIcon: "calendar",
+                            title: summary.title,
+                            subtitle: "已完成",
+                            trailingSymbol: summary.symbolName
+                        )
+                        VStack(alignment: .leading, spacing: 10) {
+                            (dynamicTypeSize.isAccessibilitySize
+                                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 14))) {
+                                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                    Text(summary.durationValue).font(.title.bold()).monospacedDigit()
+                                    Text(summary.durationUnit).font(.caption).foregroundStyle(AppTheme.secondaryText)
+                                }
+                                if let level = summary.level {
+                                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                        Text("Level").font(.caption).foregroundStyle(AppTheme.secondaryText)
+                                        Text(TrainingFormatters.weight(level)).font(.title.bold()).monospacedDigit()
+                                    }
+                                }
                             }
-                        }.accessibilityElement(children: .ignore).accessibilityLabel(summary.label)
+                            .accessibilityElement(children: .ignore).accessibilityLabel(summary.label)
                             .accessibilityIdentifier("有氧-实际摘要")
-                        if !session.notes.isEmpty { Text(session.notes).font(.subheadline) }
-                        if let schedule {
-                            Button { editing = true } label: { EditorialRow(title: "修改记录", icon: "pencil") }
-                                .accessibilityIdentifier("有氧-修改记录")
-                                .sheet(isPresented: $editing) { CardioWorkoutRecordSheet(schedule: schedule, editingSessionID: session.id) }
+                            if !session.notes.isEmpty {
+                                Text(session.notes).font(.subheadline).foregroundStyle(AppTheme.secondaryText)
+                            }
                         }
-                    }.padding(23)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .softCardSurface(padding: 18)
+                        if let schedule {
+                            Button { editing = true } label: {
+                                EditorialRow(title: "修改记录", icon: "pencil", showsDivider: false)
+                            }
+                            .borderedCardSurface(padding: 16)
+                            .accessibilityIdentifier("有氧-修改记录")
+                            .sheet(isPresented: $editing) { CardioWorkoutRecordSheet(schedule: schedule, editingSessionID: session.id) }
+                        }
+                    }
+                    .padding(.horizontal, AppTheme.pageMargin)
+                    .padding(.vertical, 18)
                 }.sprintPage().buttonStyle(.plain)
             } else { ContentUnavailableView("未找到有氧记录", systemImage: "figure.indoor.cycle") }
         }.navigationTitle("训练总结").navigationBarTitleDisplayMode(.inline)
@@ -143,36 +170,69 @@ struct AddCardioWorkoutSheet: View {
     private var choices: [Exercise] {
         exercises.filter { !$0.isArchived && $0.id != CardioWorkoutService.outdoorCyclingID && $0.name != "户外骑行"
             && CardioWorkoutPresentation.symbol(name: $0.name, muscle: $0.muscleGroup, equipment: $0.equipment, unit: $0.volumeUnit) != nil }
-            .sorted { $0.name < $1.name }
+            .sorted { $0.displayName < $1.displayName }
+    }
+    private var trimmedMinutes: String {
+        minutes.trimmingCharacters(in: .whitespacesAndNewlines)
     }
     private var seconds: Int? {
-        guard let value = Double(minutes.replacingOccurrences(of: ",", with: ".")), value.isFinite,
+        guard let value = TrainingNumericInput.parseDecimal(minutes),
               value > 0, value <= 1440 else { return nil }
         let result = Int((value * 60).rounded())
         return result > 0 ? result : nil
     }
     var body: some View {
         NavigationStack {
-            Form {
-                Picker("运动", selection: $exerciseID) {
-                    Text("户外骑行").tag(CardioWorkoutService.outdoorCyclingID)
-                    ForEach(choices) { Text($0.name).tag($0.id) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    SprintFormSection(title: "运动项目") {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack {
+                                Text("运动").font(.subheadline)
+                                Spacer(minLength: 12)
+                                Picker("运动", selection: $exerciseID) {
+                                    Text("户外骑行").tag(CardioWorkoutService.outdoorCyclingID)
+                                    ForEach(choices) { Text($0.displayName).tag($0.id) }
+                                }
+                                .labelsHidden()
+                                .pickerStyle(.menu)
+                            }
+                            .frame(minHeight: 44)
+                            .overlay(alignment: .bottom) { Rectangle().fill(AppTheme.line).frame(height: 0.5) }
+                            TextField("名称（选填）", text: $title)
+                                .trainingEntryField(label: "名称（选填）")
+                            TextField("计划时长（分钟，选填）", text: $minutes)
+                                .keyboardType(.decimalPad)
+                                .trainingEntryField(label: "计划时长（分钟，选填）")
+                        }
+                        .padding(16)
+                    }
+                    if let error {
+                        Text(error)
+                            .font(.caption).foregroundStyle(.red)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Button("添加运动") { save() }
+                        .buttonStyle(SprintPrimaryButtonStyle())
+                        .disabled(saving || (!trimmedMinutes.isEmpty && seconds == nil))
                 }
-                TextField("名称（选填）", text: $title)
-                TextField("计划时长（分钟，选填）", text: $minutes).keyboardType(.decimalPad)
-                if let error { Text(error).foregroundStyle(.red) }
-                Button("添加运动") { save() }
-                    .buttonStyle(SprintPrimaryButtonStyle())
-                    .disabled(saving || (!minutes.isEmpty && seconds == nil))
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
+                .padding(.horizontal, AppTheme.pageMargin)
+                .padding(.vertical, 18)
             }
+            .scrollDismissesKeyboard(.interactively)
             .sprintPage()
             .navigationTitle("添加有氧").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") { KeyboardDismissal.dismiss() }
+                }
+            }
         }
     }
     private func save() {
+        KeyboardDismissal.dismiss()
         saving = true
         do {
             _ = try CardioWorkoutService.append(date: date, exerciseID: exerciseID, name: title, targetSeconds: seconds, in: context)

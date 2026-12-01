@@ -32,17 +32,6 @@ struct ExerciseTechniqueCatalog: Decodable {
         let hidesArtwork: Bool?
     }
 
-    struct ExternalEntry: Decodable {
-        struct DemonstrationVerification: Decodable {
-            let observation: String
-        }
-
-        let steps: [String]?
-        let details: [String]
-        let cautions: [String]
-        let verifiedDemonstration: DemonstrationVerification?
-    }
-
     struct StarterEntry: Decodable {
         let equipment: String
         let guide: ExerciseTechniqueGuide
@@ -50,13 +39,10 @@ struct ExerciseTechniqueCatalog: Decodable {
 
     let personal: [String: PersonalEntry]
     let starter: [String: StarterEntry]?
-    let external: [String: ExternalEntry]
-    let externalCommit: String?
     let unresolvedPersonal: [String: String]
-    let unresolvedExternal: [String: String]
 
-    static let bundled = (try? load()) ?? Self(personal: [:], starter: nil, external: [:], externalCommit: nil,
-                                               unresolvedPersonal: [:], unresolvedExternal: [:])
+    static let bundled = (try? load()) ?? Self(personal: [:], starter: nil, unresolvedPersonal: [:])
+    private static let completePersonalByID: [String: PersonalEntry] = bundled.personal.filter { $0.value.guide.isComplete }
 
     static func load(bundle: Bundle = .main) throws -> Self {
         guard let url = bundle.url(forResource: "ExerciseTechniqueCatalog", withExtension: "json") else {
@@ -66,9 +52,23 @@ struct ExerciseTechniqueCatalog: Decodable {
     }
 
     func personalEntry(id: UUID?, rawName: String, equipment: String) -> PersonalEntry? {
-        guard let id, let entry = personal[id.uuidString], entry.guide.isComplete,
+        guard let id, let entry = personal[id.uuidString],
+              entry.names.contains(rawName), equipment.isEmpty || entry.equipment == equipment,
+              entry.guide.isComplete else { return nil }
+        return entry
+    }
+
+    static func bundledPersonalEntry(id: UUID?, rawName: String, equipment: String) -> PersonalEntry? {
+        guard let id, let entry = completePersonalByID[id.uuidString],
               entry.names.contains(rawName), equipment.isEmpty || entry.equipment == equipment else { return nil }
         return entry
+    }
+
+    static func bundledHidesArtwork(id: UUID, rawName: String) -> Bool {
+        guard let entry = completePersonalByID[id.uuidString],
+              entry.hidesArtwork == true,
+              entry.names.contains(rawName) else { return false }
+        return true
     }
 
     func personalIssue(id: UUID?) -> String? {
@@ -78,23 +78,5 @@ struct ExerciseTechniqueCatalog: Decodable {
     func starterGuide(name: String, equipment: String) -> ExerciseTechniqueGuide? {
         guard let entry = starter?[name], entry.equipment == equipment, entry.guide.isComplete else { return nil }
         return entry.guide
-    }
-
-    func externalGuide(for entry: ExternalExerciseEntry) -> ExerciseTechniqueGuide? {
-        guard externalCommit == ExternalExerciseCatalogService.expectedCommit,
-              unresolvedExternal[entry.sourceID] == nil, let content = external[entry.sourceID],
-              !entry.needsReview || (content.steps != nil && content.verifiedDemonstration != nil) else { return nil }
-        let guide = ExerciseTechniqueGuide(steps: content.steps ?? entry.stepsZH, details: content.details, cautions: content.cautions)
-        return guide.isComplete ? guide : nil
-    }
-
-    func externalReviewObservation(for entry: ExternalExerciseEntry) -> String? {
-        guard externalGuide(for: entry) != nil else { return nil }
-        return external[entry.sourceID]?.verifiedDemonstration?.observation
-    }
-
-    func externalIssue(for entry: ExternalExerciseEntry) -> String? {
-        unresolvedExternal[entry.sourceID]
-            ?? (entry.needsReview && externalReviewObservation(for: entry) == nil ? entry.reviewNote : nil)
     }
 }

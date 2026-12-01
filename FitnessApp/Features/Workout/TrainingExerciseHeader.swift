@@ -14,6 +14,7 @@ struct TrainingExerciseHeader<Actions: View>: View {
     var identifier = ""
     var titleIdentifier = ""
     var spokenTitle: String? = nil
+    var accessibilityHintText: String = ""
     var announcesExpansion = false
     let onToggle: () -> Void
     @ViewBuilder let actions: () -> Actions
@@ -54,6 +55,7 @@ struct TrainingExerciseHeader<Actions: View>: View {
             }
             .buttonStyle(.plain).disabled(disabled)
             .accessibilityLabel(spokenTitle ?? title)
+            .accessibilityHint(accessibilityHintText)
             .accessibilityValue(announcesExpansion ? (expanded ? "已展开" : "已收起") : "")
             .accessibilityIdentifier(identifier)
             actions()
@@ -150,18 +152,28 @@ struct TrainingRecordLayout<Fields: View, Footer: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(date, format: .dateTime.year().month().day())
-                    .font(.subheadline).foregroundStyle(AppTheme.secondaryText)
+                HStack(spacing: 5) {
+                    Image(systemName: "calendar").font(.caption).accessibilityHidden(true)
+                    Text(date, format: .dateTime.year().month().day()).font(.caption.weight(.medium))
+                }.foregroundStyle(AppTheme.secondaryText)
                 TrainingExerciseHeader(exerciseID: nil, name: name, title: name, symbol: symbol,
                     expanded: expanded, identifier: "训练记录-动作", announcesExpansion: true,
                     onToggle: { expanded.toggle() }) { EmptyView() }
                 if expanded {
-                    Text("实际完成").font(.subheadline.weight(.semibold))
+                    Text("实际完成").font(.subheadline.weight(.semibold)).foregroundStyle(AppTheme.secondaryText)
                     fields()
                 }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, AppTheme.pageMargin).padding(.vertical, 18)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 8) {
                 footer()
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(23)
-        }.scrollDismissesKeyboard(.interactively).sprintPage()
+            }
+            .padding(.horizontal, AppTheme.pageMargin)
+            .padding(.vertical, 12)
+            .background(AppTheme.background)
+        }
+        .scrollDismissesKeyboard(.interactively).sprintPage()
     }
 }
 

@@ -6,6 +6,8 @@ private struct HistoricalSetDraft: Identifiable {
     var existingLogID: UUID?
     var weight: Double = 0
     var reps: Int = 10
+    var weightText: String
+    var repsText: String
     var rir: Int?
     var weightSide: MeasurementSide = .bilateral
     var repsSide: MeasurementSide = .bilateral
@@ -23,6 +25,8 @@ private struct HistoricalSetDraft: Identifiable {
         self.existingLogID = existingLogID
         self.weight = weight
         self.reps = reps
+        self.weightText = TrainingFormatters.weight(weight)
+        self.repsText = String(reps)
         self.rir = rir
         self.weightSide = weightSide
         self.repsSide = repsSide
@@ -90,15 +94,14 @@ struct HistoricalWorkoutEntryView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                DatePicker(
-                    scheduleID == nil ? "开始时间" : "具体开始时间",
-                    selection: $startedAt,
-                    in: Date.now.addingDays(-3_650)...Date.now,
-                    displayedComponents: scheduleID == nil ? [.date, .hourAndMinute] : [.hourAndMinute]
-                )
-                .opacity(hasExactStartTime ? 1 : 0)
-                .frame(height: hasExactStartTime ? nil : 0)
-                .disabled(!hasExactStartTime)
+                if hasExactStartTime {
+                    DatePicker(
+                        scheduleID == nil ? "开始时间" : "具体开始时间",
+                        selection: $startedAt,
+                        in: Date.now.addingDays(-3_650)...Date.now,
+                        displayedComponents: scheduleID == nil ? [.date, .hourAndMinute] : [.hourAndMinute]
+                    )
+                }
                 if scheduleID != nil {
                     Toggle("知道训练时长", isOn: $hasDuration)
                 }
@@ -117,9 +120,10 @@ struct HistoricalWorkoutEntryView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                let exerciseCatalog = ExerciseIdentityIndex.resolvedCatalog(exercises)
                 ForEach($drafts) { $draft in
-                    if let exercise = exercises.first(where: { $0.id == draft.exerciseID }) {
-                    HistoricalExerciseEditor(
+                    if let exercise = exerciseCatalog[draft.exerciseID] {
+                        HistoricalExerciseEditor(
                             draft: $draft,
                             exercise: exercise,
                             onDelete: {
@@ -198,9 +202,46 @@ struct HistoricalWorkoutEntryView: View {
         )
     }
 
+    private func parseDraftSets() -> [(HistoricalExerciseDraft, [(HistoricalSetDraft, Double, Int)])]? {
+        let exerciseCatalog = ExerciseIdentityIndex.resolvedCatalog(exercises)
+        var parsed: [(HistoricalExerciseDraft, [(HistoricalSetDraft, Double, Int)])] = []
+        for draft in drafts {
+            let exercise = exerciseCatalog[draft.exerciseID]
+            let recordsNumericLoad = exercise?.volumeUnit.recordsNumericLoad ?? true
+            var parsedSets: [(HistoricalSetDraft, Double, Int)] = []
+            for (index, setDraft) in draft.sets.enumerated() {
+                let weight: Double
+                if recordsNumericLoad {
+                    let trimmedWeight = setDraft.weightText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if trimmedWeight.isEmpty {
+                        weight = 0
+                    } else if let value = TrainingNumericInput.parseDecimal(trimmedWeight), value.isFinite, value >= 0 {
+                        weight = value
+                    } else {
+                        errorMessage = "\(exercise?.displayName ?? "动作") 第 \(index + 1) 组请输入有效的非负数值。"
+                        return nil
+                    }
+                } else {
+                    weight = setDraft.weight
+                }
+
+                let trimmedReps = setDraft.repsText.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard let reps = Int(trimmedReps), reps >= 1 else {
+                    errorMessage = "\(exercise?.displayName ?? "动作") 第 \(index + 1) 组请输入至少为 1 的整数。"
+                    return nil
+                }
+                parsedSets.append((setDraft, weight, reps))
+            }
+            parsed.append((draft, parsedSets))
+        }
+        return parsed
+    }
+
     private func save() {
+        KeyboardDismissal.dismiss()
+        guard let parsedDrafts = parseDraftSets() else { return }
         if let scheduleID {
-            saveScheduled(scheduleID: scheduleID)
+            saveScheduled(scheduleID: scheduleID, parsedDrafts: parsedDrafts)
             return
         }
         let input = HistoricalWorkoutInput(
@@ -208,17 +249,21 @@ struct HistoricalWorkoutEntryView: View {
             startedAt: startedAt,
             durationMinutes: durationMinutes,
             notes: notes,
-            exercises: drafts.map { draft in
+            exercises: parsedDrafts.map { draft, sets in
                 HistoricalExerciseInput(
                     exerciseID: draft.exerciseID,
-                    sets: draft.sets.map {
+                    sets: sets.map { setDraft, weight, reps in
                         HistoricalSetInput(
-                            weight: $0.weight,
-                            reps: $0.reps,
-                            rir: $0.rir
+                            weight: weight,
+                            reps: reps,
+                            rir: setDraft.rir,
+                            weightSide: setDraft.weightSide,
+                            repsSide: setDraft.repsSide
                         )
                     },
-                    performanceNotes: draft.notes
+                    performanceNotes: draft.notes,
+                    feeling: draft.feeling,
+                    isWarmup: draft.isWarmup
                 )
             }
         )
@@ -278,7 +323,10 @@ struct HistoricalWorkoutEntryView: View {
         }
     }
 
-    private func saveScheduled(scheduleID: UUID) {
+    private func saveScheduled(
+        scheduleID: UUID,
+        parsedDrafts: [(HistoricalExerciseDraft, [(HistoricalSetDraft, Double, Int)])]
+    ) {
         let input = ScheduledWorkoutBackfillInput(
             scheduleID: scheduleID,
             existingSessionID: existingSessionID,
@@ -287,18 +335,18 @@ struct HistoricalWorkoutEntryView: View {
             startedAt: hasExactStartTime ? startedAt : nil,
             durationMinutes: hasDuration ? durationMinutes : nil,
             notes: notes,
-            exercises: drafts.map { draft in
+            exercises: parsedDrafts.map { draft, sets in
                 ScheduledWorkoutBackfillExerciseInput(
                     existingSnapshotID: draft.existingSnapshotID,
                     exerciseID: draft.exerciseID,
-                    sets: draft.sets.map {
+                    sets: sets.map { setDraft, weight, reps in
                         ScheduledWorkoutBackfillSetInput(
-                            existingLogID: $0.existingLogID,
-                            weight: $0.weight,
-                            reps: $0.reps,
-                            rir: $0.rir,
-                            weightSide: $0.weightSide,
-                            repsSide: $0.repsSide
+                            existingLogID: setDraft.existingLogID,
+                            weight: weight,
+                            reps: reps,
+                            rir: setDraft.rir,
+                            weightSide: setDraft.weightSide,
+                            repsSide: setDraft.repsSide
                         )
                     },
                     performanceNotes: draft.notes,
@@ -377,70 +425,8 @@ private struct HistoricalExerciseEditor: View {
             .font(.caption)
             .foregroundStyle(.secondary)
 
-            ForEach(Array(draft.sets.indices), id: \.self) { index in
-                VStack(spacing: 8) {
-                    HStack {
-                        Text("\(index + 1)")
-                            .font(.subheadline.bold().monospacedDigit())
-                            .frame(width: 24)
-                        if exercise.volumeUnit.recordsNumericLoad {
-                            TextField(
-                                exercise.volumeUnit.symbol,
-                                value: $draft.sets[index].weight,
-                                format: .number.precision(.fractionLength(0...3))
-                            )
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.center)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(minHeight: 44)
-                            .frame(maxWidth: .infinity)
-                        } else if exercise.volumeUnit == .bodyweight {
-                            Text("自重")
-                                .font(.caption.bold())
-                                .foregroundStyle(AppTheme.ink)
-                                .frame(maxWidth: .infinity)
-                        }
-
-                        TextField(
-                            exercise.volumeUnit.recordsSingleAmount
-                                ? exercise.volumeUnit.inputTitle
-                                : exercise.volumeUnit.repetitionTitle,
-                            value: $draft.sets[index].reps,
-                            format: .number
-                        )
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.center)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(minHeight: 44)
-                            .frame(maxWidth: .infinity)
-                            .accessibilityIdentifier(
-                                "历史补录-\(exercise.name)-第\(index + 1)组-\(exercise.volumeUnit.inputTitle)"
-                            )
-
-                    }
-
-                    if exercise.volumeUnit.usesMeasurementSide {
-                        HStack(spacing: 12) {
-                            Menu {
-                                ForEach(MeasurementSide.allCases) { side in
-                                    Button(side.title) { draft.sets[index].weightSide = side }
-                                }
-                            } label: {
-                                Label("重量：\(draft.sets[index].weightSide.title)", systemImage: "scalemass")
-                            }
-                            Menu {
-                                ForEach(MeasurementSide.allCases) { side in
-                                    Button(side.title) { draft.sets[index].repsSide = side }
-                                }
-                            } label: {
-                                Label("次数：\(draft.sets[index].repsSide.title)", systemImage: "repeat")
-                            }
-                        }
-                        .font(.caption)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-
-                }
+            ForEach(Array(draft.sets.enumerated()), id: \.element.id) { index, setDraft in
+                setRow(setID: setDraft.id, number: index + 1)
             }
 
             Toggle("作为热身组", isOn: $draft.isWarmup)
@@ -455,6 +441,101 @@ private struct HistoricalExerciseEditor: View {
                 .lineLimit(2...4)
         }
         .padding(.vertical, 6)
+    }
+
+    @ViewBuilder
+    private func setRow(setID: UUID, number: Int) -> some View {
+        let weightTextBinding = Binding<String>(
+            get: {
+                guard let index = draft.sets.firstIndex(where: { $0.id == setID }) else { return "0" }
+                return draft.sets[index].weightText
+            },
+            set: { newValue in
+                guard let index = draft.sets.firstIndex(where: { $0.id == setID }) else { return }
+                draft.sets[index].weightText = newValue
+                if let parsed = TrainingNumericInput.parseDecimal(newValue), parsed.isFinite, parsed >= 0 {
+                    draft.sets[index].weight = parsed
+                }
+            }
+        )
+        let repsTextBinding = Binding<String>(
+            get: {
+                guard let index = draft.sets.firstIndex(where: { $0.id == setID }) else { return "10" }
+                return draft.sets[index].repsText
+            },
+            set: { newValue in
+                guard let index = draft.sets.firstIndex(where: { $0.id == setID }) else { return }
+                draft.sets[index].repsText = newValue
+                if let parsed = Int(newValue.trimmingCharacters(in: .whitespacesAndNewlines)), parsed >= 1 {
+                    draft.sets[index].reps = parsed
+                }
+            }
+        )
+        let weightSideTitle = draft.sets.first(where: { $0.id == setID })?.weightSide.title ?? MeasurementSide.bilateral.title
+        let repsSideTitle = draft.sets.first(where: { $0.id == setID })?.repsSide.title ?? MeasurementSide.bilateral.title
+
+        VStack(spacing: 8) {
+            HStack {
+                Text("\(number)")
+                    .font(.subheadline.bold().monospacedDigit())
+                    .frame(width: 24)
+                if exercise.volumeUnit.recordsNumericLoad {
+                    TextField(exercise.volumeUnit.symbol, text: weightTextBinding)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.center)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minHeight: 44)
+                        .frame(maxWidth: .infinity)
+                } else if exercise.volumeUnit == .bodyweight {
+                    Text("自重")
+                        .font(.caption.bold())
+                        .foregroundStyle(AppTheme.ink)
+                        .frame(maxWidth: .infinity)
+                }
+
+                TextField(
+                    exercise.volumeUnit.recordsSingleAmount
+                        ? exercise.volumeUnit.inputTitle
+                        : exercise.volumeUnit.repetitionTitle,
+                    text: repsTextBinding
+                )
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.center)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minHeight: 44)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier(
+                        "历史补录-\(exercise.name)-第\(number)组-\(exercise.volumeUnit.inputTitle)"
+                    )
+            }
+
+            if exercise.volumeUnit.usesMeasurementSide {
+                HStack(spacing: 12) {
+                    Menu {
+                        ForEach(MeasurementSide.allCases) { side in
+                            Button(side.title) {
+                                guard let index = draft.sets.firstIndex(where: { $0.id == setID }) else { return }
+                                draft.sets[index].weightSide = side
+                            }
+                        }
+                    } label: {
+                        Label("重量：\(weightSideTitle)", systemImage: "scalemass")
+                    }
+                    Menu {
+                        ForEach(MeasurementSide.allCases) { side in
+                            Button(side.title) {
+                                guard let index = draft.sets.firstIndex(where: { $0.id == setID }) else { return }
+                                draft.sets[index].repsSide = side
+                            }
+                        }
+                    } label: {
+                        Label("次数：\(repsSideTitle)", systemImage: "repeat")
+                    }
+                }
+                .font(.caption)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
     }
 
     private func updateSetCount(_ count: Int) {
@@ -472,6 +553,7 @@ private struct HistoricalExerciseEditor: View {
                 }
             )
         } else if count < draft.sets.count {
+            KeyboardDismissal.dismiss()
             draft.sets.removeLast(draft.sets.count - count)
         }
     }

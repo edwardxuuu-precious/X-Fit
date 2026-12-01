@@ -27,20 +27,12 @@
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>渐强仅在你授权后把已完成的力量训练写入 Apple 健康。</string>
 	<key>NSCameraUsageDescription</key>
-	<string>渐强使用相机拍摄餐食并保存在本机，也可拍摄健身器械和说明标牌。餐食照片不会自动上传服务器。</string>
-	<key>EQUIPMENT_RECOGNITION_ENDPOINT</key>
-	<string>$(EQUIPMENT_RECOGNITION_ENDPOINT)</string>
-	<key>WELLNESS_AGENT_ENDPOINT</key>
-	<string>$(WELLNESS_AGENT_ENDPOINT)</string>
+	<string>渐强使用相机拍摄餐食并保存在本机，餐食照片不会自动上传服务器。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
 	</dict>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>remote-notification</string>
-	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

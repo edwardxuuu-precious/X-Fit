@@ -39,6 +39,7 @@ struct SavedSchedulePlanView: View {
     @State private var destination: Destination?
     @State private var failure: String?
     @State private var saveResult: SaveResult?
+    @State private var canManageSchedule = false
     @Query(filter: #Predicate<WorkoutSession> { $0.statusRaw == "inProgress" })
     private var activeSessions: [WorkoutSession]
     @Environment(\.modelContext) private var context
@@ -57,7 +58,17 @@ struct SavedSchedulePlanView: View {
     }
 
     private var canEditPlan: Bool {
-        schedule.status == .planned && activeSession == nil && ScheduleService.canManage(schedule, in: context)
+        schedule.status == .planned && activeSession == nil && canManageSchedule
+    }
+
+    private var manageCheckKey: String {
+        "\(schedule.id.uuidString)-\(schedule.statusRaw)-\(schedule.plannedDate.timeIntervalSinceReferenceDate)-\(activeSession?.id.uuidString ?? "none")"
+    }
+
+    private func refreshCanManage() {
+        canManageSchedule = schedule.status == .planned
+            && activeSession == nil
+            && ScheduleService.canManage(schedule, in: context)
     }
 
     private var items: [ScheduledWorkoutExerciseSnapshot] { schedule.planSnapshot }
@@ -106,7 +117,12 @@ struct SavedSchedulePlanView: View {
         }.editorialPage().navigationTitle("查看计划").navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
             .accessibilityIdentifier("训练-保存的计划")
-            .sheet(item: $destination) { route in
+            .task(id: manageCheckKey) {
+                refreshCanManage()
+            }
+            .sheet(item: $destination, onDismiss: {
+                refreshCanManage()
+            }) { route in
                 switch route {
                 case .edit(let baseline, let exerciseID):
                     ScheduledPlanEditor(baseline: baseline, localDay: TrainingScheduleDate.localDay(schedule),
@@ -342,6 +358,7 @@ struct SavedSchedulePlanView: View {
         do {
             try ScheduleService.undoManaged(undo, in: context)
             saveResult = SaveResult("已撤销本次调整")
+            refreshCanManage()
         } catch { failure = error.localizedDescription }
     }
 

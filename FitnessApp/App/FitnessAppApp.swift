@@ -25,7 +25,29 @@ struct FitnessAppApp: App {
         }
 #endif
         CloudSyncEventRecorder.shared.start()
+        Self.configureGlobalAppearance()
         modelContainer = Self.makeModelContainer()
+    }
+
+    private static func configureGlobalAppearance() {
+        let appearance = UITabBarAppearance()
+        appearance.configureWithOpaqueBackground()
+        appearance.backgroundEffect = nil
+        appearance.backgroundColor = UIColor(AppTheme.background)
+        appearance.shadowColor = .clear
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
+        UITabBar.appearance().unselectedItemTintColor = UIColor(AppTheme.secondaryText)
+        let navigation = UINavigationBarAppearance()
+        navigation.configureWithOpaqueBackground()
+        navigation.backgroundColor = UIColor(AppTheme.background)
+        navigation.shadowColor = .clear
+        navigation.titleTextAttributes = [.foregroundColor: UIColor(AppTheme.ink)]
+        navigation.largeTitleTextAttributes = [.foregroundColor: UIColor(AppTheme.ink)]
+        UINavigationBar.appearance().standardAppearance = navigation
+        UINavigationBar.appearance().scrollEdgeAppearance = navigation
+        UINavigationBar.appearance().compactAppearance = navigation
+        UINavigationBar.appearance().tintColor = UIColor(AppTheme.ink)
     }
 
     private static func makeModelContainer() -> ModelContainer {

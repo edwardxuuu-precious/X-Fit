@@ -77,7 +77,9 @@ struct HistoricalWorkoutImportView: View {
                 .tint(AppTheme.ink)
                 .cardSurface()
 
-                NavigationLink(destination: HistoricalWorkoutEntryView()) {
+                NavigationLink {
+                    HistoricalWorkoutEntryView()
+                } label: {
                     HStack {
                         Image(systemName: "square.and.pencil")
                         Text("逐场手动补录")

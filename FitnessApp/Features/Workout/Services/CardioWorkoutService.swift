@@ -127,11 +127,18 @@ enum CardioWorkoutService {
         guard !(plan.exerciseID == outdoorCyclingID && level != nil) else {
             throw WellnessToolError.invalidValue("户外骑行不使用 Level。")
         }
-        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>()).filter {
-            $0.scheduledWorkoutID == schedule.id && $0.status != .discarded
-        }
-        let snapshots = try context.fetch(FetchDescriptor<SessionExercise>())
-        let logs = try context.fetch(FetchDescriptor<SetLog>())
+        let scheduleID = schedule.id
+        let discardedStatus = WorkoutSessionStatus.discarded.rawValue
+        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>(predicate: #Predicate {
+            $0.scheduledWorkoutID == scheduleID && $0.statusRaw != discardedStatus
+        }))
+        let sessionIDs = sessions.map(\.id)
+        let snapshots = sessionIDs.isEmpty ? [] : try context.fetch(FetchDescriptor<SessionExercise>(predicate: #Predicate {
+            sessionIDs.contains($0.sessionID)
+        }))
+        let logs = sessionIDs.isEmpty ? [] : try context.fetch(FetchDescriptor<SetLog>(predicate: #Predicate {
+            sessionIDs.contains($0.sessionID)
+        }))
         if let existing = sessions.first {
             guard sessions.count == 1, existing.status == .completed,
                   let summary = CardioWorkoutPresentation.actual(existing, exercises: snapshots, logs: logs) else {

@@ -287,8 +287,17 @@ enum BodyRegionCatalog {
             let clause = rawClause.replacingOccurrences(of: " ", with: "")
             guard !clause.isEmpty else { continue }
 
-            let matchingGroups = aliasGroups.filter { group in
-                group.aliases.contains(where: clause.contains)
+            var remainingClause = clause
+            var matchedGroupLabels = Set<String>()
+            var matchingGroups: [AliasGroup] = []
+            let rankedAliases: [(alias: String, group: AliasGroup)] = aliasGroups
+                .flatMap { group in group.aliases.map { ($0, group) } }
+                .sorted { $0.alias.count > $1.alias.count }
+            for entry in rankedAliases where remainingClause.contains(entry.alias) {
+                remainingClause = remainingClause.replacingOccurrences(of: entry.alias, with: " ")
+                if matchedGroupLabels.insert(entry.group.label).inserted {
+                    matchingGroups.append(entry.group)
+                }
             }
             guard !matchingGroups.isEmpty else { continue }
 
@@ -768,6 +777,9 @@ enum WellnessToolService {
                 durationSeconds: durationMinutes.map { $0 * 60 },
                 date: date
             )
+            entry.trainingLocalDay = TrainingLocalDate.key(date)
+            entry.trainingTimeZoneIdentifier = TimeZone.current.identifier
+            entry.recordedTimeKnown = true
             context.insert(entry)
             try context.save()
             return WellnessToolResult(
@@ -864,6 +876,11 @@ enum WellnessToolService {
             guard let record = try context.fetch(FetchDescriptor<SedentarySession>()).first(where: { $0.id == id }) else {
                 throw WellnessToolError.recordNotFound
             }
+            if endedAt == nil,
+               let active = try activeSedentarySession(in: context),
+               active.id != id {
+                throw WellnessToolError.sedentaryAlreadyActive
+            }
             record.endedAt = endedAt
         }
         try context.save()
@@ -936,11 +953,18 @@ enum LocalWellnessAgent {
             return .pending(.recordWater(milliliters: amount, at: now))
         }
 
-        if normalized.contains("跳绳"),
-           let count = firstInteger(matching: #"(\d+)\s*(?:个|次)?"#, in: normalized),
-           count > 0 {
+        if normalized.contains("跳绳") {
             let duration = firstInteger(matching: #"(\d+)\s*(?:分钟|分)"#, in: normalized)
-            return .pending(.recordJumpRope(count: count, durationMinutes: duration, at: now))
+            let explicitCount = firstInteger(matching: #"(\d+)\s*(?:个|次)"#, in: normalized)
+            let withoutDuration = normalized.replacingOccurrences(
+                of: #"\d+\s*(?:分钟|分)"#,
+                with: " ",
+                options: .regularExpression
+            )
+            if let count = explicitCount ?? firstInteger(matching: #"(\d+)"#, in: withoutDuration),
+               count > 0 {
+                return .pending(.recordJumpRope(count: count, durationMinutes: duration, at: now))
+            }
         }
 
         if normalized.contains("开始久坐") || normalized.contains("开始计时") && normalized.contains("久坐") {
@@ -1060,51 +1084,102 @@ struct BodyWeightTrendPoint: Identifiable, Equatable {
     var id: Date { date }
 }
 
-enum BodyMeasurementServiceError: LocalizedError {
+enum BodyMeasurementServiceError: LocalizedError, Equatable {
     case invalidWeight
+    case invalidBodyFat
+    case invalidCircumference(String)
 
     var errorDescription: String? {
         switch self {
         case .invalidWeight:
-            return "请输入有效体重。"
+            return "请输入 20–350 kg 之间的有效体重。"
+        case .invalidBodyFat:
+            return "请输入 1–70% 之间的有效体脂率。"
+        case let .invalidCircumference(label):
+            return "请输入 10–250 cm 之间的有效\(label)。"
         }
     }
 }
 
 @MainActor
 enum BodyMeasurementService {
+    static let validWeightRange: ClosedRange<Double> = 20...350
+    static let validBodyFatRange: ClosedRange<Double> = 1...70
+    static let validCircumferenceRange: ClosedRange<Double> = 10...250
+
+    static func validate(
+        weightKg: Double? = nil,
+        bodyFatPercent: Double? = nil,
+        waistCm: Double? = nil,
+        chestCm: Double? = nil,
+        armCm: Double? = nil
+    ) throws {
+        if let weightKg {
+            guard weightKg.isFinite, validWeightRange.contains(weightKg) else {
+                throw BodyMeasurementServiceError.invalidWeight
+            }
+        }
+        if let bodyFatPercent {
+            guard bodyFatPercent.isFinite, validBodyFatRange.contains(bodyFatPercent) else {
+                throw BodyMeasurementServiceError.invalidBodyFat
+            }
+        }
+        if let waistCm {
+            guard waistCm.isFinite, validCircumferenceRange.contains(waistCm) else {
+                throw BodyMeasurementServiceError.invalidCircumference("腰围")
+            }
+        }
+        if let chestCm {
+            guard chestCm.isFinite, validCircumferenceRange.contains(chestCm) else {
+                throw BodyMeasurementServiceError.invalidCircumference("胸围")
+            }
+        }
+        if let armCm {
+            guard armCm.isFinite, validCircumferenceRange.contains(armCm) else {
+                throw BodyMeasurementServiceError.invalidCircumference("臂围")
+            }
+        }
+    }
+
     @discardableResult
     static func saveQuickEntry(
         _ entry: BodyMeasurementQuickEntry,
         in context: ModelContext,
         calendar: Calendar = .current
     ) throws -> BodyMeasurement {
-        guard entry.weightKg.isFinite, entry.weightKg > 0 else {
-            throw BodyMeasurementServiceError.invalidWeight
-        }
+        try validate(
+            weightKg: entry.weightKg,
+            bodyFatPercent: entry.includesExtendedFields ? entry.bodyFatPercent : nil,
+            waistCm: entry.includesExtendedFields ? entry.waistCm : nil,
+            chestCm: entry.includesExtendedFields ? entry.chestCm : nil,
+            armCm: entry.includesExtendedFields ? entry.armCm : nil
+        )
 
-        let records = try context.fetch(FetchDescriptor<BodyMeasurement>())
-        let existing = records
-            .filter { $0.source == .manual && calendar.isDate($0.date, inSameDayAs: entry.date) }
-            .max(by: { $0.date < $1.date })
-        let saved = existing ?? BodyMeasurement(source: .manual)
-        if existing == nil {
+        let autosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = autosave }
+        do {
+            let saved = BodyMeasurement(source: .manual)
             context.insert(saved)
-        }
 
-        saved.date = entry.date
-        saved.weightKg = sanitized(entry.weightKg)
-        saved.notes = entry.notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        if entry.includesExtendedFields {
-            saved.bodyFatPercent = sanitized(entry.bodyFatPercent)
-            saved.waistCm = sanitized(entry.waistCm)
-            saved.chestCm = sanitized(entry.chestCm)
-            saved.armCm = sanitized(entry.armCm)
+            saved.date = entry.date
+            saved.weightKg = sanitized(entry.weightKg)
+            let trimmedNotes = entry.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+            if entry.includesExtendedFields {
+                saved.bodyFatPercent = sanitized(entry.bodyFatPercent)
+                saved.waistCm = sanitized(entry.waistCm)
+                saved.chestCm = sanitized(entry.chestCm)
+                saved.armCm = sanitized(entry.armCm)
+            }
+            saved.notes = trimmedNotes
+            saved.source = .manual
+            saved.updatedAt = .now
+            try context.save()
+            return saved
+        } catch {
+            context.rollback()
+            throw error
         }
-        saved.source = .manual
-        saved.updatedAt = .now
-        try context.save()
-        return saved
     }
 
     static func dailyRepresentativeWeights(
@@ -1135,13 +1210,26 @@ enum BodyMeasurementService {
         .sorted { $0.date < $1.date }
     }
 
-    static func trendPoints(from values: [BodyWeightDailyValue]) -> [BodyWeightTrendPoint] {
+    static func trendPoints(
+        from values: [BodyWeightDailyValue],
+        calendar: Calendar = .current
+    ) -> [BodyWeightTrendPoint] {
         let sorted = values.sorted { $0.date < $1.date }
-        return sorted.enumerated().map { index, value in
+        guard let earliestDate = sorted.first?.date else { return [] }
+        let earliestDay = calendar.startOfDay(for: earliestDate)
+        let firstFullWindowDay = calendar.date(byAdding: .day, value: 6, to: earliestDay) ?? earliestDay
+        return sorted.map { value in
+            let day = calendar.startOfDay(for: value.date)
             let movingAverage: Double?
-            if index >= 6 {
-                let window = sorted[(index - 6)...index]
-                movingAverage = window.map(\.weightKg).reduce(0, +) / Double(window.count)
+            if day >= firstFullWindowDay,
+               let windowStart = calendar.date(byAdding: .day, value: -6, to: day) {
+                let window = sorted.filter { item in
+                    let itemDay = calendar.startOfDay(for: item.date)
+                    return itemDay >= windowStart && itemDay <= day
+                }
+                movingAverage = window.count >= 2
+                    ? window.map(\.weightKg).reduce(0, +) / Double(window.count)
+                    : nil
             } else {
                 movingAverage = nil
             }

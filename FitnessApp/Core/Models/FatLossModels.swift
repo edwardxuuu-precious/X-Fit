@@ -2,11 +2,22 @@ import Foundation
 import SwiftData
 
 enum FatLossCalendar {
-    static var calendar: Calendar {
+    static let calendar: Calendar = {
         var value = Calendar(identifier: .gregorian)
         value.timeZone = TimeZone(identifier: "Asia/Shanghai")!
         return value
-    }
+    }()
+
+    private static let labelFormatterLock = NSLock()
+    private static let labelFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "zh_Hans_CN")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
     static func date(_ year: Int, _ month: Int, _ day: Int) -> Date {
         calendar.date(from: DateComponents(year: year, month: month, day: day))!
     }
@@ -19,12 +30,9 @@ enum FatLossCalendar {
     }
     static func sameDay(_ lhs: Date, _ rhs: Date) -> Bool { day(lhs) == day(rhs) }
     static func label(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = Locale(identifier: "zh_Hans_CN")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: date)
+        labelFormatterLock.lock()
+        defer { labelFormatterLock.unlock() }
+        return labelFormatter.string(from: date)
     }
 }
 
@@ -155,6 +163,13 @@ final class RecipeVersion {
         self.version = version
         self.draftJSON = String(decoding: try JSONEncoder().encode(draft), as: UTF8.self)
     }
+    init(id: UUID, catalogKey: String, version: Int, draftJSON: String, createdAt: Date) {
+        self.id = id
+        self.catalogKey = catalogKey
+        self.version = version
+        self.draftJSON = draftJSON
+        self.createdAt = createdAt
+    }
     var draft: RecipeDraft? {
         try? JSONDecoder().decode(RecipeDraft.self, from: Data(draftJSON.utf8))
     }
@@ -180,6 +195,31 @@ final class PlannedMeal {
         self.mealTypeRaw = mealType.rawValue
         self.recipeID = recipe.id
         self.recipeSnapshotJSON = recipe.draftJSON
+    }
+    init(
+        id: UUID,
+        programID: UUID,
+        date: Date,
+        mealType: MealType,
+        recipeID: UUID,
+        recipeSnapshotJSON: String,
+        isCurrent: Bool,
+        previousPlanID: UUID?,
+        statusRaw: String,
+        changeReason: String,
+        createdAt: Date
+    ) {
+        self.id = id
+        self.programID = programID
+        self.date = date
+        self.mealTypeRaw = mealType.rawValue
+        self.recipeID = recipeID
+        self.recipeSnapshotJSON = recipeSnapshotJSON
+        self.isCurrent = isCurrent
+        self.previousPlanID = previousPlanID
+        self.statusRaw = statusRaw
+        self.changeReason = changeReason
+        self.createdAt = createdAt
     }
     var mealType: MealType { MealType(rawValue: mealTypeRaw) ?? .snack }
     var recipe: RecipeDraft? {
@@ -255,105 +295,4 @@ final class ProgramWorkoutLink {
         self.templateCode = templateCode
         self.originalDate = FatLossCalendar.day(originalDate)
     }
-}
-
-struct FatLossDaySummary: Codable, Identifiable {
-    var date: Date
-    var weightKg: Double?
-    var waistCm: Double?
-    var loggedMeals: Int
-    var plannedMeals: Int
-    var skippedMeals: Int
-    var knownCalories: Int
-    var unknownNutritionMeals: Int
-    var completedWorkouts: Int
-    var plannedWorkouts: Int
-    var jumpCount: Int?
-    var jumpActiveSeconds: Int?
-    var jumpElapsedSeconds: Int?
-    var waterMilliliters: Int
-    var steps: Int?
-    var sleepHours: Double?
-    var bloatingScore: Int?
-    var explicitlyNoWorkout: Bool
-    var hasDailyLog: Bool
-    var resolvedMealTypes: [String] = []
-    var knownCalorieMeals: Int = 0
-    var bodyFeeling: String?
-    var workoutNotes: [String]?
-    var id: Date { date }
-    var hasRecords: Bool {
-        weightKg != nil || waistCm != nil || loggedMeals > 0 || skippedMeals > 0
-            || completedWorkouts > 0 || jumpCount == nil || (jumpCount ?? 0) > 0 || jumpActiveSeconds != nil || jumpElapsedSeconds != nil
-            || waterMilliliters > 0 || hasDailyLog || bodyFeeling != nil
-    }
-    var nutritionComplete: Bool { loggedMeals > 0 && unknownNutritionMeals == 0 }
-    func status(relativeTo now: Date) -> String {
-        if date > FatLossCalendar.day(now) { return "未到日期" }
-        guard hasRecords else { return "未记录" }
-        return [MealType.breakfast, .lunch, .dinner].allSatisfy { resolvedMealTypes.contains($0.rawValue) }
-            && (completedWorkouts > 0 || explicitlyNoWorkout || plannedWorkouts == 0)
-            ? "已记录" : "部分记录"
-    }
-}
-
-struct FatLossWeightAverage: Equatable {
-    var value: Double?
-    var recordedDays: Int
-}
-
-struct ProgramImportPreview: Identifiable, Equatable {
-    var trainingProgramRevisionID: UUID? = nil
-    var loadPlans: [String: WorkoutSetPlan] = [:]
-    var date: Date
-    var workout: ProgramWorkoutDraft
-    var alreadyImported: Bool
-    var conflictingNames: [String]
-    var id: String { "\(FatLossCalendar.label(date))-\(workout.code)" }
-}
-
-struct ProgramCardioImportPreview: Identifiable, Equatable {
-    var trainingProgramRevisionID: UUID
-    var date: Date
-    var cardio: ProgramCardioDraft
-    var alreadyImported: Bool
-    var conflictingNames: [String]
-    var id: String { "\(FatLossCalendar.label(date))-\(cardio.code)" }
-}
-
-struct ProgramImportSummary: Equatable {
-    var importableCount: Int
-    var conflictCount: Int
-    var alreadyImportedCount: Int
-
-    init(preview: [ProgramImportPreview]) {
-        importableCount = preview.filter { !$0.alreadyImported && $0.conflictingNames.isEmpty }.count
-        conflictCount = preview.filter { !$0.alreadyImported && !$0.conflictingNames.isEmpty }.count
-        alreadyImportedCount = preview.filter(\.alreadyImported).count
-    }
-
-    var canImport: Bool { importableCount > 0 }
-    var actionTitle: String {
-        guard canImport else { return "没有可导入的训练" }
-        return conflictCount > 0 || alreadyImportedCount > 0
-            ? "导入其余 \(importableCount) 天"
-            : "导入 \(importableCount) 天训练"
-    }
-    var unavailableReason: String? {
-        guard !canImport else { return nil }
-        if alreadyImportedCount > 0 && conflictCount == 0 { return "这些训练已经导入，无需重复操作。" }
-        if conflictCount > 0 { return "所选日期都有现有训练；将保留现有记录，不会覆盖。" }
-        return "所选范围内没有已确认的力量训练。"
-    }
-}
-
-enum ProgramImportConflictPolicy { case reject, skipConflicts }
-
-struct ShoppingItem: Identifiable {
-    var name: String
-    var portions: Int
-    var amounts: [String]
-    var isMedicalPortionPending: Bool
-    var referenceGrams: Double? = nil
-    var id: String { name }
 }

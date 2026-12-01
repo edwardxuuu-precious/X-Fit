@@ -760,41 +760,9 @@ final class ScheduledWorkout {
     var jumpRopePlanJSON: String?
     var ownerPlanReplacementJSON: String?
 
-    var jumpRopePlan: JumpRopeMenuPlan? {
-        get {
-            guard let data = jumpRopePlanJSON?.data(using: .utf8) else { return nil }
-            return try? JSONDecoder().decode(JumpRopeMenuPlan.self, from: data)
-        }
-        set {
-            jumpRopePlanJSON = newValue.flatMap { try? JSONEncoder().encode($0) }
-                .flatMap { String(data: $0, encoding: .utf8) }
-        }
-    }
-
     var status: ScheduleStatus {
         get { ScheduleStatus(rawValue: statusRaw) ?? .planned }
         set { statusRaw = newValue.rawValue }
-    }
-
-    var planSnapshot: [ScheduledWorkoutExerciseSnapshot] {
-        get {
-            guard let planSnapshotJSON,
-                  let data = planSnapshotJSON.data(using: .utf8),
-                  let decoded = try? JSONDecoder().decode(
-                    [ScheduledWorkoutExerciseSnapshot].self,
-                    from: data
-                  ) else { return [] }
-            return decoded.sorted { $0.order < $1.order }
-        }
-        set {
-            guard !newValue.isEmpty,
-                  let data = try? JSONEncoder().encode(newValue.sorted(by: { $0.order < $1.order }))
-            else {
-                planSnapshotJSON = nil
-                return
-            }
-            planSnapshotJSON = String(data: data, encoding: .utf8)
-        }
     }
 
     init(
@@ -822,13 +790,78 @@ final class ScheduledWorkout {
         self.reminderDate = reminderDate
         self.updatedAt = createdAt
         self.planSnapshot = planSnapshot
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .current
-        formatter.dateFormat = "yyyy-MM-dd"
-        self.plannedLocalDay = formatter.string(from: plannedDate)
+        self.plannedLocalDay = TrainingLocalDate.key(plannedDate)
         self.plannedTimeZoneIdentifier = TimeZone.current.identifier
+    }
+}
+
+private final class CachedPlanSnapshotBox: NSObject {
+    let items: [ScheduledWorkoutExerciseSnapshot]
+    init(_ items: [ScheduledWorkoutExerciseSnapshot]) { self.items = items }
+}
+
+private final class CachedJumpRopePlanBox: NSObject {
+    let plan: JumpRopeMenuPlan
+    init(_ plan: JumpRopeMenuPlan) { self.plan = plan }
+}
+
+private enum ScheduledWorkoutJSONCache {
+    static let planSnapshots: NSCache<NSString, CachedPlanSnapshotBox> = {
+        let cache = NSCache<NSString, CachedPlanSnapshotBox>()
+        cache.countLimit = 256
+        return cache
+    }()
+    static let jumpRopePlans: NSCache<NSString, CachedJumpRopePlanBox> = {
+        let cache = NSCache<NSString, CachedJumpRopePlanBox>()
+        cache.countLimit = 128
+        return cache
+    }()
+}
+
+extension ScheduledWorkout {
+    var jumpRopePlan: JumpRopeMenuPlan? {
+        get {
+            guard let raw = jumpRopePlanJSON, !raw.isEmpty else { return nil }
+            let key = raw as NSString
+            if let cached = ScheduledWorkoutJSONCache.jumpRopePlans.object(forKey: key) {
+                return cached.plan
+            }
+            guard let data = raw.data(using: .utf8),
+                  let decoded = try? JSONDecoder().decode(JumpRopeMenuPlan.self, from: data) else { return nil }
+            ScheduledWorkoutJSONCache.jumpRopePlans.setObject(CachedJumpRopePlanBox(decoded), forKey: key)
+            return decoded
+        }
+        set {
+            jumpRopePlanJSON = newValue.flatMap { try? JSONEncoder().encode($0) }
+                .flatMap { String(data: $0, encoding: .utf8) }
+        }
+    }
+
+    var planSnapshot: [ScheduledWorkoutExerciseSnapshot] {
+        get {
+            guard let raw = planSnapshotJSON, !raw.isEmpty else { return [] }
+            let key = raw as NSString
+            if let cached = ScheduledWorkoutJSONCache.planSnapshots.object(forKey: key) {
+                return cached.items
+            }
+            guard let data = raw.data(using: .utf8),
+                  let decoded = try? JSONDecoder().decode(
+                    [ScheduledWorkoutExerciseSnapshot].self,
+                    from: data
+                  ) else { return [] }
+            let sorted = decoded.sorted { $0.order < $1.order }
+            ScheduledWorkoutJSONCache.planSnapshots.setObject(CachedPlanSnapshotBox(sorted), forKey: key)
+            return sorted
+        }
+        set {
+            guard !newValue.isEmpty,
+                  let data = try? JSONEncoder().encode(newValue.sorted(by: { $0.order < $1.order }))
+            else {
+                planSnapshotJSON = nil
+                return
+            }
+            planSnapshotJSON = String(data: data, encoding: .utf8)
+        }
     }
 }
 

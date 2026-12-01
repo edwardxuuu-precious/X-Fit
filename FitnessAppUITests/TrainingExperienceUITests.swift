@@ -745,40 +745,6 @@ final class TrainingExperienceUITests: XCTestCase {
         add(shot)
     }
 
-    func testCameraReplacementDefaultsToRemainingSetsAndKeepsChosenCount() {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--ui-testing-daily-prefill", "--ui-testing-equipment-recognition"]
-        app.launch()
-        let start = app.buttons["开始训练"]
-        XCTAssertTrue(start.waitForExistence(timeout: 15)); start.tap()
-        for number in 1...2 {
-            let complete = app.buttons["完成第 \(number) 组"].firstMatch
-            XCTAssertTrue(complete.waitForExistence(timeout: 8))
-            reveal(complete, in: app); complete.tap()
-        }
-        let replace = app.buttons["active-replace-exercise-预填测试推胸"]
-        reveal(replace, in: app); replace.tap()
-        let camera = app.buttons["拍照识别器械"]
-        XCTAssertTrue(camera.waitForExistence(timeout: 5)); camera.tap()
-        let scan = app.buttons["开始识别器械"]
-        XCTAssertTrue(scan.waitForExistence(timeout: 5)); scan.tap()
-        let candidate = app.buttons["识别动作-钟摆深蹲机"]
-        XCTAssertTrue(candidate.waitForExistence(timeout: 8))
-        for _ in 0..<5 {
-            if candidate.isHittable { break }
-            app.swipeUp()
-        }
-        XCTAssertTrue(candidate.isHittable); candidate.tap()
-        let sets = app.steppers["组数：2"]
-        XCTAssertTrue(sets.waitForExistence(timeout: 5))
-        sets.buttons["Increment"].tap()
-        XCTAssertTrue(app.steppers["组数：3"].exists)
-        app.buttons["使用上次设置"].tap()
-        XCTAssertTrue(app.textFields["actual-weight-钟摆深蹲机-1"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.textFields["actual-weight-钟摆深蹲机-3"].exists)
-        XCTAssertFalse(app.textFields["actual-weight-钟摆深蹲机-4"].exists)
-        XCTAssertTrue(app.buttons["切换动作-预填测试推胸"].label.contains("已完成 2 组"))
-    }
 
     private func assertMinimumTapHeight(_ element: XCUIElement, in app: XCUIApplication,
         file: StaticString = #filePath, line: UInt = #line) {
@@ -907,135 +873,6 @@ final class TrainingExperienceUITests: XCTestCase {
         shot.name = "daily-r2-prefill-edit-restore-user-completion"
         shot.lifetime = .keepAlways
         add(shot)
-    }
-
-    func testConfirmedNewActionIsExplicitInPreviewAndCanStartWithoutManualCatalogEntry() {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--ui-redesign-preview", "--ui-testing-confirmed-plan-import",
-                               "--ui-testing-confirmed-plan-new-catalog"]
-        app.launch()
-        openTrainingPlan(app)
-        let load = app.buttons["已确认计划-导入"]
-        XCTAssertTrue(load.waitForExistence(timeout: 5))
-        load.tap()
-        let explanation = app.staticTexts["已确认计划-新增动作说明"]
-        XCTAssertTrue(explanation.waitForExistence(timeout: 5))
-        XCTAssertTrue(explanation.label.contains("新增 1 个动作"))
-        XCTAssertTrue(app.staticTexts["测试MTS下斜推胸机 · kg · 胸部"].exists)
-        let confirm = app.buttons["已确认计划-确认导入"]
-        XCTAssertTrue(confirm.isEnabled)
-        confirm.tap()
-        XCTAssertTrue(app.staticTexts["已确认计划-结果"].waitForExistence(timeout: 5))
-        let firstDay = app.buttons["已确认计划-查看首日"]
-        reveal(firstDay, in: app)
-        firstDay.tap()
-        assertSourceDayMenu(app)
-        let start = app.buttons["日期菜单-开始力量"]
-        XCTAssertTrue(start.waitForExistence(timeout: 5))
-        start.tap()
-        let weight = app.textFields["actual-weight-测试MTS器械下斜推胸-1"]
-        XCTAssertTrue(weight.waitForExistence(timeout: 5))
-        XCTAssertTrue(["", "重量"].contains(weight.value as? String ?? ""))
-        XCTAssertEqual(app.buttons["完成第 1 组"].firstMatch.value as? String, "未完成")
-    }
-
-    func testConfirmedPlanCanBeReviewedImportedAndStartedWithHistoryDefaultsAndPerSetTargets() {
-        verifyConfirmedPlanInlineDefaults(largestType: false)
-    }
-
-    func testConfirmedPlanInlineDefaultsAndPROptInAtLargestType() {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--ui-testing-daily-prefill",
-            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        app.launch()
-        let start = app.buttons["开始训练"]
-        XCTAssertTrue(start.waitForExistence(timeout: 15)); start.tap()
-        let weight = app.textFields["actual-weight-预填测试推胸-1"]
-        XCTAssertTrue(weight.waitForExistence(timeout: 10))
-        XCTAssertEqual(weight.value as? String, "25")
-        XCTAssertEqual(app.textFields["actual-reps-预填测试推胸-1"].value as? String, "8")
-        let rir = app.buttons["rir-预填测试推胸-1"]
-        XCTAssertFalse(rir.exists)
-        markFirstSetForPR("预填测试推胸", in: app)
-        reveal(rir, in: app)
-        XCTAssertTrue(rir.isHittable)
-        XCTAssertGreaterThanOrEqual(rir.frame.height, 44)
-        XCTAssertEqual(rir.value as? String, "—")
-        XCTAssertFalse(rir.label.contains("目标"))
-        XCTAssertFalse(app.buttons["rir-预填测试推胸-2"].exists)
-        XCTAssertFalse(app.staticTexts["上次实际逐组-预填测试推胸"].exists)
-        XCTAssertFalse(app.staticTexts["训练目标-预填测试推胸-1"].exists)
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "inline-defaults-largest-type-rir"; shot.lifetime = .keepAlways; add(shot)
-        rir.tap()
-        let choice = app.buttons["RIR 2 · 还能做 2 次"]
-        if !choice.isHittable { app.swipeUp() }
-        XCTAssertTrue(choice.isHittable); choice.tap()
-        XCTAssertEqual(rir.value as? String, "2")
-        XCTAssertFalse(app.buttons["第 1 组已完成"].exists)
-    }
-
-    private func verifyConfirmedPlanInlineDefaults(largestType: Bool) {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--ui-redesign-preview", "--ui-testing-confirmed-plan-import"]
-        if largestType {
-            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        }
-        app.launch()
-        openTrainingPlan(app)
-        let load = app.buttons["已确认计划-导入"]
-        XCTAssertTrue(load.waitForExistence(timeout: 5))
-        load.tap()
-        XCTAssertTrue(app.staticTexts["IMPORT-UI-R1"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "顶组 · 8–10")).firstMatch.exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "回退组 · 10–12")).firstMatch.exists)
-        let confirm = app.buttons["已确认计划-确认导入"]
-        XCTAssertTrue(confirm.isEnabled)
-        confirm.tap()
-        XCTAssertTrue(app.staticTexts["已确认计划-结果"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["已确认计划-结果"].label.contains("1 项日程"))
-        load.tap()
-        XCTAssertTrue(app.navigationBars["确认加入日程"].waitForExistence(timeout: 5))
-        XCTAssertEqual(confirm.label, "核验已导入计划")
-        XCTAssertTrue(confirm.isEnabled); confirm.tap()
-        XCTAssertTrue(app.navigationBars["训练编排"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["已确认计划-结果"].label.contains("新增 0 项日程"))
-        let firstDay = app.buttons["已确认计划-查看首日"]
-        reveal(firstDay, in: app)
-        firstDay.tap()
-        assertSourceDayMenu(app)
-        let start = app.buttons["日期菜单-开始力量"]
-        XCTAssertTrue(start.waitForExistence(timeout: 5))
-        start.tap()
-        XCTAssertTrue(app.scrollViews["active-workout-scroll"].waitForExistence(timeout: 5))
-        for number in 1...2 {
-            let weight = app.textFields["actual-weight-测试推胸-\(number)"]
-            XCTAssertTrue(weight.exists)
-            XCTAssertEqual(weight.value as? String, "25", "匹配历史实际优先，原计划目标仍保留")
-            XCTAssertEqual(app.buttons["完成第 \(number) 组"].firstMatch.value as? String, "未完成")
-            XCTAssertFalse(app.buttons["rir-测试推胸-\(number)"].exists)
-        }
-        XCTAssertFalse(app.textFields["actual-reps-测试推胸-3"].exists, "历史四组不得扩成本次四组")
-        XCTAssertEqual(app.textFields["actual-reps-测试推胸-1"].value as? String, "12")
-        XCTAssertEqual(app.textFields["actual-reps-测试推胸-2"].value as? String, "12")
-        XCTAssertFalse(app.staticTexts["训练目标-测试推胸-1"].exists)
-        XCTAssertFalse(app.staticTexts["上次实际逐组-测试推胸"].exists)
-        XCTAssertFalse(app.staticTexts["训练完成-实际总结"].exists)
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = largestType ? "inline-defaults-largest-type" : "inline-defaults-normal-training"
-        shot.lifetime = .keepAlways
-        add(shot)
-        let detail = app.buttons["active-exercise-details-测试推胸"]
-        reveal(detail, in: app); detail.tap()
-        let plan = app.buttons["详情本次计划-测试推胸"]
-        reveal(plan, in: app); plan.tap()
-        let firstTarget = app.staticTexts["完整训练目标-测试推胸-1"]
-        let secondTarget = app.staticTexts["完整训练目标-测试推胸-2"]
-        reveal(firstTarget, in: app)
-        XCTAssertTrue(firstTarget.label.contains("8–10") && firstTarget.label.contains("休息 180 秒"))
-        XCTAssertTrue(secondTarget.label.contains("10–12") && secondTarget.label.contains("休息 150–180 秒"))
-        XCTAssertFalse(firstTarget.label.contains("RIR"))
-        XCTAssertFalse(secondTarget.label.contains("RIR"))
     }
 
     func testNewWorkoutPrefillsHistoricalDraftAndRestoresOriginalPlanWithoutCompleting() {
@@ -1362,7 +1199,7 @@ final class TrainingExperienceUITests: XCTestCase {
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
             XCTAssertTrue(app.xfitTabBar.waitForExistence(timeout: 5))
             XCTAssertTrue(training.isSelected, "收起键盘后恢复原选中页")
-            XCTAssertEqual(app.xfitTabButtons.count, 5)
+            XCTAssertEqual(app.xfitTabButtons.count, 4)
             XCTAssertEqual(field.value as? String, expected, "显隐导航不能丢失录入值")
         }
 
@@ -1677,28 +1514,6 @@ final class TrainingExperienceUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["训练-当天状态"].label, "已记录 1/12 组")
     }
 
-    func testCompletionAtLargestTypeKeepsCloseAndDoneReachable() {
-        let app = XCUIApplication()
-        finishOneWorkingSet(in: app, arguments: [
-            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
-        ])
-        let summary = app.staticTexts["训练完成-实际总结"]
-        XCTAssertTrue(summary.waitForExistence(timeout: 3))
-        let close = app.buttons["关闭训练完成反馈"]
-        XCTAssertTrue(close.isHittable)
-        let done = app.buttons["训练完成-完成按钮"]
-        let content = app.scrollViews["训练完成-内容滚动"]
-        for _ in 0..<3 {
-            if done.isHittable { break }
-            XCTAssertTrue(content.exists, "大字号溢出时卡片内容必须可滚动")
-            content.swipeUp()
-        }
-        XCTAssertTrue(done.isHittable)
-        XCTAssertTrue(close.isHittable, "滚动卡片不能带走关闭入口")
-        attachCompletion(app, name: "completion-largest-type")
-        done.tap()
-        XCTAssertTrue(app.buttons["训练-日期菜单"].waitForExistence(timeout: 5))
-    }
 
     private func finishOneWorkingSet(in app: XCUIApplication, arguments: [String] = []) {
         app.launchArguments = ["--ui-testing"] + arguments
@@ -1736,16 +1551,6 @@ final class TrainingExperienceUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["日期菜单-" + formatter.string(from: Date())].exists)
     }
 
-    private func openTrainingPlan(_ app: XCUIApplication) {
-        XCTAssertTrue(app.buttons["主导航-我的"].waitForExistence(timeout: 15))
-        app.buttons["主导航-我的"].tap()
-        let management = app.buttons["模板与动作"]
-        reveal(management, in: app); management.tap()
-        let plans = app.buttons["训练管理-训练编排导入"]
-        XCTAssertTrue(plans.waitForExistence(timeout: 5))
-        reveal(plans, in: app); plans.tap()
-        XCTAssertTrue(app.navigationBars["训练编排"].waitForExistence(timeout: 5))
-    }
 
     private func markFirstSetForPR(_ exerciseName: String, in app: XCUIApplication) {
         let details = app.buttons["active-exercise-details-\(exerciseName)"]

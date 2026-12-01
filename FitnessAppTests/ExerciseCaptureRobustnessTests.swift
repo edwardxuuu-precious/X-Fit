@@ -767,154 +767,11 @@ final class ExerciseCaptureRobustnessTests: XCTestCase {
         XCTAssertTrue(orphan.isCompleted)
     }
 
-    func testShareDraftNormalizationNameSuggestionAndEmptyState() {
-        let source = URL(string: "https://example.com/pulldown")
-        let draft = ExerciseShareDraft(
-            sharedText: "  \n 单臂绳索下拉 \n保持肩胛下沉  ",
-            sourceURL: source
-        )
-        XCTAssertEqual(draft.sharedText, "单臂绳索下拉 \n保持肩胛下沉")
-        XCTAssertEqual(draft.suggestedExerciseName, "单臂绳索下拉")
-        XCTAssertFalse(draft.isEmpty)
 
-        let urlOnly = ExerciseShareDraft(sharedText: source?.absoluteString ?? "", sourceURL: source)
-        XCTAssertEqual(urlOnly.suggestedExerciseName, "")
-        XCTAssertFalse(urlOnly.isEmpty)
-        XCTAssertTrue(ExerciseShareDraft(sharedText: "  ").isEmpty)
 
-        let longName = String(repeating: "动作", count: 60)
-        XCTAssertEqual(ExerciseShareDraft(sharedText: longName).suggestedExerciseName.count, 80)
-    }
 
-    func testShareContentCollectorHandlesURLTextMixedAndUnsupportedProviders() throws {
-        let url = try XCTUnwrap(URL(string: "https://example.com/cable-row"))
-        let urlProvider = NSItemProvider(
-            item: url as NSURL,
-            typeIdentifier: UTType.url.identifier
-        )
-        let textProvider = NSItemProvider(
-            item: "绳索划船\n肩胛后收" as NSString,
-            typeIdentifier: UTType.plainText.identifier
-        )
-        let unsupportedProvider = NSItemProvider(
-            item: Data([0x01, 0x02]) as NSData,
-            typeIdentifier: UTType.data.identifier
-        )
 
-        let urlOnly = try collectSharedContent(providers: [urlProvider])
-        XCTAssertEqual(urlOnly.urls, [url])
-        XCTAssertEqual(urlOnly.combinedText, "")
 
-        let textOnly = try collectSharedContent(providers: [textProvider])
-        XCTAssertEqual(textOnly.urls, [])
-        XCTAssertEqual(textOnly.combinedText, "绳索划船\n肩胛后收")
-
-        let mixed = try collectSharedContent(
-            providers: [urlProvider, textProvider],
-            initialTexts: ["编辑提示", "编辑提示"]
-        )
-        XCTAssertEqual(mixed.urls, [url])
-        XCTAssertEqual(mixed.combinedText, "编辑提示\n\n绳索划船\n肩胛后收")
-
-        let unsupported = try collectSharedContent(providers: [unsupportedProvider])
-        XCTAssertTrue(unsupported.urls.isEmpty)
-        XCTAssertEqual(unsupported.combinedText, "")
-    }
-
-    func testShareInboxLatestWinsReadIsNonDestructiveAndConsumeIsIdempotent() throws {
-        let suiteName = "xfit-share-robustness-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let inbox = ExerciseShareDraftInbox(defaults: defaults)
-        let first = ExerciseShareDraft(sharedText: "动作 A")
-        let latest = ExerciseShareDraft(
-            sharedText: "动作 B",
-            sourceURL: URL(string: "https://example.com/b")
-        )
-
-        defaults.set(try JSONEncoder().encode(first), forKey: ExerciseShareDraftStorage.pendingDraftKey)
-        defaults.set(try JSONEncoder().encode(latest), forKey: ExerciseShareDraftStorage.pendingDraftKey)
-        XCTAssertEqual(inbox.pendingDraft(), latest)
-        XCTAssertEqual(inbox.pendingDraft(), latest, "读取/稍后处理不能消费草稿")
-        XCTAssertEqual(inbox.consumePendingDraft(), latest)
-        XCTAssertNil(inbox.consumePendingDraft())
-        XCTAssertNil(inbox.pendingDraft())
-    }
-
-    func testShareInboxDeferralSuppressesOnlyTheMatchingDraftUntilANewShareArrives() throws {
-        let suiteName = "xfit-share-deferral-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let inbox = ExerciseShareDraftInbox(defaults: defaults)
-        let deferred = ExerciseShareDraft(sharedText: "稍后处理的动作")
-        let newer = ExerciseShareDraft(sharedText: "新分享的动作")
-
-        defaults.set(
-            try JSONEncoder().encode(deferred),
-            forKey: ExerciseShareDraftStorage.pendingDraftKey
-        )
-        XCTAssertEqual(inbox.pendingDraftForAutomaticPresentation(), deferred)
-
-        inbox.deferPendingDraft(matching: deferred.id)
-        XCTAssertNil(inbox.pendingDraftForAutomaticPresentation())
-        XCTAssertEqual(inbox.pendingDraft(), deferred, "稍后处理不应删除真实分享内容")
-
-        defaults.set(
-            try JSONEncoder().encode(newer),
-            forKey: ExerciseShareDraftStorage.pendingDraftKey
-        )
-        XCTAssertEqual(inbox.pendingDraftForAutomaticPresentation(), newer)
-    }
-
-    func testProductionAndUITestShareInboxesUseIsolatedKeys() throws {
-        let suiteName = "xfit-share-key-isolation-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let productionDraft = ExerciseShareDraft(sharedText: "真实分享动作")
-        let uiTestDraft = ExerciseShareDraft(sharedText: "UI 测试动作")
-
-        defaults.set(
-            try JSONEncoder().encode(productionDraft),
-            forKey: ExerciseShareDraftStorage.pendingDraftKey
-        )
-        defaults.set(
-            try JSONEncoder().encode(uiTestDraft),
-            forKey: ExerciseShareDraftStorage.uiTestingPendingDraftKey
-        )
-
-        let productionInbox = ExerciseShareDraftInbox(defaults: defaults)
-        let uiTestInbox = ExerciseShareDraftInbox(
-            defaults: defaults,
-            pendingDraftKey: ExerciseShareDraftStorage.uiTestingPendingDraftKey
-        )
-
-        XCTAssertEqual(productionInbox.pendingDraft(), productionDraft)
-        XCTAssertEqual(uiTestInbox.pendingDraft(), uiTestDraft)
-        uiTestInbox.clearPendingDraft(matching: uiTestDraft.id)
-        XCTAssertEqual(productionInbox.pendingDraft(), productionDraft)
-        XCTAssertNil(uiTestInbox.pendingDraft())
-    }
-
-    func testShareInboxRejectsCorruptAndUnsupportedSchema() throws {
-        let suiteName = "xfit-share-schema-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let inbox = ExerciseShareDraftInbox(defaults: defaults)
-
-        defaults.set(Data("not-json".utf8), forKey: ExerciseShareDraftStorage.pendingDraftKey)
-        XCTAssertNil(inbox.pendingDraft())
-
-        let valid = ExerciseShareDraft(sharedText: "未来草稿")
-        var object = try XCTUnwrap(
-            JSONSerialization.jsonObject(with: JSONEncoder().encode(valid)) as? [String: Any]
-        )
-        object["schemaVersion"] = ExerciseShareDraftStorage.schemaVersion + 1
-        defaults.set(
-            try JSONSerialization.data(withJSONObject: object),
-            forKey: ExerciseShareDraftStorage.pendingDraftKey
-        )
-        XCTAssertNil(inbox.pendingDraft())
-    }
 
     func testLegacyBackupWithoutReferenceURLDefaultsSafely() throws {
         let source = try makeContainer()
@@ -1064,22 +921,6 @@ final class ExerciseCaptureRobustnessTests: XCTestCase {
         )
     }
 
-    private func collectSharedContent(
-        providers: [NSItemProvider],
-        initialTexts: [String] = []
-    ) throws -> ExerciseSharedContent {
-        let completion = expectation(description: "分享内容解析完成")
-        var result: ExerciseSharedContent?
-        ExerciseSharedContentCollector.collect(
-            providers: providers,
-            initialTexts: initialTexts
-        ) { content in
-            result = content
-            completion.fulfill()
-        }
-        wait(for: [completion], timeout: 3)
-        return try XCTUnwrap(result)
-    }
 
     private func assertCatalogError(
         _ expected: ExerciseCatalogError,

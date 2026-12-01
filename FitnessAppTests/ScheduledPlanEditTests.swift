@@ -47,7 +47,7 @@ final class ScheduledPlanEditTests: XCTestCase {
                 exercises: [.init(exerciseID: fixture.strength.id, plannedSets: [.init(weight: 20, reps: 12)],
                     planPattern: .fixed, restSeconds: 90)]))
         case .cardio:
-            return .cardio(.init(exerciseID: fixture.cardio.id, exerciseName: "椭圆机连续训练",
+            return .cardio(.init(exerciseID: fixture.cardio.id, exerciseName: "椭圆机",
                 targetSeconds: 2400, notes: "热身 300 秒；主段 1800 秒；缓和 300 秒"))
         case .jumpRope:
             return .jumpRope(.init(targetCount: 120, activeSeconds: 60, elapsedSeconds: 100, notes: "分三组"))
@@ -132,18 +132,18 @@ final class ScheduledPlanEditTests: XCTestCase {
         let baseline = try ScheduledPlanEditService.begin(scheduleID: packet.id, in: context)
         guard case .cardio(var cardio)? = baseline.draft else { return XCTFail("原有氧计划无法编辑") }
         let choices = ScheduledPlanEditService.cardioChoices(from: [fixture.cardio])
-        XCTAssertEqual(Set(choices.map(\.exerciseName)), ["固定单车连续骑行", "椭圆机连续训练"])
+        XCTAssertEqual(Set(choices.map(\.exerciseName)), ["单车有氧", "椭圆机"])
         XCTAssertEqual(Set(choices.map(\.exerciseID)), [fixture.cardio.id])
-        cardio.exerciseName = "椭圆机连续训练"
+        cardio.exerciseName = "椭圆机"
         let current = try ScheduledPlanEditService.save(.cardio(cardio), expected: baseline, in: context)
-        XCTAssertEqual(current.templateName, "椭圆机连续训练")
-        XCTAssertEqual(current.planSnapshot.first?.exerciseName, "椭圆机连续训练")
+        XCTAssertEqual(current.templateName, "椭圆机")
+        XCTAssertEqual(current.planSnapshot.first?.exerciseName, "椭圆机")
         XCTAssertEqual(current.planSnapshot.first?.exerciseNotes, cardio.notes)
         XCTAssertEqual(CardioWorkoutPresentation.plan(current)?.durationSeconds, 2400)
         XCTAssertEqual(try ConfirmedDailyTrainingPlanService.applyWeek(expectedPreviews: [preview], in: context).first, originalReadback)
         let actual = try CardioWorkoutService.record(schedule: current, seconds: 2400, level: 2, in: context)
         XCTAssertEqual(try context.fetch(FetchDescriptor<SessionExercise>()).first(where: { $0.sessionID == actual })?.exerciseName,
-            "椭圆机连续训练")
+            "椭圆机")
 
         let backup = try DataExportService.createBackup(in: context)
         defer { try? FileManager.default.removeItem(at: backup) }
@@ -223,5 +223,30 @@ final class ScheduledPlanEditTests: XCTestCase {
         XCTAssertEqual(edited.id, schedule.id)
         XCTAssertEqual(edited.jumpRopePlan, rope)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), 1)
+    }
+
+    func testNaturalCardioNamesResolveChoicesArtworkAndTechniqueGuides() throws {
+        let bikeEllipticalID = try XCTUnwrap(UUID(uuidString: "B14AEC6E-5425-444A-A00E-82DFE44C54EA"))
+        let treadmillID = try XCTUnwrap(UUID(uuidString: "F16408B6-8C53-581D-AA5E-D461E5381A42"))
+        let bikeElliptical = Exercise(id: bikeEllipticalID, name: "轻松单车／椭圆机", muscleGroup: "心肺",
+            equipment: "单车或椭圆机", volumeUnit: .second)
+        let treadmill = Exercise(id: treadmillID, name: "跑步机坡度走", muscleGroup: "心肺",
+            equipment: "跑步机", volumeUnit: .second)
+        let choices = ScheduledPlanEditService.cardioChoices(from: [bikeElliptical, treadmill])
+        XCTAssertEqual(Set(choices.map(\.exerciseName)), ["单车有氧", "椭圆机", "跑步机爬坡"])
+        XCTAssertEqual(choices.first(where: { $0.exerciseName == "跑步机爬坡" })?.exerciseID, treadmillID)
+
+        for (id, name, equipment) in [
+            (bikeEllipticalID, "单车有氧", "单车或椭圆机"),
+            (bikeEllipticalID, "椭圆机", "单车或椭圆机"),
+            (bikeEllipticalID, "固定单车连续骑行", "单车或椭圆机"),
+            (bikeEllipticalID, "椭圆机连续训练", "单车或椭圆机"),
+            (treadmillID, "跑步机爬坡", "跑步机"),
+            (treadmillID, "跑步机坡度走", "跑步机"),
+        ] {
+            XCTAssertNotNil(ExerciseArtwork.image(exerciseID: id, name: name), "Missing artwork for \(name)")
+            XCTAssertNotNil(ExerciseTechniqueCatalog.bundled.personalEntry(id: id, rawName: name, equipment: equipment),
+                "Missing technique guide for \(name)")
+        }
     }
 }

@@ -3,11 +3,28 @@ import SwiftData
 
 @MainActor
 enum SeedDataService {
+    enum StartupPreparationOutcome: Equatable {
+        case completed
+        case deferred
+    }
+
     static func prepareIfNeeded(
         in context: ModelContext,
         allowInitialSeed: Bool = true
     ) throws {
-        _ = try ArchivedExerciseCleanup.apply(in: context)
+        _ = try prepareIfNeededWithOutcome(in: context, allowInitialSeed: allowInitialSeed)
+    }
+
+    @discardableResult
+    static func prepareIfNeededWithOutcome(
+        in context: ModelContext,
+        allowInitialSeed: Bool = true
+    ) throws -> StartupPreparationOutcome {
+        let recovery = try ConfirmedProgramPlanRecovery.apply(in: context)
+        guard recovery != .deferredPendingChanges, recovery != .deferredActiveWorkout else {
+            return .deferred
+        }
+        let cleanup = try ArchivedExerciseCleanup.apply(in: context)
         let exerciseDescriptor = FetchDescriptor<Exercise>()
         let existingExercises = try context.fetch(exerciseDescriptor)
         var hasExercises = !existingExercises.isEmpty
@@ -30,42 +47,29 @@ enum SeedDataService {
         if hasExercises {
             _ = try ExerciseCatalogService.ensureNotesCatalogSupplement(in: context)
         }
-        try ExerciseTerminologyService.stageCatalogCandidates(in: context)
         normalizeImportedWorkoutNames(in: context)
-        if TrainingPreferenceService.isRegistered(in: context) {
-            _ = try TrainingPreferenceService.ensureConfirmedProfile(in: context)
-            _ = try TrainingPreferenceService.ensurePyramidPreference(in: context)
+        if hasExercises, TrainingPreferenceService.isRegistered(in: context) {
             #if DEBUG
-            if !CloudSyncRuntime.isUITesting || CommandLine.arguments.contains("--ui-testing-coach-week-alternating") {
-                _ = try TrainingPreferenceService.ensureAlternatingPreference(in: context)
-                if !CloudSyncRuntime.isUITesting || CommandLine.arguments.contains("--ui-testing-coach-week-full-body") {
-                    _ = try TrainingPreferenceService.ensureFullBodyCompoundPreference(in: context)
-                }
-            }
-            if !CloudSyncRuntime.isUITesting {
-                _ = try TrainingPreferenceService.ensureTargetCompoundPreference(in: context)
-                _ = try TrainingPreferenceService.ensureCoach32Preference(in: context)
-                _ = try TrainingPreferenceService.ensureLowerBodyPlanningPreference(in: context)
-            }
+            let includeAlternating = !CloudSyncRuntime.isUITesting || CommandLine.arguments.contains("--ui-testing-coach-week-alternating")
+            let includeFullBody = includeAlternating && (!CloudSyncRuntime.isUITesting || CommandLine.arguments.contains("--ui-testing-coach-week-full-body"))
+            let includeStandardTail = !CloudSyncRuntime.isUITesting
             #else
-            _ = try TrainingPreferenceService.ensureAlternatingPreference(in: context)
-            _ = try TrainingPreferenceService.ensureFullBodyCompoundPreference(in: context)
-            _ = try TrainingPreferenceService.ensureTargetCompoundPreference(in: context)
-            _ = try TrainingPreferenceService.ensureCoach32Preference(in: context)
-            _ = try TrainingPreferenceService.ensureLowerBodyPlanningPreference(in: context)
+            let includeAlternating = true
+            let includeFullBody = true
+            let includeStandardTail = true
             #endif
-            if context.container.schema.entities.contains(where: {
-                $0.name == String(describing: FatLossProgram.self)
-            }), let program = try FatLossService.activeProgram(in: context) {
-                _ = try TrainingPreferenceService.ensureProgramRevision(
-                    programID: program.id,
-                    effectiveDate: program.startDate,
-                    in: context
-                )
-            }
+            try TrainingPreferenceService.ensureStartupPreferences(
+                in: context,
+                includeAlternating: includeAlternating,
+                includeFullBody: includeFullBody,
+                includeStandardTail: includeStandardTail
+            )
         }
         try ScheduleService.refreshUpcoming(in: context)
-        try context.save()
+        if context.hasChanges {
+            try context.save()
+        }
+        return cleanup == .delayed ? .deferred : .completed
     }
 
     static func normalizedImportedWorkoutName(_ name: String) -> String {
@@ -80,7 +84,10 @@ enum SeedDataService {
     private static func normalizeImportedWorkoutNames(in context: ModelContext) {
         guard let sessions = try? context.fetch(FetchDescriptor<WorkoutSession>()) else { return }
         for session in sessions where !session.importIdentifier.isEmpty {
-            session.templateName = normalizedImportedWorkoutName(session.templateName)
+            let normalized = normalizedImportedWorkoutName(session.templateName)
+            if session.templateName != normalized {
+                session.templateName = normalized
+            }
         }
     }
 

@@ -143,7 +143,8 @@ struct ExerciseEditorView: View {
                             .foregroundStyle(.secondary)
                     }
                     Picker("默认休息", selection: $restSeconds) {
-                        ForEach([30, 45, 60, 90, 120, 150, 180, 240, 300], id: \.self) { seconds in
+                        let options = Array(Set([0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300, restSeconds])).sorted()
+                        ForEach(options, id: \.self) { seconds in
                             Text("\(seconds) 秒").tag(seconds)
                         }
                     }
@@ -160,10 +161,11 @@ struct ExerciseEditorView: View {
                     TextField("动作提醒（最多 40 字）", text: $notes, axis: .vertical)
                         .lineLimit(1...2)
                     HStack {
+                        let trimmedNotesCount = notes.trimmingCharacters(in: .whitespacesAndNewlines).count
                         Text("显示在训练动作下方")
                         Spacer()
-                        Text("\(notes.count)/40")
-                            .foregroundStyle(notes.count > 40 ? .red : .secondary)
+                        Text("\(trimmedNotesCount)/40")
+                            .foregroundStyle(trimmedNotesCount > 40 ? .red : .secondary)
                     }
                     .font(.caption2)
                 } header: {
@@ -210,7 +212,8 @@ struct ExerciseEditorView: View {
                             name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                 || muscleGroup.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                 || equipment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                || (notes.count > 40 && notes != exercise?.notes)
+                                || (notes.trimmingCharacters(in: .whitespacesAndNewlines).count > 40
+                                    && notes.trimmingCharacters(in: .whitespacesAndNewlines) != exercise?.notes)
                                 || (!guideIsEmpty && !techniqueGuide.isComplete)
                         )
                 }

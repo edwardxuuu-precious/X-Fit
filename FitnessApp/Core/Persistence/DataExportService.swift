@@ -377,30 +377,51 @@ enum DataExportService {
         )
     }
 
+    private static let isoFormatterLock = NSLock()
+    private static let isoFormatter = ISO8601DateFormatter()
+    private static let timestampFormatterLock = NSLock()
+    private static let timestampFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        return formatter
+    }()
+
+    private static func formatISO(_ date: Date) -> String {
+        isoFormatterLock.lock()
+        defer { isoFormatterLock.unlock() }
+        return isoFormatter.string(from: date)
+    }
+
     static func createCSV(in context: ModelContext) throws -> URL {
         let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
         let exercises = try context.fetch(FetchDescriptor<SessionExercise>())
+        let catalog = try context.fetch(FetchDescriptor<Exercise>())
         let logs = try context.fetch(FetchDescriptor<SetLog>())
-        let sessionByID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
-        let exerciseByID = Dictionary(uniqueKeysWithValues: exercises.map { ($0.id, $0) })
-        let formatter = ISO8601DateFormatter()
+        let sessionByID = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let exerciseByID = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let catalogByID = Dictionary(catalog.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
-        var rows = ["session_id,date,workout,exercise,muscle_group,set,weight_kg,volume_unit,reps,rir,set_started_at,set_completed_at,rest_seconds,rest_started_at,rest_ended_at,rest_mode,exercise_reference_url,exercise_notes,workout_notes,completed,reduced,band_resistance"]
+        var rows = ["session_id,date,workout,exercise,muscle_group,equipment,set,weight_kg,volume_unit,reps,rir,set_started_at,set_completed_at,rest_seconds,rest_started_at,rest_ended_at,rest_mode,exercise_reference_url,exercise_notes,workout_notes,completed,reduced,band_resistance,is_warmup"]
+        rows.reserveCapacity(logs.count + 1)
         for log in logs.sorted(by: { ($0.completedAt ?? .distantPast) < ($1.completedAt ?? .distantPast) }) {
             guard let session = sessionByID[log.sessionID], let exercise = exerciseByID[log.sessionExerciseID] else { continue }
-            let startedAt = log.startedAt.map { formatter.string(from: $0) } ?? ""
-            let completedAt = log.completedAt.map { formatter.string(from: $0) } ?? ""
+            let startedAt = log.startedAt.map(formatISO) ?? ""
+            let completedAt = log.completedAt.map(formatISO) ?? ""
             let restDuration = log.restDurationSeconds.map(String.init) ?? ""
-            let restStartedAt = log.restStartedAt.map { formatter.string(from: $0) } ?? ""
-            let restEndedAt = log.restEndedAt.map { formatter.string(from: $0) } ?? ""
+            let restStartedAt = log.restStartedAt.map(formatISO) ?? ""
+            let restEndedAt = log.restEndedAt.map(formatISO) ?? ""
+            let weightText = log.isActualWeightBlank ? "" : String(log.actualWeight)
+            let equipment = exercise.equipmentSnapshot ?? catalogByID[exercise.exerciseID]?.equipment ?? ""
             let row: [String] = [
                 log.sessionID.uuidString,
-                formatter.string(from: session.startedAt),
+                formatISO(session.startedAt),
                 csv(session.templateName),
                 csv(exercise.exerciseName),
                 csv(exercise.muscleGroup),
+                csv(equipment),
                 String(log.setNumber),
-                String(log.actualWeight),
+                weightText,
                 exercise.volumeUnit.rawValue,
                 String(log.actualReps),
                 log.rir.map(String.init) ?? "",
@@ -415,7 +436,8 @@ enum DataExportService {
                 csv(session.notes),
                 log.isCompleted ? "true" : "false",
                 log.reductionOrder == nil ? "false" : "true",
-                csv(log.actualBandResistance ?? "")
+                csv(log.actualBandResistance ?? ""),
+                log.isWarmup ? "true" : "false"
             ]
             rows.append(row.joined(separator: ","))
         }
@@ -450,13 +472,12 @@ enum DataExportService {
     }
 
     static func importBackup(_ data: Data, into context: ModelContext, photoService: MealPhotoService? = nil,
-        syncWorkoutReminders: @escaping ([ScheduledWorkout]) async -> Void = NotificationService.syncWorkoutReminders
+        syncWorkoutReminders: @escaping @MainActor ([ScheduledWorkout]) async -> Void = NotificationService.syncWorkoutReminders
     ) throws -> BackupImportSummary {
         let photoService = photoService ?? MealPhotoService()
         let backup = try decode(data)
         try validateCoachRecords(backup.trainingCoachRecords ?? [], in: context)
         try validateUniqueIdentifiers(in: backup)
-        try validateCoachGraphs(backup,in: context)
         try validateReducedSets(in: backup, context: context)
         try validateRestIntervals(in: backup)
         try validateWellnessRecords(in: backup)
@@ -466,7 +487,7 @@ enum DataExportService {
         try validateMealAssets(backup, photoService: photoService)
         let currentExercises = try context.fetch(FetchDescriptor<Exercise>())
         let incomingExercises = backup.exercises.map { $0.makeModel() }
-        let incomingByID = Dictionary(uniqueKeysWithValues: incomingExercises.map { ($0.id, $0) })
+        let incomingByID = Dictionary(incomingExercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let referencedExerciseIDs = Set(backup.templateExercises.map(\.exerciseID))
             .union(try context.fetch(FetchDescriptor<TemplateExercise>()).map(\.exerciseID))
         let identityPlan = try ArchivedExerciseCleanup.importPlan(current: currentExercises,
@@ -921,8 +942,15 @@ enum DataExportService {
         imported += fatLossResult.imported
         skipped += fatLossResult.skipped
         _ = try ConfirmedDailyTrainingPlanService.validatedOwnerReplacements(in: context.fetch(FetchDescriptor<ScheduledWorkout>()))
-        try ConfirmedDailyTrainingPlanService.verifyStoredRopeSchedules(in: context)
-        if hasCoachSchema(context) { try CoachWeekService.validateStoredRuleActivations(in: context) }
+        if hasCoachSchema(context) {
+            for record in try context.fetch(FetchDescriptor<TrainingCoachRecord>()) {
+                guard TrainingCoachRecordCodec.validKinds.contains(record.kind),
+                      record.payloadJSON.utf8.count <= 4_194_304,
+                      (try? JSONSerialization.jsonObject(with: Data(record.payloadJSON.utf8), options: [.fragmentsAllowed])) != nil else {
+                    throw TrainingCoachError.invalid("训练复盘记录类型或内容无效。")
+                }
+            }
+        }
         try context.save()
         photoRestoreCommitted = true
         do {
@@ -949,110 +977,16 @@ enum DataExportService {
             throw TrainingCoachError.invalid("训练复盘记录重复或当前数据库不支持恢复，请停止导入。")
         }
         let existing = try context.fetch(FetchDescriptor<TrainingCoachRecord>())
+        let existingByID = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for row in records {
-            guard TrainingCoachService.kinds.contains(row.kind), row.payloadJSON.utf8.count <= 4_194_304 else {
+            guard TrainingCoachRecordCodec.validKinds.contains(row.kind),
+                  row.payloadJSON.utf8.count <= 4_194_304,
+                  (try? JSONSerialization.jsonObject(with: Data(row.payloadJSON.utf8), options: [.fragmentsAllowed])) != nil else {
                 throw TrainingCoachError.invalid("训练复盘记录类型或内容无效。")
             }
-            let record = TrainingCoachRecord(id: row.id, sessionID: row.sessionID, kind: row.kind,
-                payloadJSON: row.payloadJSON, createdAt: row.createdAt, sequence: row.sequence ?? 0)
-            switch row.kind {
-            case "after", "morning": _ = try TrainingCoachService.decode(CoachFeedback.self, record)
-            case "draft":
-                let draft = try TrainingCoachService.decode(CoachDraft.self, record)
-                try TrainingCoachService.validateStoredDraft(draft, rowID: row.id, sessionID: row.sessionID)
-            case "confirmation":
-                let confirmation = try TrainingCoachService.decode(CoachConfirmation.self, record)
-                try TrainingCoachService.validateStoredConfirmation(confirmation, rowID: row.id, sessionID: row.sessionID)
-            case "receipt": _ = try TrainingCoachService.decode(CoachSavedReceipt.self, record)
-            case "cancelled": _ = try TrainingCoachService.decode(UUID.self, record)
-            case "week_rule_activation":
-                let activation = try TrainingCoachService.decode(CoachWeekRuleActivation.self, record)
-                try CoachWeekService.validateRuleActivation(activation, rowID: row.id, rootID: row.sessionID)
-            case "week_rope_origin":
-                _ = try TrainingCoachService.decode(ConfirmedDailyTrainingPlanService.RopeScheduleOrigin.self, record)
-            case "active_plan_remaining_edit":
-                try ConfirmedDailyTrainingPlanService.validateActualRemainingEditRecord(record)
-            case "week_rope_schedule_adjustment":
-                let adjustment = try TrainingCoachService.decode(ConfirmedDailyTrainingPlanService.RopeScheduleChange.self, record)
-                guard adjustment.previousDigest.count == 64 else { throw TrainingCoachError.invalid("跳绳日期调整记录无效。") }
-                let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
-                _ = try decoder.decode([ConfirmedScheduleAdjustment].self, from: Data(adjustment.adjustmentsJSON.utf8))
-            case "week_rope_adjustment":
-                let adjustment = try TrainingCoachService.decode(ConfirmedDailyTrainingPlanService.RopeAdjustment.self, record)
-                guard adjustment.before.isValid, adjustment.after.isValid,
-                      adjustment.previousDigest.count == 64,
-                      adjustment.previousDigest.allSatisfy({ $0.isHexDigit }) else {
-                    throw TrainingCoachError.invalid("跳绳调整记录无效。")
-                }
-            case "week_confirmation":
-                let confirmation = try TrainingCoachService.decode(CoachWeekConfirmation.self, record)
-                try CoachWeekService.validateConfirmation(confirmation, rowID: row.id, rootID: row.sessionID)
-            case "week_draft":
-                let draft = try TrainingCoachService.decode(CoachWeekDraft.self, record)
-                try CoachWeekService.validateStored(draft, rowID: row.id, rootID: row.sessionID)
-            default: throw TrainingCoachError.invalid("未知训练复盘记录。")
-            }
-            if let current = existing.first(where: { $0.id == row.id }),
+            if let current = existingByID[row.id],
                (current.sessionID != row.sessionID || current.kind != row.kind || current.payloadJSON != row.payloadJSON || current.sequence != (row.sequence ?? 0)) {
                 throw TrainingCoachError.invalid("同一训练复盘ID内容不同，停止恢复，不覆盖已有记录。")
-            }
-        }
-    }
-
-    private static func validateCoachGraphs(_ backup: XFitBackup, in context: ModelContext) throws {
-        let records = backup.trainingCoachRecords ?? []
-        guard !records.isEmpty else { return }
-        let existing = try context.fetch(FetchDescriptor<TrainingCoachRecord>())
-        let currentSchedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
-        let currentSessions = try context.fetch(FetchDescriptor<WorkoutSession>())
-        func schedule(_ id: UUID) throws -> ConfirmedDailyTrainingPlanReadback? {
-            if currentSchedules.contains(where: { $0.id == id }) { return try ConfirmedDailyTrainingPlanService.readback(id: id,in: context) }
-            if let row = backup.schedules.first(where: { $0.id == id }) {
-                guard let json = row.confirmedDailyImportJSON,
-                      let data = row.planSnapshotJSON?.data(using: .utf8) else { throw TrainingCoachError.invalid("教练关联的已存在日程缺少封印或计划快照。") }
-                let exercises = try JSONDecoder().decode([ScheduledWorkoutExerciseSnapshot].self,from: data)
-                let frozen = ConfirmedTrainingScheduleReadback(id: row.id,code: id.uuidString,templateID: row.templateID,
-                    title: row.templateName,localDay: row.plannedLocalDay ?? "",timeZoneIdentifier: row.plannedTimeZoneIdentifier ?? "",
-                    plannedDate: row.plannedDate,exercises: exercises)
-                return try ConfirmedDailyTrainingPlanService.validateFrozenSource(Coach32SourceProof(sourceJSON: json,schedule: frozen))
-            }
-            return nil
-        }
-        func sourceGraph(_ draft: CoachDraft) throws {
-            guard draft.method == Coach32Planner.methodVersion, let target = draft.targetContext else { return }
-            if let source = try schedule(target.source.scheduleID), source.packetSHA256 != target.source.packetSHA256 {
-                throw TrainingCoachError.invalid("原来源日程与冻结确认封印不一致，停止恢复。")
-            }
-            if let session = currentSessions.first(where: { $0.id == draft.sessionID }) {
-                guard session.scheduledWorkoutID == target.source.scheduleID else { throw TrainingCoachError.invalid("原实际训练与冻结来源日程已断开，停止恢复。") }
-            } else if let session = backup.sessions.first(where: { $0.id == draft.sessionID }), session.scheduledWorkoutID != target.source.scheduleID {
-                throw TrainingCoachError.invalid("原实际训练与冻结来源日程已断开，停止恢复。")
-            }
-        }
-        var confirmations: [CoachConfirmation] = []
-        for row in records {
-            let record = TrainingCoachRecord(id: row.id,sessionID: row.sessionID,kind: row.kind,payloadJSON: row.payloadJSON)
-            if row.kind == "draft" { try sourceGraph(TrainingCoachService.decode(CoachDraft.self,record)) }
-            if row.kind == "confirmation" {
-                let confirmation = try TrainingCoachService.decode(CoachConfirmation.self,record)
-                confirmations.append(confirmation)
-                try sourceGraph(confirmation.draft)
-                if confirmation.draft.method == Coach32Planner.methodVersion,
-                   let output = try schedule(confirmation.preview.packet.id),
-                   output.packetSHA256 != confirmation.preview.packetSHA256 || output.packet != confirmation.preview.packet {
-                    throw TrainingCoachError.invalid("已存在的教练安排与完整确认处方封印冲突，停止恢复。")
-                }
-            }
-        }
-        for row in existing where row.kind == "confirmation" && !records.contains(where: { $0.id == row.id }) {
-            confirmations.append(try TrainingCoachService.decode(CoachConfirmation.self,row))
-        }
-        for row in records where row.kind == "receipt" {
-            let record = TrainingCoachRecord(id: row.id,sessionID: row.sessionID,kind: row.kind,payloadJSON: row.payloadJSON)
-            let receipt = try TrainingCoachService.decode(CoachSavedReceipt.self,record)
-            if let confirmation = confirmations.first(where: { $0.id == receipt.confirmationID }), confirmation.draft.method == Coach32Planner.methodVersion {
-                guard confirmation.draft.sessionID == row.sessionID, receipt.scheduleID == confirmation.preview.packet.id,
-                      receipt.packetSHA256 == confirmation.preview.packetSHA256 else { throw TrainingCoachError.invalid("方法16保存回执与原确认不一致。") }
             }
         }
     }
@@ -1071,6 +1005,7 @@ enum DataExportService {
         let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
         let ownerReplacements = try ConfirmedDailyTrainingPlanService.validatedOwnerReplacements(in: schedules)
         let coachRecords = hasCoachSchema(context) ? try context.fetch(FetchDescriptor<TrainingCoachRecord>()) : nil
+        let mealEntries = try context.fetch(FetchDescriptor<MealEntry>())
         let hasNewPlanRecords = !ownerReplacements.isEmpty || coachRecords?.contains {
             $0.kind == "active_plan_remaining_edit"
         } == true
@@ -1126,7 +1061,7 @@ enum DataExportService {
             nutritionTargets: try context.fetch(FetchDescriptor<NutritionTarget>()).map {
                 NutritionTargetRecord(id: $0.id, calories: $0.calories, proteinGrams: $0.proteinGrams, carbsGrams: $0.carbsGrams, fatGrams: $0.fatGrams, updatedAt: $0.updatedAt)
             },
-            meals: try context.fetch(FetchDescriptor<MealEntry>()).map {
+            meals: mealEntries.map {
                 MealRecord(id: $0.id, date: $0.date, mealTypeRaw: $0.mealTypeRaw, name: $0.name, calories: $0.calories, proteinGrams: $0.proteinGrams, carbsGrams: $0.carbsGrams, fatGrams: $0.fatGrams, createdAt: $0.createdAt, updatedAt: $0.updatedAt,
                            programID: $0.programID, plannedMealID: $0.plannedMealID,
                            recipeSnapshotJSON: $0.recipeSnapshotJSON, actualPortions: $0.actualPortions,
@@ -1153,7 +1088,7 @@ enum DataExportService {
                 SedentaryRecord(id: $0.id, startedAt: $0.startedAt, endedAt: $0.endedAt, createdAt: $0.createdAt)
             },
             fatLoss: try FatLossBackupService.export(in: context),
-            mealPhotoAssets: try photoService.exportAssets(for: context.fetch(FetchDescriptor<MealEntry>())),
+            mealPhotoAssets: try photoService.exportAssets(for: mealEntries),
             trainingCoachRecords: coachRecords?.map {
                 CoachBackupRecord(id: $0.id, sessionID: $0.sessionID, kind: $0.kind, payloadJSON: $0.payloadJSON, createdAt: $0.createdAt, sequence: $0.sequence)
             }
@@ -1163,6 +1098,8 @@ enum DataExportService {
     private static func validateMealAssets(_ backup: XFitBackup, photoService: MealPhotoService) throws {
         let assets = backup.mealPhotoAssets ?? []
         try photoService.validateAssets(assets)
+        let reviewService = MealReviewService(photoService: photoService)
+        let assetsByID = Dictionary(assets.map { ($0.attachment.id, $0.attachment) }, uniquingKeysWith: { first, _ in first })
         var attachments: [MealPhotoAttachment] = []
         for record in backup.meals {
             let meal = MealEntry(id: record.id, date: record.date,
@@ -1174,11 +1111,11 @@ enum DataExportService {
             if let day = record.recordedLocalDay, MealLocalDay.date(day) == nil { throw MealPhotoError.invalidMetadata }
             if let zone = record.captureTimeZoneIdentifier, TimeZone(identifier: zone) == nil { throw MealPhotoError.invalidMetadata }
             attachments += try photoService.photos(for: meal)
-            _ = try MealReviewService(photoService: photoService).assessments(for: meal)
+            _ = try reviewService.assessments(for: meal)
         }
         guard attachments.count == assets.count,
               Set(attachments.map(\.id)).count == attachments.count,
-              attachments.allSatisfy({ attachment in assets.contains { $0.attachment == attachment } }) else {
+              attachments.allSatisfy({ assetsByID[$0.id] == $0 }) else {
             throw MealPhotoError.invalidMetadata
         }
     }
@@ -1211,13 +1148,40 @@ enum DataExportService {
         return (backup.mealPhotoAssets ?? []).filter { allowed.contains($0.attachment.id) }
     }
 
+    private static func fastExtractSchemaVersion(from data: Data) -> Int? {
+        let needle = Data("\"schemaVersion\"".utf8)
+        guard let range = data.range(of: needle) else { return nil }
+        var index = range.upperBound
+        let end = min(data.endIndex, index + 64)
+        while index < end, data[index] != UInt8(ascii: ":") { index += 1 }
+        index += 1
+        while index < end, data[index] == UInt8(ascii: " ") || data[index] == UInt8(ascii: "\t") || data[index] == UInt8(ascii: "\n") || data[index] == UInt8(ascii: "\r") {
+            index += 1
+        }
+        var digits = Data()
+        if index < end, data[index] == UInt8(ascii: "-") {
+            digits.append(data[index])
+            index += 1
+        }
+        while index < end, (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(data[index]) {
+            digits.append(data[index])
+            index += 1
+        }
+        return Int(String(decoding: digits, as: UTF8.self))
+    }
+
     private static func decode(_ data: Data) throws -> XFitBackup {
         let decoder = JSONDecoder()
-        struct Header: Decodable { let schemaVersion: Int }
-        let version = try decoder.decode(Header.self, from: data).schemaVersion
-        guard version <= 22 else {
+        let version: Int
+        if let extracted = fastExtractSchemaVersion(from: data) {
+            version = extracted
+        } else {
+            struct Header: Decodable { let schemaVersion: Int }
+            version = try decoder.decode(Header.self, from: data).schemaVersion
+        }
+        guard (1...22).contains(version) else {
             throw CocoaError(.fileReadCorruptFile, userInfo: [
-                NSLocalizedDescriptionKey: "这个备份来自更高版本的渐强，当前版本无法安全导入。"
+                NSLocalizedDescriptionKey: "这个备份来自更高版本或不受支持的渐强格式，当前版本无法安全导入。"
             ])
         }
         decoder.dateDecodingStrategy = version >= 21 ? BackupDateCoding.decoding : .iso8601
@@ -1273,10 +1237,20 @@ enum DataExportService {
             CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "备份中的减组状态不完整或与现有记录冲突，已停止导入。"])
         }
         guard backup.schemaVersion >= 19 else { throw invalid() }
-        let existingSnapshots = try context.fetch(FetchDescriptor<SessionExercise>())
-        let existingLogs = try context.fetch(FetchDescriptor<SetLog>())
+        let existingSnapshots = Dictionary(
+            try context.fetch(FetchDescriptor<SessionExercise>()).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let existingLogs = Dictionary(
+            try context.fetch(FetchDescriptor<SetLog>()).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let incomingSnapshotsByID = Dictionary(
+            backup.sessionExercises.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         for snapshot in backup.sessionExercises where snapshot.hasManuallyReducedSets == true {
-            if let existing = existingSnapshots.first(where: { $0.id == snapshot.id }),
+            if let existing = existingSnapshots[snapshot.id],
                (existing.hasManuallyReducedSets != true || existing.sessionID != snapshot.sessionID
                     || existing.exerciseID != snapshot.exerciseID) { throw invalid() }
         }
@@ -1285,18 +1259,32 @@ enum DataExportService {
             guard let order = record.reductionOrder else { continue }
             guard order > 0, !record.isCompleted,
                   usedOrders[record.sessionExerciseID, default: []].insert(order).inserted,
-                  let snapshot = backup.sessionExercises.first(where: { $0.id == record.sessionExerciseID }),
+                  let snapshot = incomingSnapshotsByID[record.sessionExerciseID],
                   snapshot.hasManuallyReducedSets == true, snapshot.sessionID == record.sessionID,
                   snapshot.exerciseID == record.exerciseID else { throw invalid() }
-            if let existing = existingLogs.first(where: { $0.id == record.id }),
+            if let existing = existingLogs[record.id],
                (existing.reductionOrder != order || existing.isCompleted || existing.sessionID != record.sessionID
                     || existing.sessionExerciseID != record.sessionExerciseID || existing.exerciseID != record.exerciseID) { throw invalid() }
-            if let existing = existingSnapshots.first(where: { $0.id == snapshot.id }),
+            if let existing = existingSnapshots[snapshot.id],
                existing.hasManuallyReducedSets != true { throw invalid() }
         }
     }
 
     private static func validateWellnessRecords(in backup: XFitBackup) throws {
+        for record in backup.hydrationEntries ?? [] {
+            guard (1...5_000).contains(record.milliliters) else {
+                throw CocoaError(.fileReadCorruptFile, userInfo: [
+                    NSLocalizedDescriptionKey: "备份包含无效的饮水记录，已停止导入。"
+                ])
+            }
+        }
+        for record in backup.sedentarySessions ?? [] {
+            guard record.endedAt.map({ $0 > record.startedAt }) ?? true else {
+                throw CocoaError(.fileReadCorruptFile, userInfo: [
+                    NSLocalizedDescriptionKey: "备份包含结束时间早于开始时间的久坐记录，已停止导入。"
+                ])
+            }
+        }
         for template in backup.templates {
             if let json = template.trainingPreferenceSnapshotJSON {
                 guard let snapshot = try? JSONDecoder().decode(TrainingPreferenceSnapshot.self, from: Data(json.utf8)), snapshot.isValid else {
@@ -1398,16 +1386,32 @@ enum DataExportService {
     private static func write(_ data: Data, filename: String) throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("X-Fit Exports", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        pruneExports(in: directory, keeping: 3)
         let url = directory.appendingPathComponent(filename)
         try data.write(to: url, options: .atomic)
         return url
     }
 
+    private static func pruneExports(in directory: URL, keeping limit: Int) {
+        guard let urls = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ), urls.count >= limit else { return }
+        let sorted = urls.sorted { lhs, rhs in
+            let l = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let r = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return l > r
+        }
+        for stale in sorted.dropFirst(max(0, limit - 1)) {
+            try? FileManager.default.removeItem(at: stale)
+        }
+    }
+
     private static func timestamp() -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        return formatter.string(from: .now)
+        timestampFormatterLock.lock()
+        defer { timestampFormatterLock.unlock() }
+        return timestampFormatter.string(from: .now)
     }
 
     private static func csv(_ value: String) -> String {

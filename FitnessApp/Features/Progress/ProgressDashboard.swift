@@ -18,7 +18,13 @@ struct ProgressDashboard: View {
         var id: String { title }
     }
     private var selectedExercise: ProgressProjection.Performance? {
-        progress.performances.first { $0.id == selectedExerciseID } ?? progress.performances.first
+        if let selectedExerciseID,
+           let match = progress.performances.first(where: { $0.id == selectedExerciseID }) {
+            return match
+        }
+        return progress.performances.first(where: { $0.unavailable == nil && !performancePoints($0).isEmpty })
+            ?? progress.performances.first(where: { $0.unavailable == nil })
+            ?? progress.performances.first
     }
     var body: some View {
         ScrollView {
@@ -32,10 +38,7 @@ struct ProgressDashboard: View {
                         }.accessibilityLabel("记录与查看身体数据").accessibilityIdentifier("进展-身体录入")
                     }
                     Menu {
-                        NavigationLink("训练历史") { HistoryView(destination: .summary).legacyTrainingScreen() }
-                        NavigationLink("原统计与趋势") { StatsView().legacyTrainingScreen() }
-                        NavigationLink("目标与周期") { GoalHomeView().legacyTrainingScreen() }
-                        NavigationLink("肌群统计") { MuscleCoverageView().legacyTrainingScreen() }
+                        NavigationLink("训练历史") { HistoryView().legacyTrainingScreen() }
                         NavigationLink("身体记录与录入") { BodyMeasurementsView().legacyTrainingScreen() }
                     } label: { Image(systemName: "ellipsis").font(.title3).frame(width: 44, height: 44) }
                     .accessibilityLabel("进展更多入口").accessibilityIdentifier("进展-更多")
@@ -55,7 +58,7 @@ struct ProgressDashboard: View {
                 }.overlay(alignment: .bottom) { EditorialTheme.line.frame(height: 0.5) }
                 if bodyMode { bodyProgress } else { trainingProgress }
             }.padding(.horizontal, 22).padding(.top, 4).padding(.bottom, 12)
-        }.id(bodyMode).editorialPage().buttonStyle(.plain).toolbar(.hidden, for: .navigationBar)
+        }.editorialPage().buttonStyle(.plain).toolbar(.hidden, for: .navigationBar)
             .sheet(item: $detail) { value in evidenceSheet(value) }
     }
     private var trainingProgress: some View {
@@ -180,29 +183,51 @@ struct ProgressDashboard: View {
             }
         }.accessibilityIdentifier("进展-动作表现")
     }
-    private var recordedMuscles: [String] {
-        progress.muscleGroups.filter { group in progress.workSets.contains { $0.groups.contains(group) } }
+    private func muscleCountsByGroup() -> [String: Int] {
+        var counts: [String: Int] = [:]
+        for set in progress.workSets {
+            for group in set.groups {
+                counts[group, default: 0] += 1
+            }
+        }
+        return counts
+    }
+    private func sortedRecordedMuscles(counts: [String: Int]) -> [String] {
+        progress.muscleGroups.filter { counts[$0, default: 0] > 0 }
             .sorted { left, right in
-                let a = progress.workSets.filter { $0.groups.contains(left) }.count
-                let b = progress.workSets.filter { $0.groups.contains(right) }.count
+                let a = counts[left, default: 0]
+                let b = counts[right, default: 0]
                 return a == b ? left < right : a > b
             }
     }
     private var muscleDistribution: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        let counts = muscleCountsByGroup()
+        let recorded = sortedRecordedMuscles(counts: counts)
+        return VStack(alignment: .leading, spacing: 7) {
             heading("训练分布", symbol: "figure.strengthtraining.traditional", trailing: "本周")
-            if typeSize.isAccessibilitySize { VStack(spacing: 12) { figures; muscleList } }
-            else { HStack(alignment: .center, spacing: 16) { figures; muscleList.frame(width: 118) } }
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: 12) {
+                    figures(counts: counts)
+                    muscleList(recorded: recorded, counts: counts)
+                }
+            } else {
+                HStack(alignment: .center, spacing: 16) {
+                    figures(counts: counts)
+                    muscleList(recorded: recorded, counts: counts).frame(width: 118)
+                }
+            }
         }
     }
-    private var figures: some View {
-        ProgressMuscleFigure(workSets: progress.workSets) { muscleDetails($0) }
-            .accessibilityElement(children: .ignore).accessibilityLabel("前后人体肌群分布").accessibilityAddTraits(.isImage).accessibilityIdentifier("进展-人体肌群图")
+    private func figures(counts: [String: Int]) -> some View {
+        ProgressMuscleFigure(countsByGroup: counts) { muscleDetails($0) }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("前后人体肌群分布")
+            .accessibilityIdentifier("进展-人体肌群图")
     }
-    private var muscleList: some View {
+    private func muscleList(recorded: [String], counts: [String: Int]) -> some View {
         VStack(spacing: 0) {
-            ForEach(Array(recordedMuscles.prefix(4)), id: \.self) { group in
-                let count = progress.workSets.filter { $0.groups.contains(group) }.count
+            ForEach(Array(recorded.prefix(4)), id: \.self) { group in
+                let count = counts[group, default: 0]
                 Button { muscleDetails(group) } label: {
                     HStack(spacing: 4) {
                         Text(group).font(.caption)
@@ -213,9 +238,9 @@ struct ProgressDashboard: View {
                     }.frame(minWidth: AppTheme.minimumTouchTarget, minHeight: AppTheme.minimumTouchTarget).contentShape(Rectangle()).overlay(alignment: .bottom) { rule }
                 }.accessibilityLabel("\(group)，\(count) 组，查看来源").accessibilityIdentifier("进展-肌群-" + group)
             }
-            if recordedMuscles.isEmpty { Text("暂无工作组").font(.caption).foregroundStyle(EditorialTheme.muted) }
+            if recorded.isEmpty { Text("暂无工作组").font(.caption).foregroundStyle(EditorialTheme.muted) }
             Button { allMuscleDetails() } label: {
-                HStack(spacing: 4) { Circle().fill(EditorialTheme.lime).frame(width: 6, height: 6); Text(recordedMuscles.count > 4 ? "全部 \(recordedMuscles.count) 类" : "组数来源"); Image(systemName: "info.circle") }
+                HStack(spacing: 4) { Circle().fill(EditorialTheme.lime).frame(width: 6, height: 6); Text(recorded.count > 4 ? "全部 \(recorded.count) 类" : "组数来源"); Image(systemName: "info.circle") }
                     .font(.caption2).foregroundStyle(EditorialTheme.muted).frame(minWidth: AppTheme.minimumTouchTarget, minHeight: AppTheme.minimumTouchTarget)
             }.accessibilityIdentifier("进展-全部肌群")
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -326,7 +351,11 @@ struct ProgressDashboard: View {
     }
     private var weekLabel: String {
         guard let first = progress.days.first, let last = progress.days.last else { return "" }
-        return "\(first.date.formatted(.dateTime.month().day()))–\(last.date.formatted(.dateTime.day()))"
+        let sameMonth = Calendar.current.isDate(first.date, equalTo: last.date, toGranularity: .month)
+        let endText = sameMonth
+            ? last.date.formatted(.dateTime.day())
+            : last.date.formatted(.dateTime.month().day())
+        return "\(first.date.formatted(.dateTime.month().day()))–\(endText)"
     }
     private var rule: some View { EditorialTheme.line.frame(height: 0.5) }
     private func durationDisplay(_ seconds: Double?) -> (value: String, unit: String) {
@@ -361,9 +390,12 @@ struct ProgressDashboard: View {
         }
     }
     private func allMuscleDetails() {
-        let rows = recordedMuscles.flatMap { group in
-            [ProgressEvidence(id: group, title: "\(group) · \(progress.workSets.filter { $0.groups.contains(group) }.count) 组", detail: "同组可归属多个粗肌群")]
-                + progress.workSets.filter { $0.groups.contains(group) }.map { ProgressEvidence(id: group + $0.id.uuidString, title: $0.evidence.title, detail: $0.evidence.detail, sessionID: $0.sessionID) }
+        let counts = muscleCountsByGroup()
+        let recorded = sortedRecordedMuscles(counts: counts)
+        let rows = recorded.flatMap { group in
+            let matching = progress.workSets.filter { $0.groups.contains(group) }
+            return [ProgressEvidence(id: group, title: "\(group) · \(matching.count) 组", detail: "同组可归属多个粗肌群")]
+                + matching.map { ProgressEvidence(id: group + $0.id.uuidString, title: $0.evidence.title, detail: $0.evidence.detail, sessionID: $0.sessionID) }
         }
         show("全部肌群与来源", "绿色表示本周有映射记录，灰色表示没有映射记录；粗肌群可重叠，不表示恢复程度。未知映射保留原肌群名称。", rows)
     }

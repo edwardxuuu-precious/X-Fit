@@ -13,6 +13,10 @@ import sys
 ROOT=Path(__file__).resolve().parent.parent
 
 
+def is_finite_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
 def execution_block_adjustments(blocks, exercises, standalone_seconds):
     issues = []
     timings = []
@@ -114,7 +118,7 @@ def validate(plan, preferences):
         roles={e.get('loadRole') for e in formal if e.get('category')=='resistance'}
         if not set(preferences['requiredResistanceLoadRoles'])<=roles:issues.append('常规抗阻缺少重/中/轻任务')
         overhead=session.get('generalWarmupSeconds');buffer=session.get('bufferSeconds')
-        if not isinstance(overhead,(int,float)) or not math.isfinite(overhead) or overhead<0 or not isinstance(buffer,(int,float)) or not math.isfinite(buffer) or buffer<=0:
+        if not is_finite_number(overhead) or overhead<0 or not is_finite_number(buffer) or buffer<=0:
             issues.append('缺少一般热身或正数缓冲预算');overhead=0;buffer=0
         seconds=overhead+buffer;counts={'resistance':0,'core':0,'technical':0};timings=[];standalone_seconds={}
         for e in formal:
@@ -124,7 +128,7 @@ def validate(plan, preferences):
             if not sets:issues.append(name+'没有逐组计划')
             if not e.get('task') or not e.get('evidenceNote') or not e.get('loadGuidance'):issues.append(name+'缺少任务/负重依据/计量说明')
             timing=e.get('timeEstimate',{});required=('setSeconds','warmupSeconds','transitionSeconds')
-            if not all(isinstance(timing.get(k),(int,float)) and math.isfinite(timing[k]) and timing[k]>=0 for k in required) or timing.get('setSeconds',0)<=0:
+            if not all(is_finite_number(timing.get(k)) and timing[k]>=0 for k in required) or timing.get('setSeconds',0)<=0:
                 issues.append(name+'缺少完整执行/热身/换器械估时');continue
             if any(s.get('repsSide')=='single' for s in sets) and timing.get('includesBothSides') is not True:
                 issues.append(name+'单侧估时未包含双侧与换侧')
@@ -133,8 +137,8 @@ def validate(plan, preferences):
                 p=s.get('prescription',{})
                 if not all(k in p for k in ('repsLower','repsUpper','restLowerSeconds','restUpperSeconds')):
                     issues.append(name+'缺少逐组范围或休息');continue
-                if not 1<=p['repsLower']<=p['repsUpper'] or not 0<=p['restLowerSeconds']<=p['restUpperSeconds']:
-                    issues.append(name+'逐组目标无效')
+                if not all(is_finite_number(p[k]) for k in ('repsLower','repsUpper','restLowerSeconds','restUpperSeconds')) or not 1<=p['repsLower']<=p['repsUpper'] or not 0<=p['restLowerSeconds']<=p['restUpperSeconds']:
+                    issues.append(name+'逐组目标无效');continue
                 if e.get('volumeUnit')=='second' and timing['setSeconds']<p['repsUpper']:
                     issues.append(name+'计时组执行估时短于目标')
                 pauses.append(p['restUpperSeconds'])

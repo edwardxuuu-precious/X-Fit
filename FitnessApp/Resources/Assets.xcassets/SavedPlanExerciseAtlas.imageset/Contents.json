@@ -1,6 +1,12 @@
 {
-  "images" : [
-    { "filename" : "saved-plan-exercise-atlas.png", "idiom" : "universal" }
+  "images": [
+    {
+      "filename": "saved-plan-exercise-atlas.heic",
+      "idiom": "universal"
+    }
   ],
-  "info" : { "author" : "xcode", "version" : 1 }
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
 }

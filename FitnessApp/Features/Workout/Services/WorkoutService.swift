@@ -207,7 +207,7 @@ struct ActiveRemainingPlan: Equatable {
 
         var canReorder: Bool {
             exerciseStartedAt == nil && exerciseCompletedAt == nil && performanceNotes.isEmpty
-                && feelingRaw == nil && manuallyReduced != true
+                && feelingRaw == nil && sets.allSatisfy { $0.reductionOrder == nil }
                 && !sets.isEmpty && editableSets.count == sets.count
         }
     }
@@ -350,19 +350,37 @@ enum BodyweightVolumeMigration {
         let confirmedIDs = Set(exercises.compactMap { exercise -> UUID? in
             guard canonicalIDs.contains(exercise.terminologyCanonicalID ?? "")
                     || confirmedNames.contains(exercise.name) else { return nil }
-            exercise.volumeUnit = .bodyweight
-            return exercise.id
+            if exercise.volumeUnit == .kilogram {
+                exercise.volumeUnit = .bodyweight
+            }
+            return exercise.volumeUnit == .bodyweight ? exercise.id : nil
         })
         guard !confirmedIDs.isEmpty else { return }
 
-        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
-        let sessionByID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
-        let measurements = try context.fetch(FetchDescriptor<BodyMeasurement>())
-        let snapshots = try context.fetch(FetchDescriptor<SessionExercise>())
-        let logs = try context.fetch(FetchDescriptor<SetLog>())
+        let allSnapshots = try context.fetch(FetchDescriptor<SessionExercise>())
+        let matchingSnapshots = allSnapshots.filter { confirmedIDs.contains($0.exerciseID) }
+        guard !matchingSnapshots.isEmpty else { return }
 
-        for snapshot in snapshots where confirmedIDs.contains(snapshot.exerciseID) {
-            snapshot.volumeUnit = .bodyweight
+        let matchingSnapshotIDs = Set(matchingSnapshots.map(\.id))
+        let logsBySnapshotID = Dictionary(
+            grouping: try context.fetch(FetchDescriptor<SetLog>()).filter { matchingSnapshotIDs.contains($0.sessionExerciseID) },
+            by: \.sessionExerciseID
+        )
+        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
+        let sessionByID = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let needsMeasurement = matchingSnapshots.contains { snapshot in
+            snapshot.bodyWeightKgSnapshot == nil || snapshot.bodyWeightSnapshotSourceDate == nil
+        }
+        let measurements: [BodyMeasurement] = needsMeasurement
+            ? try context.fetch(FetchDescriptor<BodyMeasurement>())
+            : []
+
+        for snapshot in matchingSnapshots {
+            let isInProgress = sessionByID[snapshot.sessionID]?.status == .inProgress
+            if snapshot.volumeUnit == .kilogram {
+                snapshot.volumeUnit = .bodyweight
+            }
+            guard snapshot.volumeUnit == .bodyweight else { continue }
             if snapshot.bodyWeightSnapshotSourceDate == nil,
                let session = sessionByID[snapshot.sessionID],
                let weight = snapshot.bodyWeightKgSnapshot,
@@ -382,9 +400,14 @@ enum BodyweightVolumeMigration {
                 snapshot.bodyWeightSnapshotSourceDate = bodyWeight?.sourceDate
             }
             guard let bodyWeight = snapshot.bodyWeightKgSnapshot else { continue }
-            for log in logs where log.sessionExerciseID == snapshot.id {
-                log.actualWeight = bodyWeight
-                if !log.isCompleted, log.targetWeight <= 0 { log.targetWeight = bodyWeight }
+            for log in logsBySnapshotID[snapshot.id] ?? [] {
+                if !log.hasManualActualInput, log.actualWeight != bodyWeight {
+                    log.actualWeight = bodyWeight
+                }
+                if !log.isCompleted, log.targetWeight <= 0, log.targetWeight != bodyWeight,
+                   !(isInProgress && log.hasManualActualInput) {
+                    log.targetWeight = bodyWeight
+                }
             }
         }
     }
@@ -395,7 +418,7 @@ enum BodyweightVolumeMigration {
         currentWeightKg: Double?
     ) throws {
         let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
-        let sessionByID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
+        let sessionByID = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let snapshots = try context.fetch(FetchDescriptor<SessionExercise>())
         let logs = try context.fetch(FetchDescriptor<SetLog>())
         let measurements = try context.fetch(FetchDescriptor<BodyMeasurement>())
@@ -435,15 +458,19 @@ enum BodyweightVolumeMigration {
                 snapshot.bodyWeightSnapshotSourceDate = localMeasurement.date
             }
             for log in logs where log.sessionExerciseID == snapshot.id {
-                log.actualWeight = weight
-                if !log.isCompleted, log.targetWeight <= 0 { log.targetWeight = weight }
+                if !log.hasManualActualInput, log.actualWeight != weight {
+                    log.actualWeight = weight
+                }
+                if !log.isCompleted, log.targetWeight <= 0, session.status != .inProgress {
+                    log.targetWeight = weight
+                }
             }
         }
     }
 
     static func backfillMissingSnapshotsFromHealth(in context: ModelContext) async throws {
         let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
-        let sessionByID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
+        let sessionByID = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let snapshots = try context.fetch(FetchDescriptor<SessionExercise>())
         let dates = Set(snapshots.compactMap { snapshot -> Date? in
             guard snapshot.volumeUnit == .bodyweight,
@@ -579,13 +606,32 @@ enum WorkoutRestTracking {
 
 @MainActor
 enum WorkoutService {
+    static func bodyWeightLookupDate(
+        for schedule: ScheduledWorkout,
+        now: Date = .now,
+        calendar: Calendar = .current
+    ) -> Date {
+        let displayDate = TrainingScheduleDate.displayDate(schedule)
+        let todayKey = TrainingLocalDate.key(now, timeZone: calendar.timeZone)
+        let scheduleDay = TrainingScheduleDate.localDay(schedule, timeZone: calendar.timeZone)
+        if scheduleDay == todayKey {
+            return max(displayDate, now)
+        }
+        let startOfScheduleDay = calendar.startOfDay(for: displayDate)
+        if let nextDay = calendar.date(byAdding: .day, value: 1, to: startOfScheduleDay) {
+            return max(displayDate, nextDay.addingTimeInterval(-1))
+        }
+        return displayDate
+    }
+
     static func startUsingAvailableBodyWeight(
         schedule: ScheduledWorkout,
         in context: ModelContext
     ) async throws -> UUID {
+        let lookupDate = bodyWeightLookupDate(for: schedule)
         let healthWeight: Double?
         if UserDefaults.standard.bool(forKey: HealthKitService.enabledKey) {
-            let historicalWeight = try? await HealthKitService.shared.weightKg(onOrBefore: schedule.plannedDate)
+            let historicalWeight = try? await HealthKitService.shared.weightKg(onOrBefore: lookupDate)
             let currentWeight = try? await HealthKitService.shared.latestBodySnapshot()?.weightKg
             healthWeight = historicalWeight ?? currentWeight
         } else {
@@ -622,11 +668,12 @@ enum WorkoutService {
         let plannedExercises = try context.fetch(descriptor)
         guard !plannedExercises.isEmpty else { throw WorkoutServiceError.emptyTemplate }
         let frozenPlan = schedule.planSnapshot
-        let sourceTemplate = try context.fetch(FetchDescriptor<WorkoutTemplate>())
-            .first { $0.id == templateID }
+        var templateRequest = FetchDescriptor<WorkoutTemplate>(predicate: #Predicate { $0.id == templateID })
+        templateRequest.fetchLimit = 1
+        let sourceTemplate = try context.fetch(templateRequest).first
 
         let exercises = try context.fetch(FetchDescriptor<Exercise>())
-        let exerciseByID = Dictionary(uniqueKeysWithValues: exercises.map { ($0.id, $0) })
+        let exerciseByID = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for planned in plannedExercises {
             guard let exercise = exerciseByID[planned.exerciseID] else {
                 throw WorkoutServiceError.missingExerciseReference
@@ -642,88 +689,97 @@ enum WorkoutService {
         let historySchedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
         let measurements = try context.fetch(FetchDescriptor<BodyMeasurement>())
         let bodyWeight = BodyWeightSnapshotResolver.resolveSnapshot(
-            for: schedule.plannedDate,
+            for: bodyWeightLookupDate(for: schedule, now: sessionStart),
             measurements: measurements,
             currentHealthWeightKg: currentHealthWeightKg
         )
-        let session = WorkoutSession(
-            scheduledWorkoutID: schedule.id,
-            templateID: templateID,
-            templateName: schedule.templateName,
-            plannedDate: TrainingScheduleDate.displayDate(schedule),
-            startedAt: sessionStart,
-            defaultPlanPattern: sourceTemplate?.defaultPlanPatternRaw.flatMap(SetPlanPattern.init(rawValue:))
-        )
-        TrainingHistoryDate.capture(session, date: TrainingScheduleDate.displayDate(schedule), schedule: schedule)
-        context.insert(session)
-
-        for planned in plannedExercises {
-            guard let exercise = exerciseByID[planned.exerciseID] else {
-                throw WorkoutServiceError.missingExerciseReference
-            }
-
-            let plannedSets = planned.plannedSets
-
-            let snapshot = SessionExercise(
-                sessionID: session.id,
-                exerciseID: exercise.id,
-                exerciseName: exercise.name,
-                order: planned.order,
-                targetSets: planned.targetSets,
-                minReps: planned.minReps,
-                maxReps: planned.maxReps,
-                targetWeight: planned.targetWeight,
-                restSeconds: planned.restSeconds,
-                muscleGroup: exercise.muscleGroup,
-                exerciseNotes: frozenPlan.first(where: { $0.exerciseID == exercise.id })?.exerciseNotes ?? exercise.notes,
-                referenceURL: exercise.referenceURL,
-                volumeUnit: exercise.volumeUnit,
-                plannedSets: plannedSets,
-                planPattern: planned.planPattern,
-                patternSource: planned.patternSource,
-                exerciseStartedAt: planned.order == plannedExercises.map(\.order).min() ? sessionStart : nil,
-                bodyWeightKgSnapshot: exercise.volumeUnit == .bodyweight ? bodyWeight?.weightKg : nil,
-                bodyWeightSnapshotSourceDate: exercise.volumeUnit == .bodyweight ? bodyWeight?.sourceDate : nil,
-                equipmentSnapshot: frozenPlan.first(where: { $0.exerciseID == exercise.id })?.equipment ?? exercise.equipment
+        let autosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = autosave }
+        do {
+            let session = WorkoutSession(
+                scheduledWorkoutID: schedule.id,
+                templateID: templateID,
+                templateName: schedule.templateName,
+                plannedDate: TrainingScheduleDate.displayDate(schedule),
+                startedAt: sessionStart,
+                defaultPlanPattern: sourceTemplate?.defaultPlanPatternRaw.flatMap(SetPlanPattern.init(rawValue:))
             )
-            context.insert(snapshot)
+            TrainingHistoryDate.capture(session, date: TrainingScheduleDate.displayDate(schedule), schedule: schedule)
+            context.insert(session)
 
-            let reference = WorkoutHistoryResolver.latest(exerciseID: exercise.id, unit: exercise.volumeUnit,
-                equipment: snapshot.equipmentSnapshot, before: sessionStart, sessions: historySessions,
-                snapshots: historySnapshots, logs: historyLogs, schedules: historySchedules, identityIDs: exercise.historyIdentityIDs)
-            let keepsBlank = snapshot.exerciseNotes.contains("重量待当天热身确定")
-                || snapshot.exerciseNotes.contains("重量留空")
+            let firstOrder = plannedExercises.map(\.order).min()
+            for planned in plannedExercises {
+                guard let exercise = exerciseByID[planned.exerciseID] else {
+                    throw WorkoutServiceError.missingExerciseReference
+                }
 
-            for (index, setPlan) in plannedSets.enumerated() {
-                let initial = WorkoutInitialActual.resolve(fallback: .planFallback(setPlan, unit: exercise.volumeUnit,
-                    forceWeightBlank: keepsBlank,
-                    bodyWeightKg: bodyWeight?.weightKg), unit: exercise.volumeUnit,
-                    selection: .automatic(reference: reference, setIndex: index))
-                context.insert(
-                    SetLog(
-                        sessionID: session.id,
-                        sessionExerciseID: snapshot.id,
-                        exerciseID: exercise.id,
-                        setNumber: index + 1,
-                        targetWeight: setPlan.weight,
-                        targetReps: setPlan.reps,
-                        actualWeight: initial.weight,
-                        actualReps: initial.reps,
-                        targetWeightSide: setPlan.weightSide,
-                        targetRepsSide: setPlan.repsSide,
-                        actualWeightSide: initial.weightSide,
-                        actualRepsSide: initial.repsSide,
-                        actualEntrySource: initial.source,
-                        sourceHistorySetID: initial.sourceHistorySetID,
-                        actualWeightIsBlank: initial.weightIsBlank
-                    )
+                let plannedSets = planned.plannedSets
+
+                let snapshot = SessionExercise(
+                    sessionID: session.id,
+                    exerciseID: exercise.id,
+                    exerciseName: exercise.name,
+                    order: planned.order,
+                    targetSets: planned.targetSets,
+                    minReps: planned.minReps,
+                    maxReps: planned.maxReps,
+                    targetWeight: planned.targetWeight,
+                    restSeconds: planned.restSeconds,
+                    muscleGroup: exercise.muscleGroup,
+                    exerciseNotes: frozenPlan.first(where: { $0.exerciseID == exercise.id })?.exerciseNotes ?? exercise.notes,
+                    referenceURL: exercise.referenceURL,
+                    volumeUnit: exercise.volumeUnit,
+                    plannedSets: plannedSets,
+                    planPattern: planned.planPattern,
+                    patternSource: planned.patternSource,
+                    exerciseStartedAt: planned.order == firstOrder ? sessionStart : nil,
+                    bodyWeightKgSnapshot: exercise.volumeUnit == .bodyweight ? bodyWeight?.weightKg : nil,
+                    bodyWeightSnapshotSourceDate: exercise.volumeUnit == .bodyweight ? bodyWeight?.sourceDate : nil,
+                    equipmentSnapshot: frozenPlan.first(where: { $0.exerciseID == exercise.id })?.equipment ?? exercise.equipment
                 )
-            }
-        }
+                context.insert(snapshot)
 
-        schedule.status = .inProgress
-        try context.save()
-        return session.id
+                let reference = WorkoutHistoryResolver.latest(exerciseID: exercise.id, unit: exercise.volumeUnit,
+                    equipment: snapshot.equipmentSnapshot, before: sessionStart, sessions: historySessions,
+                    snapshots: historySnapshots, logs: historyLogs, schedules: historySchedules, identityIDs: exercise.historyIdentityIDs)
+                let keepsBlank = snapshot.exerciseNotes.contains("重量待当天热身确定")
+                    || snapshot.exerciseNotes.contains("重量留空")
+
+                for (index, setPlan) in plannedSets.enumerated() {
+                    let initial = WorkoutInitialActual.resolve(fallback: .planFallback(setPlan, unit: exercise.volumeUnit,
+                        forceWeightBlank: keepsBlank,
+                        bodyWeightKg: bodyWeight?.weightKg), unit: exercise.volumeUnit,
+                        selection: .automatic(reference: reference, setIndex: index))
+                    context.insert(
+                        SetLog(
+                            sessionID: session.id,
+                            sessionExerciseID: snapshot.id,
+                            exerciseID: exercise.id,
+                            setNumber: index + 1,
+                            targetWeight: setPlan.weight,
+                            targetReps: setPlan.reps,
+                            actualWeight: initial.weight,
+                            actualReps: initial.reps,
+                            targetWeightSide: setPlan.weightSide,
+                            targetRepsSide: setPlan.repsSide,
+                            actualWeightSide: initial.weightSide,
+                            actualRepsSide: initial.repsSide,
+                            actualEntrySource: initial.source,
+                            sourceHistorySetID: initial.sourceHistorySetID,
+                            actualWeightIsBlank: initial.weightIsBlank
+                        )
+                    )
+                }
+            }
+
+            schedule.status = .inProgress
+            try context.save()
+            return session.id
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     @MainActor
@@ -773,12 +829,18 @@ enum WorkoutService {
 
     @discardableResult
     static func backfillInitialBlankActuals(sessionID: UUID, in context: ModelContext) throws -> Int {
+        let blankSource = WorkoutActualEntrySource.blank.rawValue
+        let blankCount = try context.fetchCount(FetchDescriptor<SetLog>(predicate: #Predicate {
+            $0.sessionID == sessionID && $0.actualEntrySourceRaw == blankSource && !$0.isCompleted && !$0.isWarmup
+        }))
+        guard blankCount > 0 else { return 0 }
         let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
         guard let session = sessions.first(where: { $0.id == sessionID }),
               session.statusRaw == WorkoutSessionStatus.inProgress.rawValue else { return 0 }
         let snapshots = try context.fetch(FetchDescriptor<SessionExercise>())
         let logs = try context.fetch(FetchDescriptor<SetLog>())
         let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
+        let identityIndex = try ExerciseIdentityIndex(context.fetch(FetchDescriptor<Exercise>()))
         var patches: [InitialActualPatch] = []
 
         for exercise in snapshots where exercise.sessionID == sessionID && exercise.hasManuallyReducedSets != true {
@@ -792,7 +854,7 @@ enum WorkoutService {
                 equipment: WorkoutHistoryResolver.equipment(for: exercise, sessions: sessions, schedules: schedules),
                 before: session.startedAt, excludingSessionID: sessionID, sessions: sessions,
                 snapshots: snapshots, logs: logs, schedules: schedules,
-                identityIDs: try ExerciseIdentityIndex(context.fetch(FetchDescriptor<Exercise>())).family(for: exercise.exerciseID))
+                identityIDs: identityIndex.family(for: exercise.exerciseID))
             let keepsBlank = exercise.exerciseNotes.contains("重量待当天热身确定") || exercise.exerciseNotes.contains("重量留空")
 
             for log in exerciseLogs {
@@ -842,8 +904,8 @@ enum WorkoutService {
         guard !exercise.isArchived else {
             throw WorkoutServiceError.archivedExercise
         }
-        let snapshots = try context.fetch(FetchDescriptor<SessionExercise>())
-            .filter { $0.sessionID == session.id }
+        let sessionID = session.id
+        let snapshots = try context.fetch(FetchDescriptor<SessionExercise>(predicate: #Predicate { $0.sessionID == sessionID }))
         guard !snapshots.contains(where: { $0.exerciseID == exercise.id }) else {
             throw WorkoutServiceError.exerciseAlreadyAdded
         }
@@ -913,7 +975,7 @@ enum WorkoutService {
             volumeUnit: exercise.volumeUnit,
             plannedSets: plannedSets,
             planPattern: configuration?.pattern ?? .fixed,
-            exerciseStartedAt: asRemainingPlan ? nil : Date.now,
+            exerciseStartedAt: nil,
             bodyWeightKgSnapshot: exercise.volumeUnit == .bodyweight ? bodyWeightKg : nil,
             bodyWeightSnapshotSourceDate: exercise.volumeUnit == .bodyweight ? bodyWeightSourceDate : nil,
             equipmentSnapshot: exercise.equipment
@@ -961,11 +1023,15 @@ enum WorkoutService {
     ) throws -> WorkoutExerciseReplacementReview {
         guard !context.hasChanges else { throw WorkoutServiceError.pendingChangesBeforeReplacement }
         try requireInProgressSession(sessionID, in: context)
-        guard let source = try context.fetch(FetchDescriptor<SessionExercise>()).first(where: {
+        var sourceRequest = FetchDescriptor<SessionExercise>(predicate: #Predicate {
             $0.id == sourceSessionExerciseID && $0.sessionID == sessionID
-        }) else { throw WorkoutServiceError.replacementSourceChanged }
-        let rows = try context.fetch(FetchDescriptor<SetLog>())
-            .filter { $0.sessionExerciseID == source.id }
+        })
+        sourceRequest.fetchLimit = 1
+        guard let source = try context.fetch(sourceRequest).first else {
+            throw WorkoutServiceError.replacementSourceChanged
+        }
+        let sourceID = source.id
+        let rows = try context.fetch(FetchDescriptor<SetLog>(predicate: #Predicate { $0.sessionExerciseID == sourceID }))
             .sorted { ($0.setNumber, $0.id.uuidString) < ($1.setNumber, $1.id.uuidString) }
         guard rows.allSatisfy({ $0.sessionID == sessionID && $0.exerciseID == source.exerciseID }) else {
             throw WorkoutServiceError.replacementSourceChanged
@@ -998,20 +1064,26 @@ enum WorkoutService {
             throw WorkoutServiceError.replacementNeedsConfirmation
         }
         guard !configuration.plannedSets.isEmpty else { throw WorkoutServiceError.invalidReplacementPlan }
-        let snapshots = try context.fetch(FetchDescriptor<SessionExercise>())
-            .filter { $0.sessionID == review.sessionID }
-        guard !snapshots.contains(where: { $0.exerciseID == exercise.id }) else {
+        let reviewSessionID = review.sessionID
+        let replacementExerciseID = exercise.id
+        let snapshots = try context.fetch(FetchDescriptor<SessionExercise>(predicate: #Predicate { $0.sessionID == reviewSessionID }))
+        guard !snapshots.contains(where: { $0.exerciseID == replacementExerciseID }) else {
             throw WorkoutServiceError.exerciseAlreadyAdded
         }
-        guard let selected = try context.fetch(FetchDescriptor<Exercise>()).first(where: { $0.id == exercise.id }) else {
+        var exerciseRequest = FetchDescriptor<Exercise>(predicate: #Predicate { $0.id == replacementExerciseID })
+        exerciseRequest.fetchLimit = 1
+        guard let selected = try context.fetch(exerciseRequest).first else {
             throw WorkoutServiceError.missingExerciseReference
         }
         guard !selected.isArchived else { throw WorkoutServiceError.archivedExercise }
-        guard let session = try context.fetch(FetchDescriptor<WorkoutSession>()).first(where: { $0.id == review.sessionID }),
+        var sessionRequest = FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.id == reviewSessionID })
+        sessionRequest.fetchLimit = 1
+        guard let session = try context.fetch(sessionRequest).first,
               let source = snapshots.first(where: { $0.id == review.sourceSessionExerciseID }) else {
             throw WorkoutServiceError.replacementSourceChanged
         }
-        let rows = try context.fetch(FetchDescriptor<SetLog>()).filter { $0.sessionExerciseID == source.id }
+        let sourceID = source.id
+        let rows = try context.fetch(FetchDescriptor<SetLog>(predicate: #Predicate { $0.sessionExerciseID == sourceID }))
         let preservesSource = rows.contains(where: \.isCompleted)
         let autosave = context.autosaveEnabled
         context.autosaveEnabled = false
@@ -1081,7 +1153,7 @@ enum WorkoutService {
 
         let editable = moves.filter { $0.id != changes.replacement?.movementID }
             .flatMap { move in move.editableSets.map { (move, $0) } }
-        let editableByID = Dictionary(uniqueKeysWithValues: editable.map { ($0.1.id, ($0.0, $0.1)) })
+        let editableByID = Dictionary(editable.map { ($0.1.id, ($0.0, $0.1)) }, uniquingKeysWith: { first, _ in first })
         for (id, target) in changes.targets {
             guard let (move, group) = editableByID[id],
                   target.weight.isFinite, target.weight >= 0, (1...86_400).contains(target.reps),
@@ -1112,9 +1184,8 @@ enum WorkoutService {
             replacementExercise = exercise
         }
 
-        let snapshotsByID = Dictionary(uniqueKeysWithValues: records.snapshots.map { ($0.id, $0) })
-        let setsByID = Dictionary(uniqueKeysWithValues: records.logs.map { ($0.id, $0) })
-        let receipt = try ConfirmedDailyTrainingPlanService.captureActualRemainingEdit(records.session, in: context)
+        let snapshotsByID = Dictionary(records.snapshots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let setsByID = Dictionary(records.logs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let autosave = context.autosaveEnabled
         context.autosaveEnabled = false
         defer { context.autosaveEnabled = autosave }
@@ -1158,7 +1229,6 @@ enum WorkoutService {
                     }
                 }
             }
-            try ConfirmedDailyTrainingPlanService.appendActualRemainingEdit(receipt, for: records.session, in: context)
             try save(context)
             guard !context.hasChanges else { throw WorkoutServiceError.staleRemainingPlan }
         } catch {
@@ -1185,7 +1255,7 @@ enum WorkoutService {
         guard Set(ids).count == ids.count, Set(logs.map(\.id)).count == logs.count else {
             throw WorkoutServiceError.staleRemainingPlan
         }
-        let snapshotsByID = Dictionary(uniqueKeysWithValues: snapshots.map { ($0.id, $0) })
+        let snapshotsByID = Dictionary(snapshots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         guard logs.allSatisfy({ row in
             row.sessionID == sessionID && snapshotsByID[row.sessionExerciseID]?.exerciseID == row.exerciseID
         }) else { throw WorkoutServiceError.staleRemainingPlan }
@@ -1253,7 +1323,7 @@ enum WorkoutService {
             throw DailyPlanServiceError.emptyMuscleGroups
         }
         let catalog = try context.fetch(FetchDescriptor<Exercise>())
-        let exerciseByID = Dictionary(uniqueKeysWithValues: catalog.map { ($0.id, $0) })
+        let exerciseByID = Dictionary(catalog.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for input in inputs {
             guard let exercise = exerciseByID[input.exerciseID] else {
                 throw WorkoutServiceError.missingExerciseReference
@@ -1263,21 +1333,22 @@ enum WorkoutService {
             }
         }
 
-        var snapshots = try context.fetch(FetchDescriptor<SessionExercise>())
-            .filter { $0.sessionID == session.id }
+        let sessionID = session.id
+        var snapshots = try context.fetch(FetchDescriptor<SessionExercise>(predicate: #Predicate { $0.sessionID == sessionID }))
         let bodyMeasurements = try context.fetch(FetchDescriptor<BodyMeasurement>())
-        let availableBodyWeight = snapshots.compactMap(\.bodyWeightKgSnapshot).first
-            ?? BodyWeightSnapshotResolver.resolve(
+        let existingBodyWeightSnapshot = snapshots.first(where: { $0.bodyWeightKgSnapshot != nil })
+        let fallbackBodyWeightSnapshot = existingBodyWeightSnapshot == nil
+            ? BodyWeightSnapshotResolver.resolveSnapshot(
                 for: session.startedAt,
                 measurements: bodyMeasurements,
                 currentHealthWeightKg: nil
             )
-        let availableBodyWeightSourceDate = snapshots.first(where: { $0.bodyWeightKgSnapshot != nil })?.bodyWeightSnapshotSourceDate
-            ?? BodyWeightSnapshotResolver.resolveSnapshot(
-                for: session.startedAt,
-                measurements: bodyMeasurements,
-                currentHealthWeightKg: nil
-            )?.sourceDate
+            : nil
+        let availableBodyWeight = existingBodyWeightSnapshot?.bodyWeightKgSnapshot
+            ?? fallbackBodyWeightSnapshot?.weightKg
+        let availableBodyWeightSourceDate = existingBodyWeightSnapshot != nil
+            ? existingBodyWeightSnapshot?.bodyWeightSnapshotSourceDate
+            : fallbackBodyWeightSnapshot?.sourceDate
         let historyLogs = try context.fetch(FetchDescriptor<SetLog>())
         let historySessions = try context.fetch(FetchDescriptor<WorkoutSession>())
         let historySnapshots = try context.fetch(FetchDescriptor<SessionExercise>())
@@ -1300,24 +1371,28 @@ enum WorkoutService {
                 throw WorkoutServiceError.reducedExercisePlanLocked
             }
         }
-        // Reject every protected removal before mutating defaults, plans or other rows.
-        if let defaultPlanPattern {
-            session.defaultPlanPattern = defaultPlanPattern
-        }
+        let autosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = autosave }
+        do {
+            // Reject every protected removal before mutating defaults, plans or other rows.
+            if let defaultPlanPattern {
+                session.defaultPlanPattern = defaultPlanPattern
+            }
         let startedExerciseIDs = Set(snapshots.compactMap { snapshot -> UUID? in
             let hasStarted = allLogs.contains {
                 $0.sessionExerciseID == snapshot.id && ($0.isCompleted || $0.startedAt != nil)
             }
             return hasStarted ? snapshot.exerciseID : nil
         })
-        let lockedOrders = Dictionary(uniqueKeysWithValues: snapshots.compactMap { snapshot in
+        let lockedOrders = Dictionary(snapshots.compactMap { snapshot in
             startedExerciseIDs.contains(snapshot.exerciseID)
                 ? (snapshot.exerciseID, snapshot.order)
                 : nil
-        })
+        }, uniquingKeysWith: { first, _ in first })
         let availableOrders = (0..<inputs.count).filter { !Set(lockedOrders.values).contains($0) }
         let movableIDs = inputs.map(\.exerciseID).filter { !startedExerciseIDs.contains($0) }
-        let movableOrders = Dictionary(uniqueKeysWithValues: zip(movableIDs, availableOrders))
+        let movableOrders = Dictionary(zip(movableIDs, availableOrders), uniquingKeysWith: { first, _ in first })
 
         for snapshot in snapshots where !requestedIDs.contains(snapshot.exerciseID) {
             let exerciseLogs = allLogs.filter { $0.sessionExerciseID == snapshot.id }
@@ -1397,11 +1472,22 @@ enum WorkoutService {
                 if exerciseLogs.indices.contains(index) {
                     let log = exerciseLogs[index]
                     guard !log.isCompleted, log.startedAt == nil else { continue }
-                    let usedPlanDefaults = log.actualEntrySource == .plan
-                        && log.actualWeight == log.targetWeight
-                        && log.actualReps == log.targetReps
-                        && log.actualWeightSide == log.targetWeightSide
-                        && log.actualRepsSide == log.targetRepsSide
+                    let expectedBodyWeight = snapshot.bodyWeightKgSnapshot ?? availableBodyWeight ?? 0
+                    let usedPlanDefaults: Bool = {
+                        if log.actualEntrySource == .blank || log.isActualWeightBlank {
+                            return log.actualReps == log.targetReps
+                                && log.actualWeightSide == log.targetWeightSide
+                                && log.actualRepsSide == log.targetRepsSide
+                        }
+                        guard log.actualEntrySource == .plan else { return false }
+                        let weightMatches = snapshot.volumeUnit == .bodyweight
+                            ? (log.actualWeight == expectedBodyWeight || log.actualWeight == 0)
+                            : (log.actualWeight == log.targetWeight)
+                        return weightMatches
+                            && log.actualReps == log.targetReps
+                            && log.actualWeightSide == log.targetWeightSide
+                            && log.actualRepsSide == log.targetRepsSide
+                    }()
                     log.setNumber = index + 1
                     log.targetWeight = plan.weight
                     log.targetReps = plan.reps
@@ -1409,7 +1495,8 @@ enum WorkoutService {
                     log.targetRepsSide = plan.repsSide
                     if usedPlanDefaults {
                         let initial = WorkoutInitialActual.planFallback(plan, unit: snapshot.volumeUnit,
-                            forceWeightBlank: forceWeightBlank, bodyWeightKg: log.actualWeight)
+                            forceWeightBlank: forceWeightBlank,
+                            bodyWeightKg: snapshot.bodyWeightKgSnapshot ?? availableBodyWeight)
                         log.actualWeight = initial.weight
                         log.actualReps = initial.reps
                         log.actualWeightSide = initial.weightSide
@@ -1419,9 +1506,9 @@ enum WorkoutService {
                         log.actualWeightIsBlank = initial.weightIsBlank
                     }
                 } else {
-                    let initial = WorkoutInitialActual.resolve(fallback: .planFallback(plan, unit: catalogExercise.volumeUnit,
+                    let initial = WorkoutInitialActual.resolve(fallback: .planFallback(plan, unit: snapshot.volumeUnit,
                         forceWeightBlank: forceWeightBlank,
-                        bodyWeightKg: availableBodyWeight), unit: snapshot.volumeUnit,
+                        bodyWeightKg: snapshot.bodyWeightKgSnapshot ?? availableBodyWeight), unit: snapshot.volumeUnit,
                         selection: .automatic(reference: reference, setIndex: index))
                     let log = SetLog(
                         sessionID: session.id,
@@ -1445,19 +1532,22 @@ enum WorkoutService {
                 }
             }
 
+            var deletedLogIDs: Set<UUID> = []
             for log in exerciseLogs.dropFirst(plans.count)
                 where !log.isCompleted && log.startedAt == nil && !log.hasManualActualInput {
+                deletedLogIDs.insert(log.id)
                 context.delete(log)
             }
+            let remainingLogs = exerciseLogs.filter { !deletedLogIDs.contains($0.id) }
 
             if exerciseHasStarted {
-                let protectedLogs = exerciseLogs.filter { $0.isCompleted || $0.startedAt != nil }
+                let protectedLogs = remainingLogs.filter { $0.isCompleted || $0.startedAt != nil || $0.hasManualActualInput }
                 let protectedUpperBound = protectedLogs.map(\.setNumber).max() ?? 0
                 let mergedCount = max(plans.count, protectedUpperBound)
                 let originalPlans = snapshot.plannedSets
                 let mergedPlans = (0..<mergedCount).map { index -> WorkoutSetPlan in
-                    if let log = exerciseLogs.first(where: {
-                        $0.setNumber == index + 1 && ($0.isCompleted || $0.startedAt != nil)
+                    if let log = remainingLogs.first(where: {
+                        $0.setNumber == index + 1 && ($0.isCompleted || $0.startedAt != nil || $0.hasManualActualInput)
                     }) {
                         return WorkoutSetPlan(
                             weight: log.targetWeight,
@@ -1479,20 +1569,25 @@ enum WorkoutService {
             }
         }
 
-        if let normalizedMuscleGroups {
-            let titleGroups = normalizedMuscleGroups.prefix(3).joined(separator: " + ")
-            let updatedTitle = "\(titleGroups) · 当天菜单"
-            session.templateName = updatedTitle
-            if let scheduledWorkoutID = session.scheduledWorkoutID {
-                let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
-                if let schedule = schedules.first(where: { $0.id == scheduledWorkoutID }) {
-                    schedule.templateName = updatedTitle
-                    schedule.updatedAt = .now
+            if let normalizedMuscleGroups {
+                let titleGroups = normalizedMuscleGroups.prefix(3).joined(separator: " + ")
+                let updatedTitle = "\(titleGroups) · 当天菜单"
+                session.templateName = updatedTitle
+                if let scheduledWorkoutID = session.scheduledWorkoutID {
+                    var scheduleRequest = FetchDescriptor<ScheduledWorkout>(predicate: #Predicate { $0.id == scheduledWorkoutID })
+                    scheduleRequest.fetchLimit = 1
+                    if let schedule = try context.fetch(scheduleRequest).first {
+                        schedule.templateName = updatedTitle
+                        schedule.updatedAt = .now
+                    }
                 }
             }
-        }
 
-        try context.save()
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     /// Changes only this in-progress session's presentation order. Exercise and set
@@ -1513,7 +1608,7 @@ enum WorkoutService {
               Set(orderedSessionExerciseIDs) == existingIDs else {
             throw WorkoutServiceError.invalidExerciseOrder
         }
-        let snapshotsByID = Dictionary(uniqueKeysWithValues: snapshots.map { ($0.id, $0) })
+        let snapshotsByID = Dictionary(snapshots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let previousOrders = snapshots.map { ($0, $0.order) }
         for (order, id) in orderedSessionExerciseIDs.enumerated() {
             snapshotsByID[id]?.order = order
@@ -1534,11 +1629,22 @@ enum WorkoutService {
         in context: ModelContext
     ) throws -> SetLog {
         try requireInProgressSession(exercise.sessionID, in: context)
-        let logs = try context.fetch(FetchDescriptor<SetLog>())
-            .filter { $0.sessionExerciseID == exercise.id }
-            .sorted { $0.setNumber < $1.setNumber }
+        let exerciseID = exercise.id
+        let logs = try context.fetch(FetchDescriptor<SetLog>(
+            predicate: #Predicate { $0.sessionExerciseID == exerciseID },
+            sortBy: [SortDescriptor(\.setNumber)]
+        ))
         let previous = logs.last { $0.reductionOrder == nil }
         let setNumber = (logs.map(\.setNumber).max() ?? 0) + 1
+        let defaultActualWeight: Double = {
+            if let previous { return previous.actualWeight }
+            if exercise.volumeUnit == .bodyweight { return exercise.bodyWeightKgSnapshot ?? 0 }
+            return exercise.targetWeight
+        }()
+        let defaultWeightIsBlank: Bool? = {
+            if let previous { return previous.actualWeightIsBlank }
+            return exercise.volumeUnit == .bodyweight ? false : nil
+        }()
         let log = SetLog(
             sessionID: exercise.sessionID,
             sessionExerciseID: exercise.id,
@@ -1546,15 +1652,15 @@ enum WorkoutService {
             setNumber: setNumber,
             targetWeight: previous?.targetWeight ?? exercise.targetWeight,
             targetReps: previous?.targetReps ?? exercise.minReps,
-            actualWeight: previous?.actualWeight ?? exercise.targetWeight,
+            actualWeight: defaultActualWeight,
             actualReps: previous?.actualReps ?? exercise.minReps,
             targetWeightSide: previous?.targetWeightSide ?? .bilateral,
             targetRepsSide: previous?.targetRepsSide ?? .bilateral,
             actualWeightSide: previous?.actualWeightSide,
             actualRepsSide: previous?.actualRepsSide,
-            actualEntrySource: previous?.actualEntrySource ?? .plan,
-            sourceHistorySetID: previous?.sourceHistorySetID,
-            actualWeightIsBlank: previous?.actualWeightIsBlank
+            actualEntrySource: defaultWeightIsBlank == true ? .blank : .plan,
+            sourceHistorySetID: nil,
+            actualWeightIsBlank: defaultWeightIsBlank
         )
         let oldTarget = exercise.targetSets
         let oldPlan = exercise.plannedSetsJSON
@@ -1579,6 +1685,9 @@ enum WorkoutService {
         let rows = try context.fetch(FetchDescriptor<SetLog>(predicate: #Predicate { $0.sessionExerciseID == id }))
         let plans = exercise.plannedSets
         let legacyBlank = exercise.exerciseNotes.contains("重量待当天热身确定") || exercise.exerciseNotes.contains("重量留空")
+        let autosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = autosave }
         for row in rows where row.reductionOrder == nil && !row.isCompleted && row.startedAt == nil && !row.isWarmup {
             let index = row.setNumber - 1
             let blank = legacyBlank || (plans.indices.contains(index) && plans[index].actualDefaultPolicy == .blank && plans[index].weight == 0)
@@ -1588,15 +1697,25 @@ enum WorkoutService {
             row.actualRepsSide = row.targetRepsSide
             row.actualEntrySource = blank ? .blank : .plan
             row.actualWeightIsBlank = blank
+            row.actualBandResistance = nil
+            row.rir = nil
             row.sourceHistorySetID = nil
         }
-        try context.save()
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     static func reductionCandidate(for exercise: SessionExercise, in context: ModelContext) throws -> SetLog? {
         try requireInProgressSession(exercise.sessionID, in: context)
-        return try context.fetch(FetchDescriptor<SetLog>())
-            .filter { $0.sessionExerciseID == exercise.id && $0.reductionOrder == nil && !$0.isCompleted }
+        let exerciseID = exercise.id
+        return try context.fetch(FetchDescriptor<SetLog>(predicate: #Predicate {
+            $0.sessionExerciseID == exerciseID && !$0.isCompleted
+        }))
+            .filter { $0.reductionOrder == nil }
             .max { ($0.setNumber, $0.id.uuidString) < ($1.setNumber, $1.id.uuidString) }
     }
 
@@ -1612,7 +1731,8 @@ enum WorkoutService {
         guard confirmingEnteredData || !reductionNeedsConfirmation(candidate) else {
             throw WorkoutServiceError.reductionNeedsConfirmation
         }
-        let rows = try context.fetch(FetchDescriptor<SetLog>()).filter { $0.sessionExerciseID == exercise.id }
+        let exerciseID = exercise.id
+        let rows = try context.fetch(FetchDescriptor<SetLog>(predicate: #Predicate { $0.sessionExerciseID == exerciseID }))
         let oldTarget = exercise.targetSets
         let oldFlag = exercise.hasManuallyReducedSets
         let oldPlan = exercise.plannedSetsJSON
@@ -1639,7 +1759,8 @@ enum WorkoutService {
 
     static func restoreReducedSet(for exercise: SessionExercise, in context: ModelContext) throws {
         try requireInProgressSession(exercise.sessionID, in: context)
-        let rows = try context.fetch(FetchDescriptor<SetLog>()).filter { $0.sessionExerciseID == exercise.id }
+        let exerciseID = exercise.id
+        let rows = try context.fetch(FetchDescriptor<SetLog>(predicate: #Predicate { $0.sessionExerciseID == exerciseID }))
         guard let row = rows.filter({ $0.reductionOrder != nil }).max(by: { $0.reductionOrder! < $1.reductionOrder! }) else {
             throw WorkoutServiceError.noIncompleteSet
         }
@@ -1706,11 +1827,12 @@ enum WorkoutService {
         let hasDraft = !current.performanceNotes.isEmpty || current.feelingRaw != nil || rows.contains(where: reductionNeedsConfirmation)
         guard !hasDraft || confirmingDraftRemoval else { throw WorkoutServiceError.removalNeedsConfirmation }
 
+        let autosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = autosave }
         do {
             rows.forEach(context.delete)
             context.delete(current)
-            // Validate the pending deletion against any frozen coach confirmation.
-            _ = try ConfirmedDailyTrainingPlanService.captureActualRemainingEdit(currentSession, in: context)
             try save(context)
         } catch {
             context.rollback()
@@ -1722,8 +1844,9 @@ enum WorkoutService {
         _ sessionID: UUID,
         in context: ModelContext
     ) throws {
-        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
-        guard sessions.first(where: { $0.id == sessionID })?.status == .inProgress else {
+        var request = FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.id == sessionID })
+        request.fetchLimit = 1
+        guard try context.fetch(request).first?.status == .inProgress else {
             throw WorkoutServiceError.sessionNotInProgress
         }
     }
@@ -1747,15 +1870,23 @@ enum WorkoutService {
             for: session,
             in: context
         )
+        let autosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = autosave }
+
+        let previousStatus = session.status
+        let previousCompletedAt = session.completedAt
+        let previousRestEndDate = session.restEndDate
+        let targetSchedule = session.scheduledWorkoutID.flatMap { scheduledID in
+            schedules.first(where: { $0.id == scheduledID })
+        }
+        let previousScheduleStatus = targetSchedule?.status
+        let previousTemplatePlans = templatePlanUpdates.map { ($0.item, $0.item.plannedSetsJSON, $0.item.targetSets, $0.item.minReps, $0.item.maxReps, $0.item.targetWeight) }
 
         session.status = .completed
         session.completedAt = .now
         session.restEndDate = nil
-
-        if let scheduledID = session.scheduledWorkoutID,
-           let schedule = schedules.first(where: { $0.id == scheduledID }) {
-            schedule.status = .completed
-        }
+        targetSchedule?.status = .completed
 
         templatePlanUpdates.forEach { update in
             update.item.plannedSets = update.plans
@@ -1764,6 +1895,19 @@ enum WorkoutService {
         do {
             try context.save()
         } catch {
+            session.status = previousStatus
+            session.completedAt = previousCompletedAt
+            session.restEndDate = previousRestEndDate
+            if let targetSchedule, let previousScheduleStatus {
+                targetSchedule.status = previousScheduleStatus
+            }
+            for (item, json, targetSets, minReps, maxReps, targetWeight) in previousTemplatePlans {
+                item.plannedSetsJSON = json
+                item.targetSets = targetSets
+                item.minReps = minReps
+                item.maxReps = maxReps
+                item.targetWeight = targetWeight
+            }
             context.rollback()
             throw error
         }
@@ -1775,27 +1919,23 @@ enum WorkoutService {
     ) throws -> [(item: TemplateExercise, plans: [WorkoutSetPlan])] {
         guard let templateID = session.templateID else { return [] }
 
-        let templates = try context.fetch(FetchDescriptor<WorkoutTemplate>())
-        guard let template = templates.first(where: { $0.id == templateID }),
+        var templateRequest = FetchDescriptor<WorkoutTemplate>(predicate: #Predicate { $0.id == templateID })
+        templateRequest.fetchLimit = 1
+        guard let template = try context.fetch(templateRequest).first,
               !template.isOneOff else {
             return []
         }
 
-        let templateItems = try context.fetch(FetchDescriptor<TemplateExercise>())
-            .filter { $0.templateID == templateID }
-        let snapshots = try context.fetch(FetchDescriptor<SessionExercise>())
-            .filter { $0.sessionID == session.id }
+        let sessionID = session.id
+        let templateItems = try context.fetch(FetchDescriptor<TemplateExercise>(predicate: #Predicate { $0.templateID == templateID }))
+        let snapshots = try context.fetch(FetchDescriptor<SessionExercise>(predicate: #Predicate { $0.sessionID == sessionID }))
         let snapshotByExerciseID = Dictionary(
             snapshots.map { ($0.exerciseID, $0) },
             uniquingKeysWith: { first, _ in first }
         )
-        let completedWorkingSets = try context.fetch(FetchDescriptor<SetLog>())
-            .filter {
-                $0.sessionID == session.id
-                    && $0.isCompleted
-                    && !$0.isWarmup
-                    && $0.actualReps > 0
-            }
+        let completedWorkingSets = try context.fetch(FetchDescriptor<SetLog>(predicate: #Predicate {
+            $0.sessionID == sessionID && $0.isCompleted && !$0.isWarmup && $0.actualReps > 0
+        }))
 
         return templateItems.compactMap { item in
             guard let snapshot = snapshotByExerciseID[item.exerciseID], snapshot.hasManuallyReducedSets != true else { return nil }
@@ -1805,14 +1945,19 @@ enum WorkoutService {
                     if lhs.setNumber != rhs.setNumber { return lhs.setNumber < rhs.setNumber }
                     return lhs.id.uuidString < rhs.id.uuidString
                 }
-            guard !matchingSets.isEmpty else { return nil }
+            let existingPlans = item.plannedSets
+            // Never shrink a reusable template when the workout finishes early with fewer completed working sets.
+            guard !matchingSets.isEmpty, matchingSets.count >= existingPlans.count else { return nil }
 
-            let plans = matchingSets.map { log in
-                WorkoutSetPlan(
+            let plans = matchingSets.enumerated().map { index, log in
+                let prior = existingPlans.indices.contains(index) ? existingPlans[index] : existingPlans.last
+                return WorkoutSetPlan(
                     weight: snapshot.volumeUnit.recordsNumericLoad ? log.actualWeight : 0,
                     reps: log.actualReps,
                     weightSide: log.actualWeightSide,
-                    repsSide: log.actualRepsSide
+                    repsSide: log.actualRepsSide,
+                    actualDefaultPolicy: prior?.actualDefaultPolicy,
+                    prescription: prior?.prescription
                 )
             }
             return (item, plans)
@@ -1824,16 +1969,39 @@ enum WorkoutService {
         schedules: [ScheduledWorkout],
         in context: ModelContext
     ) throws {
+        let autosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = autosave }
+
+        let previousStatus = session.status
+        let previousCompletedAt = session.completedAt
+        let previousRestEndDate = session.restEndDate
+        let targetSchedule = session.scheduledWorkoutID.flatMap { scheduledID in
+            schedules.first(where: { $0.id == scheduledID && $0.status == .inProgress })
+        }
+        let previousScheduleStatus = targetSchedule?.status
+        let previousScheduleUpdatedAt = targetSchedule?.updatedAt
+
         session.status = .discarded
         session.completedAt = .now
         session.restEndDate = nil
 
-        if let scheduledID = session.scheduledWorkoutID,
-           let schedule = schedules.first(where: { $0.id == scheduledID }),
-           schedule.status == .inProgress {
-            schedule.status = .planned
-            schedule.updatedAt = .now
+        if let targetSchedule {
+            targetSchedule.status = .planned
+            targetSchedule.updatedAt = .now
         }
-        try context.save()
+        do {
+            try context.save()
+        } catch {
+            session.status = previousStatus
+            session.completedAt = previousCompletedAt
+            session.restEndDate = previousRestEndDate
+            if let targetSchedule, let previousScheduleStatus, let previousScheduleUpdatedAt {
+                targetSchedule.status = previousScheduleStatus
+                targetSchedule.updatedAt = previousScheduleUpdatedAt
+            }
+            context.rollback()
+            throw error
+        }
     }
 }

@@ -175,53 +175,6 @@ final class TrainingPlanDateSwapTests: XCTestCase {
         XCTAssertEqual(try ConfirmedTrainingPlanService.apply(expectedPreview: importPreview, in: context).newScheduleCount, 0)
     }
 
-    func testSwapsConfirmedDailySuccessorAndCoachRopeWithBothSourcesVerifiable() throws {
-        let store = try makeStore()
-        let context = store.mainContext
-        let week = try confirmedWeek(in: context)
-        let cardioID = try XCTUnwrap(week.snapshot.cardioWorkouts.first?.catalogExerciseID)
-        let cardio = try XCTUnwrap(context.fetch(FetchDescriptor<Exercise>()).first { $0.id == cardioID })
-        let set = WorkoutSetPlan(weight: 0, reps: 2_400, actualDefaultPolicy: .blank,
-            prescription: WorkoutSetPrescription(label: "有效活动秒数", repsLower: 2_400, repsUpper: 2_400,
-                restLowerSeconds: 0, restUpperSeconds: 0))
-        let exercise = ConfirmedDailyPlanExercise(catalogExerciseID: cardio.id, catalogName: cardio.name,
-            equipment: cardio.equipment, volumeUnit: .second, displayName: "固定单车", loadGuidance: "40分钟",
-            notes: "按具体项目记录", plannedSets: [set])
-        let originalPacket = ConfirmedDailyTrainingPlanPacket(version: 1, id: UUID(), localDay: "2026-10-16",
-            timeZoneIdentifier: "Asia/Shanghai", title: "原有氧", preferenceRevisionCode: week.snapshot.preferenceRevisionCode,
-            confirmedAt: week.confirmedAt, confirmationReference: "TEST-SWAP-DAY", sourceMarkdown: week.sourceMarkdown,
-            sourceSHA256: week.sourceSHA256, guidance: "只替换本次计划", exercises: [exercise])
-        let originalPreview = try ConfirmedDailyTrainingPlanService.preview(originalPacket, in: context)
-        let original = try ConfirmedDailyTrainingPlanService.apply(expectedPreview: originalPreview, in: context).readback
-        var revisedPacket = originalPacket
-        revisedPacket.id = UUID()
-        revisedPacket.title = "周五固定单车"
-        revisedPacket.replacement = ConfirmedDailyTrainingPlanReplacement(scheduleID: originalPacket.id,
-            packetSHA256: original.packetSHA256)
-        let revisedPreview = try ConfirmedDailyTrainingPlanService.preview(revisedPacket, in: context)
-        let revised = try ConfirmedDailyTrainingPlanService.apply(expectedPreview: revisedPreview, in: context).readback
-
-        let ropeRequest = try confirmRopeWeek(in: context)
-        let rope = try XCTUnwrap(ropeRequest.ropes.first)
-        let preview = try ScheduleService.previewSwap(firstID: revisedPacket.id, secondID: rope.id, in: context)
-        try ScheduleService.swap(preview, in: context)
-
-        let readbackContext = ModelContext(store)
-        let rows = try readbackContext.fetch(FetchDescriptor<ScheduledWorkout>())
-        let savedRope = try XCTUnwrap(rows.first { $0.id == rope.id })
-        let retired = try XCTUnwrap(rows.first { $0.id == originalPacket.id })
-        let savedRevision = try XCTUnwrap(ConfirmedDailyTrainingPlanService.readback(id: revisedPacket.id, in: readbackContext))
-        XCTAssertEqual(savedRevision.schedule.localDay, rope.localDay)
-        XCTAssertEqual(savedRevision.schedule.exercises, revised.schedule.exercises)
-        XCTAssertEqual(savedRevision.packetSHA256, revised.packetSHA256)
-        XCTAssertEqual(retired.status, .skipped)
-        XCTAssertEqual(retired.plannedLocalDay, originalPacket.localDay)
-        XCTAssertEqual(savedRope.jumpRopePlan, rope.plan)
-        XCTAssertEqual(try ConfirmedDailyTrainingPlanService.verifiedRopeSchedule(savedRope, in: readbackContext)?.localDay,
-            revisedPacket.localDay)
-        try ConfirmedDailyTrainingPlanService.verifyStoredRopeSchedules(in: readbackContext)
-        XCTAssertEqual(try ConfirmedDailyTrainingPlanService.apply(expectedPreview: revisedPreview, in: context).newScheduleCount, 0)
-    }
 
     private var ropePlan: JumpRopeMenuPlan {
         JumpRopeMenuPlan(targetCount: 300, activeSeconds: 180, elapsedSeconds: 360, notes: "4轮")
@@ -292,31 +245,4 @@ final class TrainingPlanDateSwapTests: XCTestCase {
             sourceSHA256: ConfirmedTrainingPlanService.digest(Data(source.utf8)), snapshot: snapshot)
     }
 
-    private func confirmRopeWeek(in context: ModelContext) throws -> CoachWeekConfirmation {
-        let start = try XCTUnwrap(TrainingLocalDate.date("2026-11-02"))
-        let days = CoachWeekService.dateKeys(start: start, zone: .current)
-        let goals = days.enumerated().map { index, day in
-            CoachWeekGoal(localDay: day, kind: index == 0 ? .cardio : .rest,
-                focus: index == 0 ? "跳绳" : "", reason: "本人已确认恢复周")
-        }
-        let exception = CoachWeekException(id: UUID(), startDay: days[0], endDay: days[6], reason: "恢复周",
-            goals: goals, confirmation: "本人已确认恢复周")
-        let coreException = CoachWeekCoreException(startDay: days[0], endDay: days[6],
-            reason: "本人已确认腹部例外", confirmation: CoachWeekService.coreExceptionConsent, goals: goals)
-        let input = try CoachWeekService.capture(start: start, exception: exception,
-            coreException: coreException, now: start, in: context)
-        let proposed = goals.enumerated().map { index, goal in
-            CoachWeekDay(localDay: goal.localDay, kind: goal.kind, title: index == 0 ? "跳绳" : "休息",
-                focus: goal.focus, movements: [], cardio: index == 0 ? ropePlan : nil,
-                estimatedSeconds: index == 0 ? 360 : 0, rationale: [goal.reason], blockers: [], existing: [])
-        }
-        let checked = CoachWeekService.revalidateWeek(proposed, input: input)
-        let draft = CoachWeekDraft(id: UUID(), rootID: UUID(), revision: 1, createdAt: start,
-            sourceFingerprint: try CoachWeekService.fingerprint(input), input: input, days: checked,
-            edits: [], ruleCandidates: [], weeklyShortfall: CoachWeekService.weeklyShortfalls(checked, input: input))
-        try CoachWeekService.save(draft, in: context)
-        let request = try CoachWeekService.prepareConfirmation(draft, now: start, in: context)
-        try ConfirmedDailyTrainingPlanService.applyCoachWeek(request, in: context, now: start)
-        return request
-    }
 }

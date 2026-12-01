@@ -7,67 +7,6 @@ import XCTest
 final class FatLossBackupTests: XCTestCase {
     private let start = FatLossCalendar.date(2026, 9, 7)
 
-    func testNotesRopeV4PreservesAggregateUnknownTimeAndCivilDay() throws {
-        let source = try makeContainer(), context = source.mainContext
-        let ropeID = UUID()
-        func packet(_ rows: [[String: Any]], version: Int = 4) throws -> Data {
-            try JSONSerialization.data(withJSONObject: ["version": version, "packageID": "rope-source",
-                "timeZoneIdentifier": "Asia/Shanghai", "workouts": [], "bodyMeasurements": [],
-                "meals": [], "jumpRopeEntries": rows])
-        }
-        let item: [String: Any] = ["id": ropeID.uuidString, "date": "2026-10-27",
-                                   "count": 1550, "totalSetCount": 8]
-        let data = try packet([item])
-        let before = Date()
-        let first = try ConfirmedNotesImportService.importPackage(data, into: context)
-        let again = try ConfirmedNotesImportService.importPackage(data, into: context)
-        XCTAssertEqual(first.importedJumpRopeEntries, 1)
-        XCTAssertEqual(again.importedJumpRopeEntries, 0)
-        XCTAssertEqual(again.skippedJumpRopeEntries, 1)
-        let entry = try XCTUnwrap(context.fetch(FetchDescriptor<JumpRopeEntry>()).first)
-        XCTAssertEqual(entry.id, ropeID)
-        XCTAssertEqual(entry.count, 1550)
-        XCTAssertEqual(entry.totalSetCount, 8)
-        XCTAssertEqual(entry.recordedTimeKnown, false)
-        XCTAssertEqual(entry.trainingLocalDay, "2026-10-27")
-        XCTAssertEqual(entry.trainingTimeZoneIdentifier, "Asia/Shanghai")
-        XCTAssertNil(entry.activeDurationSeconds)
-        XCTAssertNil(entry.elapsedDurationSeconds)
-        XCTAssertGreaterThanOrEqual(entry.createdAt, before)
-        XCTAssertEqual(entry.displaySummary, "1550 个 · 8 组")
-
-        let zone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        let localDay = try XCTUnwrap(TrainingLocalDate.date("2026-10-27", timeZone: zone))
-        XCTAssertEqual(TrainingJumpRopeDate.localDay(entry, schedules: [], timeZone: zone), "2026-10-27")
-        XCTAssertEqual(TrainingDaySummary(localDay: "2026-10-27", schedules: [], sessions: [],
-            jumpRopeEntries: [entry], timeZone: zone).jumpRopeEntries.map(\.id), [ropeID])
-        XCTAssertEqual(WellnessToolService.todaySummary(on: localDay, hydrationEntries: [],
-            jumpRopeEntries: [entry], sedentarySessions: [], calendar: calendar).jumpRopeCount, 1550)
-        let previousDay = try XCTUnwrap(TrainingLocalDate.date("2026-10-26", timeZone: zone))
-        XCTAssertEqual(WellnessToolService.todaySummary(on: previousDay, hydrationEntries: [],
-            jumpRopeEntries: [entry], sedentarySessions: [], calendar: calendar).jumpRopeCount, 0)
-        let program = FatLossProgram(startDate: FatLossCalendar.date(2026, 10, 26),
-                                     endDate: FatLossCalendar.date(2026, 10, 28))
-        let timeline = try FatLossService.timeline(program: program, in: context)
-        XCTAssertEqual(timeline.first { FatLossCalendar.label($0.date) == "2026-10-27" }?.jumpCount, 1550)
-
-        var conflict = item
-        conflict["count"] = 1549
-        let newItem: [String: Any] = ["id": UUID().uuidString, "date": "2026-10-26", "count": 500]
-        XCTAssertThrowsError(try ConfirmedNotesImportService.importPackage(packet([newItem, conflict]), into: context))
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<JumpRopeEntry>()), 1)
-        XCTAssertThrowsError(try ConfirmedNotesImportService.importPackage(packet([item], version: 2), into: context))
-        var invalid = item
-        invalid["date"] = "2026-02-30"
-        XCTAssertThrowsError(try ConfirmedNotesImportService.importPackage(packet([invalid]), into: context))
-        invalid = item; invalid["totalSetCount"] = 0
-        XCTAssertThrowsError(try ConfirmedNotesImportService.importPackage(packet([invalid]), into: context))
-        invalid = item; invalid["recordedTimeKnown"] = true
-        XCTAssertThrowsError(try ConfirmedNotesImportService.importPackage(packet([invalid]), into: context))
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<JumpRopeEntry>()), 1)
-    }
 
     func testNotesV5DiscardsOnlyConfirmedDraftAndRetryIsIdempotent() throws {
         let (container, schedule, draft, packet) = try guardedNotesFixture()
@@ -247,107 +186,6 @@ final class FatLossBackupTests: XCTestCase {
         XCTAssertEqual(legacy.startedAt, actualStart)
     }
 
-    func testSchema14RoundTripPreservesEveryProgramEntityAndMealFacts() throws {
-        let source = try makeContainer()
-        let context = source.mainContext
-        let program = FatLossProgram(startDate: start, endDate: FatLossCalendar.adding(91, to: start))
-        context.insert(program)
-        let preference = try TrainingPreferenceRevision(
-            snapshot: .confirmed,
-            revision: 1,
-            effectiveAt: start,
-            reason: "用户确认四日部位分化"
-        )
-        context.insert(preference)
-        let trainingProgram = try TrainingProgramRevision(
-            programID: program.id,
-            preferenceRevision: preference,
-            snapshot: FatLossCatalog.trainingProgram(preference: .confirmed),
-            revision: 1,
-            effectiveDate: start,
-            reason: "保存编排快照"
-        )
-        context.insert(trainingProgram)
-        let revision = ProgramTargetRevision(programID: program.id, effectiveDate: start, reason: "等待医学确认")
-        revision.sourceNote = "不得按默认值补齐"
-        context.insert(revision)
-        let recipe = try RecipeVersion(draft: sampleRecipe())
-        context.insert(recipe)
-        let plan = PlannedMeal(programID: program.id, date: start, mealType: .lunch, recipe: recipe)
-        plan.statusRaw = "logged"
-        context.insert(plan)
-        let daily = ProgramDailyLog(programID: program.id, date: start)
-        daily.steps = 6543
-        daily.sleepHours = 7.25
-        daily.bloatingScore = 0
-        daily.explicitlyNoWorkout = true
-        context.insert(daily)
-        let health = ProgramHealthRecord(programID: program.id, metric: "尿酸")
-        health.value = 480
-        health.unit = "µmol/L"
-        health.measuredAt = start
-        context.insert(health)
-        let review = ProgramWeeklyReview(programID: program.id, weekStart: start, weekEnd: FatLossCalendar.adding(6, to: start))
-        review.snapshotJSON = "{\"recordedDays\":3}"
-        review.notes = "按实际记录复盘"
-        review.nextAction = "补全记录"
-        context.insert(review)
-        let template = WorkoutTemplate(name: "手动训练", weekday: 2)
-        context.insert(template)
-        let schedule = ScheduledWorkout(templateID: template.id, templateName: template.name, plannedDate: start, isManuallyScheduled: true)
-        context.insert(schedule)
-        let link = ProgramWorkoutLink(programID: program.id, scheduledWorkoutID: schedule.id, templateCode: "A", originalDate: start)
-        link.trainingProgramRevisionID = trainingProgram.id
-        context.insert(link)
-        let meal = MealEntry(date: start, mealType: .lunch, name: "已吃餐食", calories: 0, proteinGrams: 0, carbsGrams: 0, fatGrams: 0)
-        meal.programID = program.id
-        meal.plannedMealID = plan.id
-        meal.recipeSnapshotJSON = recipe.draftJSON
-        meal.actualPortions = 1.5
-        meal.nutritionKnown = false
-        meal.estimationMethod = "未核算"
-        meal.isVoided = true
-        meal.tasteRating = 5
-        meal.preparationDifficulty = 2
-        meal.bloatingScore = 0
-        meal.feedbackNotes = "保留作废事实"
-        context.insert(meal)
-        context.insert(JumpRopeEntry(count: 1000, durationSeconds: 900, activeDurationSeconds: 600, elapsedDurationSeconds: 1000, date: start))
-        try context.save()
-
-        let data = try backupData(context)
-        let preview = try DataExportService.preview(data)
-        XCTAssertEqual(preview.fatLossRecords, 10)
-        let destination = try makeContainer()
-        let first = try DataExportService.importBackup(data, into: destination.mainContext)
-        XCTAssertGreaterThan(first.imported, 0)
-        let second = try DataExportService.importBackup(data, into: destination.mainContext)
-        XCTAssertEqual(second.imported, 0)
-        XCTAssertGreaterThan(second.skipped, 0)
-        let restored = try XCTUnwrap(destination.mainContext.fetch(FetchDescriptor<MealEntry>()).first)
-        XCTAssertEqual(restored.programID, program.id)
-        XCTAssertEqual(restored.plannedMealID, plan.id)
-        XCTAssertEqual(restored.recipeSnapshotJSON, recipe.draftJSON)
-        XCTAssertEqual(restored.actualPortions, 1.5)
-        XCTAssertFalse(restored.isNutritionKnown)
-        XCTAssertFalse(restored.isActiveMeal)
-        XCTAssertEqual(restored.tasteRating, 5)
-        XCTAssertEqual(restored.bloatingScore, 0)
-        XCTAssertEqual(restored.feedbackNotes, "保留作废事实")
-        let rope = try XCTUnwrap(destination.mainContext.fetch(FetchDescriptor<JumpRopeEntry>()).first)
-        XCTAssertEqual(rope.durationSeconds, 900)
-        XCTAssertEqual(rope.activeDurationSeconds, 600)
-        XCTAssertEqual(rope.elapsedDurationSeconds, 1000)
-        XCTAssertEqual(try destination.mainContext.fetch(FetchDescriptor<ProgramTargetRevision>()).first?.sourceNote, revision.sourceNote)
-        XCTAssertEqual(try destination.mainContext.fetch(FetchDescriptor<ProgramDailyLog>()).first?.steps, 6543)
-        XCTAssertEqual(try destination.mainContext.fetch(FetchDescriptor<ProgramHealthRecord>()).first?.value, 480)
-        XCTAssertEqual(try destination.mainContext.fetch(FetchDescriptor<ProgramWeeklyReview>()).first?.snapshotJSON, review.snapshotJSON)
-        XCTAssertEqual(try destination.mainContext.fetch(FetchDescriptor<ProgramWorkoutLink>()).first?.scheduledWorkoutID, schedule.id)
-        XCTAssertEqual(try destination.mainContext.fetch(FetchDescriptor<PlannedMeal>()).first?.recipeID, recipe.id)
-        XCTAssertEqual(try destination.mainContext.fetch(FetchDescriptor<RecipeVersion>()).first?.draftJSON, recipe.draftJSON)
-        XCTAssertEqual(try destination.mainContext.fetch(FetchDescriptor<TrainingPreferenceRevision>()).first?.revisionCode, preference.revisionCode)
-        XCTAssertEqual(try destination.mainContext.fetch(FetchDescriptor<TrainingProgramRevision>()).first?.preferenceRevisionID, preference.id)
-    }
 
     func testSchema12WithoutOptionalFieldsImportsWithoutInventingNutritionOrJumpDurations() throws {
         let source = try makeContainer(includeProgram: false)
@@ -417,27 +255,6 @@ final class FatLossBackupTests: XCTestCase {
         XCTAssertTrue(try destination.mainContext.fetch(FetchDescriptor<FatLossProgram>()).isEmpty)
     }
 
-    func testPendingProgramTargetNeverFallsBackToLegacyAndHistoricalRevisionRemainsStable() throws {
-        let container = try makeContainer()
-        let program = FatLossProgram(startDate: start, endDate: FatLossCalendar.adding(91, to: start))
-        container.mainContext.insert(program)
-        let pending = ProgramTargetRevision(programID: program.id, effectiveDate: start, reason: "待确认")
-        container.mainContext.insert(pending)
-        let legacy = NutritionTarget()
-        container.mainContext.insert(legacy)
-        try container.mainContext.save()
-        XCTAssertNil(NutritionDisplayTarget.resolve(on: start, legacy: legacy, in: container.mainContext).calories)
-        let confirmed = ProgramTargetRevision(programID: program.id, effectiveDate: FatLossCalendar.adding(7, to: start), reason: "已确认")
-        confirmed.isNutritionConfirmed = true
-        confirmed.calories = 2000
-        confirmed.proteinGrams = 100
-        container.mainContext.insert(confirmed)
-        try container.mainContext.save()
-        XCTAssertNil(NutritionDisplayTarget.resolve(on: start, legacy: legacy, in: container.mainContext).protein)
-        XCTAssertEqual(NutritionDisplayTarget.resolve(on: FatLossCalendar.adding(7, to: start), legacy: legacy, in: container.mainContext).calories, 2000)
-        let oldStore = try makeContainer(includeProgram: false)
-        XCTAssertEqual(NutritionDisplayTarget.resolve(on: start, legacy: nil, in: oldStore.mainContext).calories, 2400)
-    }
 
     func testJumpRopeEntrySeparatesActiveAndElapsedAndValidatesBeforeSaving() throws {
         let container = try makeContainer(includeProgram: false)
@@ -812,26 +629,6 @@ final class FatLossBackupTests: XCTestCase {
         return result
     }
 
-    func testActiveProgramMedicalGateContinuesAfterEndpointWithoutRewritingEarlierHistory() throws {
-        let store = try makeContainer(), context = store.mainContext
-        let program = try FatLossService.createProgram(in: context)
-        let after = FatLossCalendar.adding(1, to: program.endDate)
-        var display = NutritionDisplayTarget.resolve(on: after, legacy: nil, in: context)
-        XCTAssertTrue(display.isProgram)
-        XCTAssertNil(display.calories)
-        XCTAssertNil(display.protein)
-        let confirmed = ProgramTargetRevision(programID: program.id, effectiveDate: program.startDate, reason: "测试医嘱")
-        confirmed.sourceNote = "测试来源"; confirmed.isNutritionConfirmed = true
-        confirmed.calories = 2050; confirmed.proteinGrams = 80
-        try FatLossService.saveTarget(confirmed, in: context)
-        display = NutritionDisplayTarget.resolve(on: after, legacy: nil, in: context)
-        XCTAssertEqual(display.calories, 2050)
-        let pending = ProgramTargetRevision(programID: program.id, effectiveDate: program.endDate, reason: "等待复查配量")
-        try FatLossService.saveTarget(pending, in: context)
-        XCTAssertNil(NutritionDisplayTarget.resolve(on: after, legacy: nil, in: context).calories)
-        let before = FatLossCalendar.adding(-30, to: program.startDate)
-        XCTAssertFalse(NutritionDisplayTarget.resolve(on: before, legacy: nil, in: context).isProgram)
-    }
 
     private func sampleRecipe() -> RecipeDraft {
         RecipeDraft(key: "test-rice", title: "测试饭", ingredients: [RecipeIngredient(name: "米饭", amountText: "一份")],
@@ -839,9 +636,56 @@ final class FatLossBackupTests: XCTestCase {
     }
 
 
+    private func seedSampleProgramRevision(in context: ModelContext) throws -> TrainingProgramRevision {
+        let seededProgram = FatLossProgram(startDate: FatLossCalendar.date(2026, 9, 8), endDate: FatLossCalendar.date(2026, 12, 8))
+        context.insert(seededProgram)
+        let pref = try XCTUnwrap(try TrainingPreferenceService.ensureConfirmedProfile(in: context))
+        let snapshot = TrainingProgramSnapshot(
+            code: "TEST-PROG-01",
+            title: "备份测试编排",
+            preferenceRevisionCode: pref.revisionCode,
+            strengthWorkouts: [
+                ProgramWorkoutDraft(
+                    code: "STR-1",
+                    title: "推日",
+                    weekday: 1,
+                    exercises: [
+                        ProgramExerciseDraft(name: "杠铃卧推", muscleGroup: "胸部", equipment: "杠铃", sets: 4, repsLower: 8, repsUpper: 12)
+                    ],
+                    guidance: "测试指导"
+                )
+            ],
+            cardioWorkouts: [
+                ProgramCardioDraft(
+                    code: "ROPE-1",
+                    title: "跳绳",
+                    weekday: 2,
+                    timing: "早",
+                    activeSeconds: 600,
+                    elapsedSeconds: 900,
+                    intervals: "10 组",
+                    guidance: "测试有氧"
+                )
+            ],
+            progressionRule: "稳定递增",
+            lowEnergyRule: "减量 1 组"
+        )
+        let revision = try TrainingProgramRevision(
+            programID: seededProgram.id,
+            preferenceRevision: pref,
+            snapshot: snapshot,
+            revision: 1,
+            effectiveDate: FatLossCalendar.date(2026, 9, 8),
+            reason: "测试基线"
+        )
+        context.insert(revision)
+        try context.save()
+        return revision
+    }
+
     func testMalformedTrainingVersionsRejectBeforeAnyInsertion() throws {
         let source = try makeContainer()
-        _ = try FatLossService.createProgram(in: source.mainContext)
+        _ = try seedSampleProgramRevision(in: source.mainContext)
         let original = try object(backupData(source.mainContext))
         for mutation in ["negative-sets", "invalid-weekday", "bad-cardio-time", "missing-preference"] {
             var json = original
@@ -865,8 +709,7 @@ final class FatLossBackupTests: XCTestCase {
 
     func testBackupCannotChangeImmutableTrainingVersionWithSameUUID() throws {
         let store = try makeContainer(), context = store.mainContext
-        _ = try FatLossService.createProgram(in: context)
-        let original = try XCTUnwrap(context.fetch(FetchDescriptor<TrainingProgramRevision>()).first)
+        let original = try seedSampleProgramRevision(in: context)
         let originalJSON = original.snapshotJSON
         var json = try object(backupData(context))
         var payload = try XCTUnwrap(json["fatLoss"] as? [String: Any])
@@ -881,7 +724,7 @@ final class FatLossBackupTests: XCTestCase {
 
     func testDuplicatePreferenceCodeInsideBackupRejectsBeforeAnyInsertion() throws {
         let source = try makeContainer()
-        _ = try FatLossService.createProgram(in: source.mainContext)
+        let seededProgram = FatLossProgram(startDate: FatLossCalendar.date(2026, 9, 8), endDate: FatLossCalendar.date(2026, 12, 8)); source.mainContext.insert(seededProgram); _ = try TrainingPreferenceService.ensureConfirmedProfile(in: source.mainContext)
         source.mainContext.insert(Exercise(name: "不应导入的动作", muscleGroup: "胸部", equipment: "杠铃"))
         try source.mainContext.save()
         let data = try backupWithConflictingPreferenceCode(in: source.mainContext, includesOriginal: true)
@@ -898,7 +741,7 @@ final class FatLossBackupTests: XCTestCase {
 
     func testPreferenceCodeConflictingWithDatabaseRejectsBeforeAnyInsertion() throws {
         let source = try makeContainer()
-        _ = try FatLossService.createProgram(in: source.mainContext)
+        let seededProgram = FatLossProgram(startDate: FatLossCalendar.date(2026, 9, 8), endDate: FatLossCalendar.date(2026, 12, 8)); source.mainContext.insert(seededProgram); _ = try TrainingPreferenceService.ensureConfirmedProfile(in: source.mainContext)
         source.mainContext.insert(Exercise(name: "不应导入的动作", muscleGroup: "胸部", equipment: "杠铃"))
         try source.mainContext.save()
         let data = try backupWithConflictingPreferenceCode(in: source.mainContext, includesOriginal: false)
@@ -916,23 +759,6 @@ final class FatLossBackupTests: XCTestCase {
         XCTAssertEqual(existing.snapshotJSON, existingJSON)
     }
 
-    func testTrainingVersionSelectionSupportsFutureAndExplicitHistory() throws {
-        let preference = try TrainingPreferenceRevision(snapshot: .confirmed, revision: 1,
-            effectiveAt: start, reason: "测试偏好")
-        let snapshot = FatLossCatalog.trainingProgram(preference: .confirmed)
-        let previous = try TrainingProgramRevision(programID: nil, preferenceRevision: preference,
-            snapshot: snapshot, revision: 1, effectiveDate: start, reason: "历史编排")
-        let next = try TrainingProgramRevision(programID: nil, preferenceRevision: preference,
-            snapshot: snapshot, revision: 2, effectiveDate: FatLossCalendar.adding(7, to: start), reason: "未来编排")
-        let today = FatLossCalendar.adding(2, to: start)
-
-        XCTAssertEqual(TrainingPlanPresentation.selectedRevision(in: [next], selectedID: nil, now: today)?.id, next.id)
-        XCTAssertEqual(TrainingPlanPresentation.selectedRevision(in: [next, previous], selectedID: nil, now: today)?.id, previous.id)
-        XCTAssertEqual(TrainingPlanPresentation.selectedRevision(in: [previous, next], selectedID: next.id, now: today)?.id, next.id)
-        next.snapshotJSON = "damaged"
-        XCTAssertEqual(TrainingPlanPresentation.selectedRevision(in: [next, previous], selectedID: previous.id,
-            now: FatLossCalendar.adding(9, to: start))?.id, previous.id)
-    }
 
     func testJumpRopeInitialDateKeepsHistoryAndClampsFuture() {
         let now = FatLossCalendar.adding(3, to: start).addingTimeInterval(12 * 3600)

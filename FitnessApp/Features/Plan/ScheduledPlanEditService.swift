@@ -103,8 +103,14 @@ enum ScheduledPlanEditService {
                 equipment: exercise.equipment, unit: exercise.volumeUnit) != nil
         }.flatMap { exercise in
             let descriptor = exercise.name + exercise.equipment
-            let names = descriptor.contains("单车") && descriptor.contains("椭圆机")
-                ? ["固定单车连续骑行", "椭圆机连续训练"] : [exercise.name]
+            let names: [String]
+            if descriptor.contains("单车") && descriptor.contains("椭圆机") {
+                names = ["单车有氧", "椭圆机"]
+            } else if exercise.name == "跑步机坡度走" {
+                names = ["跑步机爬坡"]
+            } else {
+                names = [exercise.name]
+            }
             return names.map { CardioScheduledPlanChoice(exerciseID: exercise.id, exerciseName: $0) }
         }.sorted { $0.exerciseName.localizedStandardCompare($1.exerciseName) == .orderedAscending }
     }
@@ -129,7 +135,7 @@ enum ScheduledPlanEditService {
         return ScheduledPlanEditBaseline(scheduleID: scheduleID, kind: kind,
             draft: draft(kind, for: schedule, template: template, legacy: legacy),
             state: ScheduleManagementState(schedule),
-            sources: Dictionary(uniqueKeysWithValues: capture.weekly.map { ($0.revision.id, $0.revision.snapshotJSON) }),
+            sources: Dictionary(capture.weekly.map { ($0.revision.id, $0.revision.snapshotJSON) }, uniquingKeysWith: { first, _ in first }),
             replacementJSON: schedule.ownerPlanReplacementJSON)
     }
 

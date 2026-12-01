@@ -237,7 +237,7 @@ private struct BodyMeasurementDetailView: View {
                     }.cardSurface()
                     VStack(alignment: .leading, spacing: 12) {
                         Text("来源与备注").font(.headline.bold())
-                        Text("原始来源：\(measurement.sourceRaw)")
+                        Text("原始来源：\(localizedSource(measurement.sourceRaw))")
                         if measurement.sourceRaw == BodyMeasurementSource.healthKit.rawValue {
                             Label("来自 Apple 健康，只读", systemImage: "lock")
                         }
@@ -283,6 +283,14 @@ private struct BodyMeasurementDetailView: View {
         } message: { Text(errorMessage ?? "未知错误") }
     }
 
+    private func localizedSource(_ raw: String) -> String {
+        switch raw {
+        case BodyMeasurementSource.healthKit.rawValue: return "Apple 健康"
+        case BodyMeasurementSource.manual.rawValue: return "渐强手动"
+        default: return raw
+        }
+    }
+
     private func metric(_ title: String, value: Double, unit: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundStyle(AppTheme.secondaryText)
@@ -315,23 +323,16 @@ struct BodyWeightTrendCard: View {
 
     @State private var period: BodyWeightTrendPeriod = .oneMonth
 
-    private var dailyValues: [BodyWeightDailyValue] {
-        BodyMeasurementService.dailyRepresentativeWeights(from: measurements)
-    }
-
-    private var points: [BodyWeightTrendPoint] {
-        BodyMeasurementService.filteredTrendPoints(
-            BodyMeasurementService.trendPoints(from: dailyValues),
+    var body: some View {
+        let currentDailyValues = BodyMeasurementService.dailyRepresentativeWeights(from: measurements)
+        let currentPoints = BodyMeasurementService.filteredTrendPoints(
+            BodyMeasurementService.trendPoints(from: currentDailyValues),
             period: period
         )
-    }
-
-    private var change: Double? {
-        guard let first = points.first, let last = points.last, first.id != last.id else { return nil }
-        return last.weightKg - first.weightKg
-    }
-
-    var body: some View {
+        let currentChange: Double? = {
+            guard let first = currentPoints.first, let last = currentPoints.last, first.id != last.id else { return nil }
+            return last.weightKg - first.weightKg
+        }()
         let headerLayout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
@@ -344,7 +345,7 @@ struct BodyWeightTrendCard: View {
                     Label("体重趋势", systemImage: "chart.line.uptrend.xyaxis")
                         .font(.headline.bold())
                         .foregroundStyle(AppTheme.ink)
-                    if let latest = dailyValues.last {
+                    if let latest = currentDailyValues.last {
                         Text("\(TrainingFormatters.weight(latest.weightKg)) kg")
                             .font(.title2.weight(.black).monospacedDigit())
                             .foregroundStyle(AppTheme.ink)
@@ -355,9 +356,9 @@ struct BodyWeightTrendCard: View {
                     }
                 }
                 if !dynamicTypeSize.isAccessibilitySize { Spacer() }
-                if let change {
+                if let currentChange {
                     VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 3) {
-                        Text(change == 0 ? "0 kg" : String(format: "%+.1f kg", change))
+                        Text(currentChange == 0 ? "0 kg" : String(format: "%+.1f kg", currentChange))
                             .font(.subheadline.bold().monospacedDigit())
                             .foregroundStyle(AppTheme.ink)
                         Text("本周期")
@@ -388,7 +389,7 @@ struct BodyWeightTrendCard: View {
                 .accessibilityIdentifier("体重趋势周期")
             }
 
-            if points.isEmpty {
+            if currentPoints.isEmpty {
                 VStack(spacing: 12) {
                     SprintIcon(systemName: "chart.line.uptrend.xyaxis", size: 46)
                     Text("记录后显示每日值与 7 日均线")
@@ -397,7 +398,7 @@ struct BodyWeightTrendCard: View {
                 }.frame(maxWidth: .infinity, minHeight: 150)
             } else {
                 Chart {
-                    ForEach(points) { point in
+                    ForEach(currentPoints) { point in
                         PointMark(
                             x: .value("日期", point.date),
                             y: .value("每日体重", point.weightKg)
@@ -405,7 +406,7 @@ struct BodyWeightTrendCard: View {
                         .foregroundStyle(AppTheme.secondaryText.opacity(0.75))
                         .symbolSize(24)
                     }
-                    ForEach(points.filter { $0.movingAverageKg != nil }) { point in
+                    ForEach(currentPoints.filter { $0.movingAverageKg != nil }) { point in
                         LineMark(
                             x: .value("日期", point.date),
                             y: .value("7 日均线", point.movingAverageKg ?? point.weightKg)
@@ -415,6 +416,7 @@ struct BodyWeightTrendCard: View {
                         .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
                     }
                 }
+                .chartYScale(domain: .automatic(includesZero: false))
                 .chartLegend(.hidden)
                 .frame(height: 180).sprintChart()
                 .accessibilityIdentifier("体重趋势图")
@@ -526,7 +528,9 @@ struct QuickBodyWeightEntryView: View {
                     .datePickerStyle(.compact)
 
                     Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { showsMore.toggle() }
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            showsMore.toggle()
+                        }
                     } label: {
                         HStack {
                             Label("更多身体数据", systemImage: "ruler")
@@ -622,24 +626,41 @@ struct QuickBodyWeightEntryView: View {
 
     private func adjustWeight(by delta: Double) {
         let base = parsed(weightText) ?? latestWeight ?? 0
-        let adjusted = max(0, (base + delta) * 10).rounded() / 10
+        let adjusted = min(BodyMeasurementService.validWeightRange.upperBound, max(0, (base + delta) * 10).rounded() / 10)
         weightText = adjusted > 0 ? TrainingFormatters.weight(adjusted) : ""
     }
 
     private func save() {
+        focusedField = nil
+        KeyboardDismissal.dismiss()
         guard let weight = parsed(weightText) else {
             errorMessage = "请输入有效体重。"
             return
+        }
+        var bodyFat: Double?
+        var waist: Double?
+        var chest: Double?
+        var arm: Double?
+        if showsMore {
+            do {
+                bodyFat = try parseOptionalPositive(bodyFatText, label: "体脂")
+                waist = try parseOptionalPositive(waistText, label: "腰围")
+                chest = try parseOptionalPositive(chestText, label: "胸围")
+                arm = try parseOptionalPositive(armText, label: "臂围")
+            } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
         }
         do {
             try BodyMeasurementService.saveQuickEntry(
                 BodyMeasurementQuickEntry(
                     date: date,
                     weightKg: weight,
-                    bodyFatPercent: parsed(bodyFatText),
-                    waistCm: parsed(waistText),
-                    chestCm: parsed(chestText),
-                    armCm: parsed(armText),
+                    bodyFatPercent: bodyFat,
+                    waistCm: waist,
+                    chestCm: chest,
+                    armCm: arm,
                     notes: notes,
                     includesExtendedFields: showsMore
                 ),
@@ -651,9 +672,17 @@ struct QuickBodyWeightEntryView: View {
         }
     }
 
+    private func parseOptionalPositive(_ text: String, label: String) throws -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        guard let value = parsed(trimmed) else {
+            throw WellnessToolError.invalidValue("\(label)请输入大于 0 的有效数值，或留空。")
+        }
+        return value
+    }
+
     private func parsed(_ text: String) -> Double? {
-        let normalized = text.replacingOccurrences(of: ",", with: ".")
-        guard let value = Double(normalized), value.isFinite, value > 0 else { return nil }
+        guard let value = TrainingNumericInput.parseDecimal(text), value > 0 else { return nil }
         return value
     }
 }
@@ -670,22 +699,22 @@ private struct BodyMeasurementEditorView: View {
     let measurement: BodyMeasurement?
 
     @State private var date: Date
-    @State private var weightKg: Double?
-    @State private var bodyFatPercent: Double?
-    @State private var waistCm: Double?
-    @State private var chestCm: Double?
-    @State private var armCm: Double?
+    @State private var weightText: String
+    @State private var bodyFatText: String
+    @State private var waistText: String
+    @State private var chestText: String
+    @State private var armText: String
     @State private var notes: String
     @State private var errorMessage: String?
 
     init(measurement: BodyMeasurement?) {
         self.measurement = measurement
         _date = State(initialValue: measurement?.date ?? .now)
-        _weightKg = State(initialValue: measurement?.weightKg)
-        _bodyFatPercent = State(initialValue: measurement?.bodyFatPercent)
-        _waistCm = State(initialValue: measurement?.waistCm)
-        _chestCm = State(initialValue: measurement?.chestCm)
-        _armCm = State(initialValue: measurement?.armCm)
+        _weightText = State(initialValue: measurement?.weightKg.map(TrainingFormatters.weight) ?? "")
+        _bodyFatText = State(initialValue: measurement?.bodyFatPercent.map(TrainingFormatters.weight) ?? "")
+        _waistText = State(initialValue: measurement?.waistCm.map(TrainingFormatters.weight) ?? "")
+        _chestText = State(initialValue: measurement?.chestCm.map(TrainingFormatters.weight) ?? "")
+        _armText = State(initialValue: measurement?.armCm.map(TrainingFormatters.weight) ?? "")
         _notes = State(initialValue: measurement?.notes ?? "")
     }
 
@@ -699,11 +728,11 @@ private struct BodyMeasurementEditorView: View {
                     Label("日期", systemImage: "calendar")
                 }
                 Section {
-                    decimalField("体重", value: $weightKg, unit: "kg")
-                    decimalField("体脂", value: $bodyFatPercent, unit: "%")
-                    decimalField("腰围", value: $waistCm, unit: "cm")
-                    decimalField("胸围", value: $chestCm, unit: "cm")
-                    decimalField("臂围", value: $armCm, unit: "cm")
+                    decimalField("体重", text: $weightText, unit: "kg")
+                    decimalField("体脂", text: $bodyFatText, unit: "%")
+                    decimalField("腰围", text: $waistText, unit: "cm")
+                    decimalField("胸围", text: $chestText, unit: "cm")
+                    decimalField("臂围", text: $armText, unit: "cm")
                 } header: {
                     Label("身体数据", systemImage: "ruler")
                 }
@@ -735,12 +764,7 @@ private struct BodyMeasurementEditorView: View {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("完成") {
-                        UIApplication.shared.sendAction(
-                            #selector(UIResponder.resignFirstResponder),
-                            to: nil,
-                            from: nil,
-                            for: nil
-                        )
+                        KeyboardDismissal.dismiss()
                     }
                 }
             }
@@ -756,14 +780,16 @@ private struct BodyMeasurementEditorView: View {
     }
 
     private var allValuesEmpty: Bool {
-        [weightKg, bodyFatPercent, waistCm, chestCm, armCm].allSatisfy { sanitized($0) == nil }
+        [weightText, bodyFatText, waistText, chestText, armText].allSatisfy {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
     }
 
-    private func decimalField(_ title: String, value: Binding<Double?>, unit: String) -> some View {
+    private func decimalField(_ title: String, text: Binding<String>, unit: String) -> some View {
         HStack {
             Text(title)
             Spacer()
-            TextField("可选", value: value, format: .number.precision(.fractionLength(0...1)))
+            TextField("可选", text: text)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
                 .frame(width: 90)
@@ -772,32 +798,71 @@ private struct BodyMeasurementEditorView: View {
         }
     }
 
-    private func save() {
-        guard !allValuesEmpty else { return }
-        let saved = measurement ?? BodyMeasurement(source: .manual)
-        if measurement == nil {
-            modelContext.insert(saved)
+    private func parseField(_ raw: String, label: String) throws -> Double? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        guard let value = TrainingNumericInput.parseDecimal(trimmed), value.isFinite, value > 0 else {
+            throw WellnessToolError.invalidValue("\(label)请输入大于 0 的有效数值，或留空。")
         }
-        saved.date = date
-        saved.weightKg = sanitized(weightKg)
-        saved.bodyFatPercent = sanitized(bodyFatPercent)
-        saved.waistCm = sanitized(waistCm)
-        saved.chestCm = sanitized(chestCm)
-        saved.armCm = sanitized(armCm)
-        saved.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        saved.source = .manual
-        saved.updatedAt = .now
+        return value
+    }
 
+    private func save() {
+        KeyboardDismissal.dismiss()
+        guard !allValuesEmpty else { return }
+        let weightValue: Double?
+        let bodyFatValue: Double?
+        let waistValue: Double?
+        let chestValue: Double?
+        let armValue: Double?
         do {
+            weightValue = try parseField(weightText, label: "体重")
+            bodyFatValue = try parseField(bodyFatText, label: "体脂")
+            waistValue = try parseField(waistText, label: "腰围")
+            chestValue = try parseField(chestText, label: "胸围")
+            armValue = try parseField(armText, label: "臂围")
+        } catch {
+            errorMessage = error.localizedDescription
+            return
+        }
+        guard [weightValue, bodyFatValue, waistValue, chestValue, armValue].contains(where: { $0 != nil }) else {
+            errorMessage = "请至少填写一项大于 0 的身体数据。"
+            return
+        }
+        do {
+            try BodyMeasurementService.validate(
+                weightKg: weightValue,
+                bodyFatPercent: bodyFatValue,
+                waistCm: waistValue,
+                chestCm: chestValue,
+                armCm: armValue
+            )
+        } catch {
+            errorMessage = error.localizedDescription
+            return
+        }
+        let autosave = modelContext.autosaveEnabled
+        modelContext.autosaveEnabled = false
+        defer { modelContext.autosaveEnabled = autosave }
+        do {
+            let saved = measurement ?? BodyMeasurement(source: .manual)
+            if measurement == nil {
+                modelContext.insert(saved)
+            }
+            saved.date = date
+            saved.weightKg = weightValue
+            saved.bodyFatPercent = bodyFatValue
+            saved.waistCm = waistValue
+            saved.chestCm = chestValue
+            saved.armCm = armValue
+            saved.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+            saved.source = .manual
+            saved.updatedAt = .now
             try modelContext.save()
             dismiss()
         } catch {
+            modelContext.rollback()
             errorMessage = error.localizedDescription
         }
-    }
-
-    private func sanitized(_ value: Double?) -> Double? {
-        guard let value, value.isFinite, value > 0 else { return nil }
-        return value
     }
 }

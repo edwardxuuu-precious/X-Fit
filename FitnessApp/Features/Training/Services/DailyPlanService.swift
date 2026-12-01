@@ -80,9 +80,12 @@ enum DailyPlanPatternMetadataPolicy {
         itemPatterns: [(UUID, SetPlanPattern, String?)]
     ) -> DailyPlanPatternLoadResolution {
         if let explicitPattern = explicitPatternRaw.flatMap(SetPlanPattern.init(rawValue:)) {
-            let sources = Dictionary(uniqueKeysWithValues: itemPatterns.map { item in
-                (item.0, item.2.flatMap(PlanPatternSource.init(rawValue:)) ?? .exerciseOverride)
-            })
+            let sources = Dictionary(
+                itemPatterns.map { item in
+                    (item.0, item.2.flatMap(PlanPatternSource.init(rawValue:)) ?? .exerciseOverride)
+                },
+                uniquingKeysWith: { first, _ in first }
+            )
             return DailyPlanPatternLoadResolution(
                 dayPattern: explicitPattern,
                 isLegacyMixed: false,
@@ -95,14 +98,14 @@ enum DailyPlanPatternMetadataPolicy {
             return DailyPlanPatternLoadResolution(
                 dayPattern: inferred,
                 isLegacyMixed: false,
-                sources: Dictionary(uniqueKeysWithValues: itemPatterns.map { ($0.0, .dayDefault) })
+                sources: Dictionary(itemPatterns.map { ($0.0, .dayDefault) }, uniquingKeysWith: { first, _ in first })
             )
         }
 
         return DailyPlanPatternLoadResolution(
             dayPattern: itemPatterns.first?.1 ?? .fixed,
             isLegacyMixed: !itemPatterns.isEmpty,
-            sources: Dictionary(uniqueKeysWithValues: itemPatterns.map { ($0.0, .exerciseOverride) })
+            sources: Dictionary(itemPatterns.map { ($0.0, .exerciseOverride) }, uniquingKeysWith: { first, _ in first })
         )
     }
 }
@@ -291,10 +294,14 @@ enum DailyPlanService {
         }
 
         // Read the effective preference before any schedule mutation; historical plans keep their snapshot.
-        let preferenceJSON = try TrainingPreferenceService.current(in: context, on: FatLossCalendar.day(date))?.snapshotJSON
+        let preferenceDay = TrainingLocalDate.date(
+            TrainingLocalDate.key(date),
+            timeZone: FatLossCalendar.calendar.timeZone
+        ) ?? FatLossCalendar.day(date)
+        let preferenceJSON = try TrainingPreferenceService.current(in: context, on: preferenceDay)?.snapshotJSON
         // Validate the entire draft before deleting or skipping any existing plan.
         let catalog = try context.fetch(FetchDescriptor<Exercise>())
-        let exerciseByID = Dictionary(uniqueKeysWithValues: catalog.map { ($0.id, $0) })
+        let exerciseByID = Dictionary(catalog.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for item in exercises {
             guard let exercise = exerciseByID[item.exerciseID] else {
                 throw DailyPlanServiceError.missingExercise
@@ -305,108 +312,124 @@ enum DailyPlanService {
         }
 
         let targetDate = date.startOfDay
+        let targetDay = TrainingLocalDate.key(targetDate)
         let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
         let templates = try context.fetch(FetchDescriptor<WorkoutTemplate>())
         let templateItems = try context.fetch(FetchDescriptor<TemplateExercise>())
-        let templateByID = Dictionary(uniqueKeysWithValues: templates.map { ($0.id, $0) })
+        let templateByID = Dictionary(templates.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         // Editing a strength menu must preserve the other training projects of this day.
         let programLinks = try context.fetch(FetchDescriptor<ProgramWorkoutLink>())
+        let confirmedDailyIDs = Set(schedules.filter { $0.confirmedDailyImportJSON != nil }.map(\.id))
         let linkedScheduleIDs = Set(programLinks.map(\.scheduledWorkoutID))
             .union(ConfirmedDailyTrainingPlanService.protectedReplacementScheduleIDs(in: schedules))
+            .union(confirmedDailyIDs)
         let cardioIDs = TrainingDateMenuService.cardioScheduleIDs(schedules: schedules,
             links: programLinks,
             revisions: try context.fetch(FetchDescriptor<TrainingProgramRevision>()))
 
         let existingOneOffs = schedules.filter {
-            $0.plannedDate.isSameDay(as: targetDate)
+            TrainingScheduleDate.localDay($0) == targetDay
                 && !cardioIDs.contains($0.id)
                 && templateByID[$0.templateID]?.isOneOff == true
         }
-        guard existingOneOffs.allSatisfy({ $0.status == .planned || $0.status == .skipped }) else {
-            throw DailyPlanServiceError.immutableExistingPlan
+        if replaceExistingPlans {
+            guard existingOneOffs.allSatisfy({ $0.status == .planned || $0.status == .skipped }) else {
+                throw DailyPlanServiceError.immutableExistingPlan
+            }
         }
 
-        let removedIDs = Set(existingOneOffs.filter { !linkedScheduleIDs.contains($0.id) }.map(\.id))
-        for schedule in existingOneOffs {
-            if linkedScheduleIDs.contains(schedule.id) {
-                if schedule.status == .planned {
+        let previousAutosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = previousAutosave }
+
+        do {
+            if replaceExistingPlans {
+                let removedIDs = Set(existingOneOffs.filter { !linkedScheduleIDs.contains($0.id) }.map(\.id))
+                for schedule in existingOneOffs {
+                    if linkedScheduleIDs.contains(schedule.id) {
+                        if schedule.status == .planned {
+                            schedule.status = .skipped
+                            schedule.skipReason = "已用当天自选菜单替代"
+                            schedule.updatedAt = .now
+                        }
+                        continue
+                    }
+                    context.delete(schedule)
+                }
+                let removedTemplateIDs = Set(existingOneOffs.filter { removedIDs.contains($0.id) }.map(\.templateID))
+                for templateID in removedTemplateIDs where !schedules.contains(where: {
+                    $0.templateID == templateID && !removedIDs.contains($0.id)
+                }) {
+                    templateItems.filter { $0.templateID == templateID }.forEach(context.delete)
+                    if let template = templateByID[templateID] { context.delete(template) }
+                }
+
+                for schedule in schedules where TrainingScheduleDate.localDay(schedule) == targetDay
+                        && !cardioIDs.contains(schedule.id)
+                        && schedule.status == .planned
+                        && !existingOneOffs.contains(where: { $0.id == schedule.id }) {
                     schedule.status = .skipped
                     schedule.skipReason = "已用当天自选菜单替代"
                     schedule.updatedAt = .now
                 }
-                continue
             }
-            context.delete(schedule)
-        }
-        let removedTemplateIDs = Set(existingOneOffs.filter { removedIDs.contains($0.id) }.map(\.templateID))
-        for templateID in removedTemplateIDs where !schedules.contains(where: {
-            $0.templateID == templateID && !removedIDs.contains($0.id)
-        }) {
-            templateItems.filter { $0.templateID == templateID }.forEach(context.delete)
-            if let template = templateByID[templateID] { context.delete(template) }
-        }
 
-        if replaceExistingPlans {
-            for schedule in schedules where schedule.plannedDate.isSameDay(as: targetDate)
-                    && !cardioIDs.contains(schedule.id)
-                    && schedule.status == .planned
-                    && !existingOneOffs.contains(where: { $0.id == schedule.id }) {
-                schedule.status = .skipped
-                schedule.skipReason = "已用当天自选菜单替代"
-                schedule.updatedAt = .now
-            }
-        }
-
-        let titleGroups = normalizedGroups.prefix(3).joined(separator: " + ")
-        let template = WorkoutTemplate(
-            name: "\(titleGroups) · 当天菜单",
-            weekday: targetDate.weekdayNumber,
-            isActive: false,
-            isOneOff: true,
-            plannedForDate: targetDate,
-            focusMuscleGroups: normalizedGroups,
-            defaultPlanPattern: defaultPlanPattern
-        )
-        template.trainingPreferenceSnapshotJSON = preferenceJSON
-        context.insert(template)
-
-        for (index, item) in exercises.enumerated() {
-            let plans = item.plannedSets.isEmpty
-                ? [WorkoutSetPlan(weight: 0, reps: 1)]
-                : item.plannedSets
-            context.insert(
-                TemplateExercise(
-                    templateID: template.id,
-                    exerciseID: item.exerciseID,
-                    order: index,
-                    targetSets: plans.count,
-                    minReps: plans.map(\.reps).min() ?? 1,
-                    maxReps: plans.map(\.reps).max() ?? 1,
-                    targetWeight: plans.first?.weight ?? 0,
-                    restSeconds: max(30, item.restSeconds),
-                    plannedSets: plans,
-                    planPattern: item.planPattern,
-                    patternSource: item.patternSource
-                )
+            let titleGroups = normalizedGroups.prefix(3).joined(separator: " + ")
+            let template = WorkoutTemplate(
+                name: "\(titleGroups) · 当天菜单",
+                weekday: targetDate.weekdayNumber,
+                isActive: false,
+                isOneOff: true,
+                plannedForDate: targetDate,
+                focusMuscleGroups: normalizedGroups,
+                defaultPlanPattern: defaultPlanPattern
             )
-        }
+            template.trainingPreferenceSnapshotJSON = preferenceJSON
+            context.insert(template)
 
-        let schedule = ScheduledWorkout(
-            templateID: template.id,
-            templateName: template.name,
-            plannedDate: targetDate,
-            isManuallyScheduled: true
-        )
-        context.insert(schedule)
-        try ScheduleService.freezePlanSnapshot(for: schedule, in: context)
-        try context.save()
+            for (index, item) in exercises.enumerated() {
+                let plans = item.plannedSets.isEmpty
+                    ? [WorkoutSetPlan(weight: 0, reps: 1)]
+                    : item.plannedSets
+                context.insert(
+                    TemplateExercise(
+                        templateID: template.id,
+                        exerciseID: item.exerciseID,
+                        order: index,
+                        targetSets: plans.count,
+                        minReps: plans.map(\.reps).min() ?? 1,
+                        maxReps: plans.map(\.reps).max() ?? 1,
+                        targetWeight: plans.first?.weight ?? 0,
+                        restSeconds: max(30, item.restSeconds),
+                        plannedSets: plans,
+                        planPattern: item.planPattern,
+                        patternSource: item.patternSource
+                    )
+                )
+            }
 
-        let refreshedSchedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
-        Task {
-            await NotificationService.syncWorkoutReminders(refreshedSchedules)
+            let schedule = ScheduledWorkout(
+                templateID: template.id,
+                templateName: template.name,
+                plannedDate: targetDate,
+                isManuallyScheduled: true
+            )
+            schedule.plannedLocalDay = targetDay
+            schedule.plannedTimeZoneIdentifier = TimeZone.current.identifier
+            context.insert(schedule)
+            try ScheduleService.freezePlanSnapshot(for: schedule, in: context)
+            try context.save()
+
+            let refreshedSchedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
+            Task {
+                await NotificationService.syncWorkoutReminders(refreshedSchedules)
+            }
+            return schedule
+        } catch {
+            context.rollback()
+            throw error
         }
-        return schedule
     }
     static func append(on date: Date, muscleGroups: [String], defaultPlanPattern: SetPlanPattern = .fixed,
                        exercises: [DailyPlanExerciseInput], in context: ModelContext) throws -> ScheduledWorkout {
@@ -415,18 +438,24 @@ enum DailyPlanService {
         guard !exercises.isEmpty else { throw DailyPlanServiceError.emptyExercises }
         guard Set(exercises.map(\.exerciseID)).count == exercises.count else { throw DailyPlanServiceError.duplicateExercise }
         let catalog = try context.fetch(FetchDescriptor<Exercise>())
-        let byID = Dictionary(uniqueKeysWithValues: catalog.map { ($0.id, $0) })
+        let byID = Dictionary(catalog.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for item in exercises {
             guard let exercise = byID[item.exerciseID] else { throw DailyPlanServiceError.missingExercise }
             guard !exercise.isArchived else { throw DailyPlanServiceError.archivedExercise }
         }
         let targetDate = date.startOfDay
-        let preference = try TrainingPreferenceService.current(in: context, on: FatLossCalendar.day(date))?.snapshotJSON
+        let preferenceDay = TrainingLocalDate.date(
+            TrainingLocalDate.key(date),
+            timeZone: FatLossCalendar.calendar.timeZone
+        ) ?? FatLossCalendar.day(date)
+        let preference = try TrainingPreferenceService.current(in: context, on: preferenceDay)?.snapshotJSON
+        let previousAutosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = previousAutosave }
         let template = WorkoutTemplate(name: "\(groups.prefix(3).joined(separator: " + ")) · 当天菜单",
             weekday: targetDate.weekdayNumber, isActive: false, isOneOff: true, plannedForDate: targetDate,
             focusMuscleGroups: groups, defaultPlanPattern: defaultPlanPattern)
         template.trainingPreferenceSnapshotJSON = preference
-        var items: [TemplateExercise] = []
         context.insert(template)
         for (index, item) in exercises.enumerated() {
             let plans = item.plannedSets.isEmpty ? [WorkoutSetPlan(weight: 0, reps: 1)] : item.plannedSets
@@ -434,16 +463,18 @@ enum DailyPlanService {
                 targetSets: plans.count, minReps: plans.map(\.reps).min() ?? 1, maxReps: plans.map(\.reps).max() ?? 1,
                 targetWeight: plans.first?.weight ?? 0, restSeconds: max(30, item.restSeconds),
                 plannedSets: plans, planPattern: item.planPattern, patternSource: item.patternSource)
-            items.append(row); context.insert(row)
+            context.insert(row)
         }
         let schedule = ScheduledWorkout(templateID: template.id, templateName: template.name,
             plannedDate: targetDate, isManuallyScheduled: true)
+        schedule.plannedLocalDay = TrainingLocalDate.key(targetDate)
+        schedule.plannedTimeZoneIdentifier = TimeZone.current.identifier
         context.insert(schedule)
         do {
             try ScheduleService.freezePlanSnapshot(for: schedule, in: context)
             try context.save()
         } catch {
-            context.delete(schedule); items.forEach(context.delete); context.delete(template)
+            context.rollback()
             throw error
         }
         if let refreshed = try? context.fetch(FetchDescriptor<ScheduledWorkout>()) {

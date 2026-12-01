@@ -87,7 +87,7 @@ enum ExerciseCatalogService {
     /// Stable identities make retries safe even after the owner renames/archives an item.
     /// No completed session, planned workout, set log or existing catalog field is changed.
     static let notesSupplementEntries: [NotesCatalogSupplementEntry] = [
-        .init(id: UUID(uuidString: "E2A9B2AC-B8C0-50D0-8431-F6076AE100DC")!, name: "杠铃片胸前转体", muscleGroup: "核心", equipment: "杠铃片", unit: .kilogram),
+        .init(id: UUID(uuidString: "335CAF55-9728-409F-8ED8-C274969E04DD")!, name: "杠铃片胸前转体", muscleGroup: "核心", equipment: "杠铃片", unit: .kilogram),
         .init(id: UUID(uuidString: "127E006F-F93E-5BD0-AD26-BE083009E305")!, name: "杠铃片过头提膝行进", muscleGroup: "核心", equipment: "杠铃片", unit: .kilogram),
         .init(id: UUID(uuidString: "22A76B09-D7F7-59E4-B23A-406B7F0ECC4D")!, name: "垫高绳索站姿侧屈", muscleGroup: "核心", equipment: "龙门架", unit: .kilogram),
         .init(id: UUID(uuidString: "5C52DA81-1416-5684-A5A0-0D45AE4E6980")!, name: "杠铃片交替曲髋绕颈（单边）", muscleGroup: "核心", equipment: "杠铃片", unit: .kilogram),
@@ -122,7 +122,6 @@ enum ExerciseCatalogService {
                                 equipment: entry.equipment, defaultRestSeconds: 90,
                                 isBuiltIn: false, notes: "Notes动作目录补齐；计重和次数口径以本次确认为准。",
                                 volumeUnit: entry.unit)
-            ExerciseTerminologyService.stageCandidate(for: item)
             context.insert(item)
             inserted.append(item)
             catalog.append(item)
@@ -149,21 +148,24 @@ enum ExerciseCatalogService {
         "双滑轮高位下拉": ["Dual Pulley Pulldown", "Dual Pulley Lat Pull down", "Dual Pulley pull down", "Dual Pulley Lat Pull"],
         "双滑轮低位划船": ["Dual Pulley Low Row", "Dual Pulley Seated Row"],
         "史密斯卧推": ["Smith Bench Press", "Bench press smith machine", "bench press smith"],
+        "杠铃卧推": ["Barbell Bench Press", "bench press", "bench"],
         "史密斯上斜卧推": ["Smith Inclined Bench Press", "Inclined bench press smith machine"],
+        "上斜卧推": ["Incline Barbell Bench Press", "incline bench press"],
+        "高位下拉": ["Lat Pulldown", "pulldown"],
         "MTS器械下斜推胸": ["MTS Declined Bench Press", "MTS Machine Declined Bench Press"],
         "绳索弯举": ["Cable arm curl", "Cable bicep curl"],
         "绳索下压": ["三头绳索下压", "Cable Triceps Pushdown"],
         "直臂下压": ["绳索直臂下压"],
         "杠铃划船": ["Barbell Row"],
         "站姿杠铃肩推": ["standing barbell shoulder press"],
-        "哑铃侧平举": ["dumbbell side raise"],
+        "哑铃侧平举": ["dumbbell side raise", "Dumbbell Side Pull", "Dumbbell Lateral Raise", "站姿侧平举", "站姿哑铃侧平举"],
         "哑铃反向飞鸟": ["dumbbell reverse fly"],
         "绳索侧平举": ["Cable Side Pull", "Cable Side Fly"],
         "绳索反向飞鸟": ["Cable Rear Pull", "Cable Rear Delt Pull", "Rear Delts Cable Pull", "Cable Reverse Fly", "Cable Reverse Pull"],
         "仰卧起坐": ["sit up"],
         "举腿": ["leg raise"],
         "引体向上": ["pullup"],
-        "深蹲": ["squat", "strict form squat"],
+        "深蹲": ["杠铃深蹲", "Barbell Squat", "squat", "strict form squat"],
         "罗马尼亚硬拉": ["RDL"],
         "腿举": ["Leg Press"],
         "腿弯举": ["Hamstring Curl", "Leg Curl"],
@@ -172,71 +174,88 @@ enum ExerciseCatalogService {
         "跳绳": ["jump rope"]
     ]
 
+    private static let pinyinCache: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 1024
+        return cache
+    }()
+
     static func search(
         _ exercises: [Exercise],
         query: String,
         excludedExerciseIDs: Set<UUID> = []
     ) -> [Exercise] {
         let normalizedQuery = normalizedSearchToken(query)
+        let primaryByExerciseID: [UUID: UUID]
+        if excludedExerciseIDs.isEmpty {
+            primaryByExerciseID = [:]
+        } else {
+            var map: [UUID: UUID] = [:]
+            for exercise in exercises {
+                if let primary = mergedPrimary(for: exercise, among: exercises) {
+                    map[exercise.id] = primary.id
+                }
+            }
+            primaryByExerciseID = map
+        }
 
-        return exercises
-            .filter { exercise in
-                guard !excludedExerciseIDs.contains(exercise.id) else { return false }
-                if let primary = mergedPrimary(for: exercise, among: exercises),
-                   excludedExerciseIDs.contains(primary.id) { return false }
+        let matched = exercises.filter { exercise in
+            guard !excludedExerciseIDs.contains(exercise.id) else { return false }
+            if let primaryID = primaryByExerciseID[exercise.id],
+               excludedExerciseIDs.contains(primaryID) { return false }
 
-                // Archived exercises stay out of the default list, but remain discoverable
-                // by search so the picker can restore the original catalog item.
-                guard !normalizedQuery.isEmpty else { return !exercise.isArchived }
+            // Archived exercises stay out of the default list, but remain discoverable
+            // by search so the picker can restore the original catalog item.
+            guard !normalizedQuery.isEmpty else { return !exercise.isArchived }
 
-                let terminologyCandidate = ExerciseTerminologyService.candidate(for: exercise.name)
-                let searchableText = ([
-                    exercise.name,
-                    searchAliases(for: exercise.name).joined(separator: " "),
-                    exercise.terminologyStandardNameZH ?? "",
-                    exercise.terminologyStandardNameEN ?? "",
-                    exercise.terminologyCanonicalID ?? "",
-                    exercise.muscleGroup,
-                    muscleSummary(for: exercise) ?? "",
-                    exercise.equipment,
-                    exercise.notes,
-                    exercise.referenceURL
-                ] + ExerciseDisplayNames.resolve(id: exercise.id, rawName: exercise.name).searchTerms
-                  + EquipmentCatalogService.searchTerms(for: exercise.equipment)
-                  + ExternalExerciseCatalogService.searchTerms(for: exercise) + [
-                    terminologyCandidate?.rawNames.joined(separator: " ") ?? "",
-                    terminologyCandidate?.standardNameZH ?? "",
-                    terminologyCandidate?.standardNameEN ?? "",
-                    terminologyCandidate?.canonicalID ?? ""
-                ])
-                    .map(normalizedSearchToken)
-                    .joined(separator: " ")
+            let searchableText = ([
+                exercise.name,
+                searchAliases(for: exercise.name).joined(separator: " "),
+                exercise.terminologyStandardNameZH ?? "",
+                exercise.terminologyStandardNameEN ?? "",
+                exercise.terminologyCanonicalID ?? "",
+                exercise.muscleGroup,
+                muscleSummary(for: exercise) ?? "",
+                exercise.equipment,
+                exercise.notes,
+                exercise.referenceURL
+            ] + ExerciseDisplayNames.resolve(id: exercise.id, rawName: exercise.name).searchTerms
+              + EquipmentCatalogService.searchTerms(for: exercise.equipment))
+                .map(normalizedSearchToken)
+                .joined(separator: " ")
 
-                return searchableText.contains(normalizedQuery)
+            return searchableText.contains(normalizedQuery)
+        }
+
+        return matched
+            .map { exercise in
+                (
+                    exercise: exercise,
+                    isArchived: exercise.isArchived,
+                    pinyin: pinyinSortKey(for: exercise.name),
+                    normalizedName: normalizedSearchText(exercise.name),
+                    idString: exercise.id.uuidString
+                )
             }
             .sorted { lhs, rhs in
-                if lhs.isArchived != rhs.isArchived {
-                    return !lhs.isArchived
-                }
-                let lhsPinyin = pinyinSortKey(for: lhs.name)
-                let rhsPinyin = pinyinSortKey(for: rhs.name)
-                if lhsPinyin != rhsPinyin {
-                    return lhsPinyin < rhsPinyin
-                }
-
-                let lhsName = normalizedSearchText(lhs.name)
-                let rhsName = normalizedSearchText(rhs.name)
-                if lhsName != rhsName {
-                    return lhsName < rhsName
-                }
-                return lhs.id.uuidString < rhs.id.uuidString
+                if lhs.isArchived != rhs.isArchived { return !lhs.isArchived }
+                if lhs.pinyin != rhs.pinyin { return lhs.pinyin < rhs.pinyin }
+                if lhs.normalizedName != rhs.normalizedName { return lhs.normalizedName < rhs.normalizedName }
+                return lhs.idString < rhs.idString
             }
+            .map(\.exercise)
     }
 
     static func pinyinSortKey(for value: String) -> String {
+        let key = value as NSString
+        if let cached = pinyinCache.object(forKey: key) {
+            return cached as String
+        }
         let latin = value.applyingTransform(.toLatin, reverse: false) ?? value
         let withoutTones = latin.applyingTransform(.stripDiacritics, reverse: false) ?? latin
-        return normalizedSearchToken(withoutTones)
+        let result = normalizedSearchToken(withoutTones)
+        pinyinCache.setObject(result as NSString, forKey: key)
+        return result
     }
 
     static func exactNameMatch(
@@ -248,14 +267,14 @@ enum ExerciseCatalogService {
         guard !normalizedTarget.isEmpty else { return nil }
 
         let matches = exercises.filter { canonicalName($0.name) == normalizedTarget }
+        let otherMatches = matches.filter { $0.id != excludingID }
 
         // A confirmed historical alias must never become a new catalog identity,
         // including when the user has manually archived the entire group.
-        if let group = seatedDipGroup(named: name), let primary = preferredPrimary(in: matches, group: group) {
-            return primary.id == excludingID ? nil : primary
+        if let group = seatedDipGroup(named: name), let primary = preferredPrimary(in: otherMatches, group: group) {
+            return primary
         }
 
-        let otherMatches = matches.filter { $0.id != excludingID }
         return otherMatches.first(where: { !$0.isArchived }) ?? otherMatches.first
     }
 
@@ -311,7 +330,6 @@ enum ExerciseCatalogService {
                 to: exercise
             )
             if let techniqueGuide { exercise.techniqueGuideJSON = techniqueGuide.encoded }
-            ExerciseTerminologyService.stageCandidate(for: exercise)
             try modelContext.save()
             return ExerciseCatalogSaveResult(exercise: exercise, kind: .updated)
         }
@@ -344,16 +362,30 @@ enum ExerciseCatalogService {
                     to: matchingExercise
                 )
                 if let techniqueGuide { matchingExercise.techniqueGuideJSON = techniqueGuide.encoded }
-                ExerciseTerminologyService.stageCandidate(for: matchingExercise)
                 matchingExercise.isArchived = false
                 matchingExercise.updatedAt = .now
                 try modelContext.save()
                 return ExerciseCatalogSaveResult(exercise: matchingExercise, kind: .restored)
             }
 
-            if ExerciseTerminologyService.stageCandidate(for: matchingExercise) {
+            var enriched = false
+            if matchingExercise.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !cleanNotes.isEmpty {
+                matchingExercise.notes = cleanNotes
+                enriched = true
+            }
+            if matchingExercise.referenceURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !cleanReferenceURL.isEmpty {
+                matchingExercise.referenceURL = cleanReferenceURL
+                enriched = true
+            }
+            if matchingExercise.techniqueGuideJSON == nil, let encoded = techniqueGuide?.encoded {
+                matchingExercise.techniqueGuideJSON = encoded
+                enriched = true
+            }
+            if enriched {
+                matchingExercise.updatedAt = .now
                 try modelContext.save()
             }
+
             return ExerciseCatalogSaveResult(exercise: matchingExercise, kind: .reused)
         }
 
@@ -368,7 +400,6 @@ enum ExerciseCatalogService {
             volumeUnit: volumeUnit
         )
         newExercise.techniqueGuideJSON = techniqueGuide?.encoded
-        ExerciseTerminologyService.stageCandidate(for: newExercise)
         modelContext.insert(newExercise)
         try modelContext.save()
         return ExerciseCatalogSaveResult(exercise: newExercise, kind: .created)
@@ -399,9 +430,9 @@ enum ExerciseCatalogService {
     /// Informational anatomy is deliberately separate from muscleGroup, which
     /// remains the primary workload/recommendation bucket in existing records.
     static func muscleSummary(for exercise: Exercise) -> String? {
-        let canonical = exercise.approvedCanonicalID
-            ?? ExerciseTerminologyService.candidate(for: exercise.name)?.canonicalID
-        guard canonical == "machine_triceps_press" else { return nil }
+        guard exercise.approvedCanonicalID == "machine_triceps_press" || seatedDipGroup(named: exercise.name) != nil else {
+            return nil
+        }
         return "主要：肱三头肌 · 辅助：胸部（不重复计组）"
     }
 
@@ -427,6 +458,17 @@ enum ExerciseCatalogService {
         guard !duplicates.isEmpty else { return }
         let duplicateIDs = Set(duplicates.map(\.id))
 
+        let inProgressSessionIDs: Set<UUID>
+        if modelContext.container.schema.entities.contains(where: { $0.name == String(describing: WorkoutSession.self) }) {
+            inProgressSessionIDs = Set(
+                try modelContext.fetch(FetchDescriptor<WorkoutSession>())
+                    .filter { $0.status == .inProgress }
+                    .map(\.id)
+            )
+        } else {
+            inProgressSessionIDs = []
+        }
+
         let templateItems = try modelContext.fetch(FetchDescriptor<TemplateExercise>())
         for item in templateItems where duplicateIDs.contains(item.exerciseID) {
             let alreadyHasPrimary = templateItems.contains {
@@ -440,15 +482,24 @@ enum ExerciseCatalogService {
         }
 
         let snapshots = try modelContext.fetch(FetchDescriptor<SessionExercise>())
+        var activeDuplicateIDs = Set<UUID>()
         for snapshot in snapshots where duplicateIDs.contains(snapshot.exerciseID) {
+            if inProgressSessionIDs.contains(snapshot.sessionID) {
+                activeDuplicateIDs.insert(snapshot.exerciseID)
+                continue
+            }
             snapshot.exerciseID = primary.id
         }
         let logs = try modelContext.fetch(FetchDescriptor<SetLog>())
         for log in logs where duplicateIDs.contains(log.exerciseID) {
+            if inProgressSessionIDs.contains(log.sessionID) {
+                activeDuplicateIDs.insert(log.exerciseID)
+                continue
+            }
             log.exerciseID = primary.id
         }
 
-        for duplicate in duplicates where !duplicate.isArchived {
+        for duplicate in duplicates where !duplicate.isArchived && !activeDuplicateIDs.contains(duplicate.id) {
             duplicate.isArchived = true
             duplicate.updatedAt = .now
         }
@@ -567,7 +618,7 @@ enum ExerciseCatalogService {
         }
 
         let archiveKeys = Set(confirmedArchiveNames.map(normalizedName))
-        for exercise in exercises where archiveKeys.contains(normalizedName(exercise.name)) {
+        for exercise in exercises where archiveKeys.contains(normalizedName(exercise.name)) && !exercise.isArchived {
             exercise.isArchived = true
             exercise.updatedAt = .now
         }
@@ -599,16 +650,9 @@ enum ExerciseCatalogService {
         if exercise.isArchived != isArchived { exercise.isArchived = isArchived; changed = true }
         if exercise.terminologyCanonicalID != group.canonicalID { exercise.terminologyCanonicalID = group.canonicalID; changed = true }
         if exercise.terminologyDecision != .accepted { exercise.terminologyDecision = .accepted; changed = true }
-        if group.canonicalID == "machine_triceps_press",
-           let candidate = ExerciseTerminologyService.candidate(for: group.primaryName) {
-            if exercise.terminologyStandardNameZH != candidate.standardNameZH { exercise.terminologyStandardNameZH = candidate.standardNameZH; changed = true }
-            if exercise.terminologyStandardNameEN != candidate.standardNameEN { exercise.terminologyStandardNameEN = candidate.standardNameEN; changed = true }
-            if exercise.terminologyReviewStatus != candidate.reviewStatus { exercise.terminologyReviewStatus = candidate.reviewStatus; changed = true }
-            if exercise.terminologyConfidence != candidate.confidence { exercise.terminologyConfidence = candidate.confidence; changed = true }
-            if exercise.terminologyReviewNote != candidate.reviewNote { exercise.terminologyReviewNote = candidate.reviewNote; changed = true }
-            if exercise.terminologyCatalogVersion != ExerciseTerminologyService.catalogVersion {
-                exercise.terminologyCatalogVersion = ExerciseTerminologyService.catalogVersion; changed = true
-            }
+        if group.canonicalID == "machine_triceps_press" {
+            if exercise.terminologyStandardNameZH != "坐姿器械臂屈伸" { exercise.terminologyStandardNameZH = "坐姿器械臂屈伸"; changed = true }
+            if exercise.terminologyStandardNameEN != "Seated Dip" { exercise.terminologyStandardNameEN = "Seated Dip"; changed = true }
         }
         if changed { exercise.updatedAt = .now }
     }
@@ -623,6 +667,18 @@ enum ExerciseCatalogService {
         referenceURL: String,
         to exercise: Exercise
     ) {
+        let identityChanged = exercise.name != name
+            || exercise.muscleGroup != muscleGroup
+            || exercise.equipment != equipment
+            || exercise.volumeUnit != volumeUnit
+        if identityChanged, exercise.terminologyDecision == .accepted, exercise.terminologyCanonicalID != nil {
+            exercise.terminologyCanonicalID = nil
+            exercise.terminologyStandardNameZH = nil
+            exercise.terminologyStandardNameEN = nil
+            exercise.terminologyReviewStatusRaw = nil
+            exercise.terminologyConfidenceRaw = nil
+            exercise.terminologyDecision = .pending
+        }
         exercise.name = name
         exercise.muscleGroup = muscleGroup
         exercise.equipment = equipment
@@ -652,9 +708,21 @@ enum ExerciseCatalogService {
         let normalized = canonicalName(name)
         let confirmed = normalized == normalizedName("深蹲")
             ? ["深蹲", "严格深蹲"] : (confirmedAliasesByNormalizedName[normalized] ?? [])
-        let hints = notesSearchHints.first { normalizedName($0.key) == normalized }?.value ?? []
+        let hints = searchHintTermsByNormalizedName[normalized] ?? []
         return confirmed + hints
     }
+
+    private static let searchHintTermsByNormalizedName: [String: [String]] = {
+        var index: [String: [String]] = [:]
+        for (primary, aliases) in notesSearchHints {
+            let group = [primary] + aliases
+            for term in group {
+                let key = normalizedName(term)
+                index[key, default: []].append(contentsOf: group)
+            }
+        }
+        return index
+    }()
 
     private static let confirmedAliasesByNormalizedName: [String: [String]] = {
         var index: [String: [String]] = [:]

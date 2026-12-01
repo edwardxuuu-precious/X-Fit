@@ -149,16 +149,25 @@ enum ScheduleService {
         let today = Date.now.startOfDay
         _ = days
 
-        for template in templates where !template.isOneOff {
+        let templateByID = Dictionary(templates.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for template in templates where !template.isOneOff && template.isActive {
             template.isActive = false
         }
 
         for schedule in schedules where schedule.plannedDate >= today && schedule.status == .planned {
-            guard let template = templates.first(where: { $0.id == schedule.templateID }) else {
+            guard let template = templateByID[schedule.templateID] else {
+                let hasSelfContainedPlan = schedule.planSnapshotJSON != nil
+                    || schedule.confirmedDailyImportJSON != nil
+                    || schedule.jumpRopePlanJSON != nil
+                if hasSelfContainedPlan || schedule.isManuallyScheduled || schedule.originalPlannedDate != nil {
+                    continue
+                }
                 context.delete(schedule)
                 continue
             }
-            schedule.templateName = template.name
+            if schedule.templateName != template.name {
+                schedule.templateName = template.name
+            }
 
             if !schedule.isManuallyScheduled && schedule.originalPlannedDate == nil {
                 context.delete(schedule)
@@ -174,8 +183,12 @@ enum ScheduleService {
         let targetDate = date.startOfDay
         let targetDay = TrainingLocalDate.key(targetDate)
         let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
+        let superseded = ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: schedules)
         guard !schedules.contains(where: {
-            $0.templateID == template.id && TrainingScheduleDate.localDay($0) == targetDay
+            $0.templateID == template.id
+                && $0.status != .skipped
+                && !superseded.contains($0.id)
+                && TrainingScheduleDate.localDay($0) == targetDay
         }) else {
             throw ScheduleServiceError.duplicateSchedule
         }
@@ -207,11 +220,12 @@ enum ScheduleService {
         templateID: UUID,
         in context: ModelContext
     ) throws -> [ScheduledWorkoutExerciseSnapshot] {
-        let items = try context.fetch(FetchDescriptor<TemplateExercise>())
-            .filter { $0.templateID == templateID }
-            .sorted { $0.order < $1.order }
+        let items = try context.fetch(FetchDescriptor<TemplateExercise>(
+            predicate: #Predicate { $0.templateID == templateID },
+            sortBy: [SortDescriptor(\.order)]
+        ))
         let exercises = try context.fetch(FetchDescriptor<Exercise>())
-        let exerciseByID = Dictionary(uniqueKeysWithValues: exercises.map { ($0.id, $0) })
+        let exerciseByID = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return items.compactMap { item in
             guard let exercise = exerciseByID[item.exerciseID] else { return nil }
             return ScheduledWorkoutExerciseSnapshot(
@@ -274,23 +288,27 @@ enum ScheduleService {
               try !ConfirmedDailyTrainingPlanService.isSuperseded(schedule.id, in: context) else {
             throw ScheduleServiceError.immutableSchedule
         }
+        let scheduleID: UUID? = schedule.id
         if FatLossBackupService.isRegistered(WorkoutSession.self, in: context) {
-            let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
-                .filter { $0.scheduledWorkoutID == schedule.id }
+            let sessions = try context.fetch(FetchDescriptor<WorkoutSession>(
+                predicate: #Predicate { $0.scheduledWorkoutID == scheduleID }
+            ))
             if !sessions.isEmpty {
                 guard forSkipping else { throw ScheduleServiceError.immutableSchedule }
                 guard sessions.allSatisfy({ $0.status == .discarded }),
                       FatLossBackupService.isRegistered(SetLog.self, in: context) else {
                     throw ScheduleServiceError.cannotSkipRecordedWorkout
                 }
-                let sessionIDs = Set(sessions.map(\.id))
-                guard try !context.fetch(FetchDescriptor<SetLog>()).contains(where: {
+                let sessionIDs = sessions.map(\.id)
+                guard try context.fetchCount(FetchDescriptor<SetLog>(predicate: #Predicate {
                     sessionIDs.contains($0.sessionID) && $0.isCompleted
-                }) else { throw ScheduleServiceError.cannotSkipRecordedWorkout }
+                })) == 0 else { throw ScheduleServiceError.cannotSkipRecordedWorkout }
             }
         }
         if FatLossBackupService.isRegistered(JumpRopeEntry.self, in: context),
-           try context.fetch(FetchDescriptor<JumpRopeEntry>()).contains(where: { $0.scheduledWorkoutID == schedule.id }) {
+           try context.fetchCount(FetchDescriptor<JumpRopeEntry>(predicate: #Predicate {
+               $0.scheduledWorkoutID == scheduleID
+           })) > 0 {
             throw forSkipping ? ScheduleServiceError.cannotSkipRecordedWorkout : ScheduleServiceError.immutableSchedule
         }
     }
@@ -298,27 +316,32 @@ enum ScheduleService {
     static func validateManagedReschedule(_ schedule: ScheduledWorkout, to date: Date, timeZone: TimeZone = .current,
                                           in context: ModelContext) throws {
         let target = try rescheduleTarget(date, timeZone: timeZone)
-        try validateReschedule(schedule, to: target.date, strictConflicts: true, localDay: target.localDay, in: context)
+        try validateReschedule(schedule, to: target.date, timeZone: timeZone, strictConflicts: true, localDay: target.localDay, in: context)
         _ = try ConfirmedTrainingPlanService.captureScheduleAdjustment(schedule, in: context)
     }
 
-    private static func validateReschedule(_ schedule: ScheduledWorkout, to date: Date,
+    private static func validateReschedule(_ schedule: ScheduledWorkout, to date: Date, timeZone: TimeZone = .current,
                                            strictConflicts: Bool, localDay: String? = nil, in context: ModelContext) throws {
         if strictConflicts && context.hasChanges { throw ScheduleServiceError.unsavedChanges }
         try validateUnstarted(schedule, in: context)
-        let day = localDay ?? TrainingLocalDate.key(date)
+        let day = localDay ?? TrainingLocalDate.key(date, timeZone: timeZone)
         let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
-        try validatePlacement(schedule, on: day, schedules: schedules, strictConflicts: strictConflicts, in: context)
+        try validatePlacement(schedule, on: day, schedules: schedules, strictConflicts: strictConflicts, timeZone: timeZone, in: context)
     }
 
     private static func validatePlacement(_ schedule: ScheduledWorkout, on day: String, schedules: [ScheduledWorkout],
                                           strictConflicts: Bool, excluding: Set<UUID> = [],
                                           timeZone: TimeZone = .current, in context: ModelContext) throws {
+        let superseded = ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: schedules)
         let peers = schedules.filter {
             $0.id != schedule.id && !excluding.contains($0.id)
+                && !superseded.contains($0.id)
                 && TrainingScheduleDate.localDay($0, timeZone: timeZone) == day
         }
-        guard !peers.contains(where: { $0.templateID == schedule.templateID }) else {
+        guard !peers.contains(where: {
+            $0.templateID == schedule.templateID
+                && ($0.status == .planned || $0.status == .inProgress)
+        }) else {
             throw ScheduleServiceError.duplicateSchedule
         }
         guard strictConflicts else { return }
@@ -457,7 +480,7 @@ enum ScheduleService {
                                           in context: ModelContext,
                                           commit: (ModelContext) throws -> Void = { try $0.save() }) throws -> ScheduleManagementUndo {
         let target = try rescheduleTarget(date, timeZone: timeZone)
-        try validateReschedule(schedule, to: target.date, strictConflicts: strictConflicts, localDay: target.localDay, in: context)
+        try validateReschedule(schedule, to: target.date, timeZone: timeZone, strictConflicts: strictConflicts, localDay: target.localDay, in: context)
         return try mutate(schedule, kind: "reschedule", requireCleanContext: strictConflicts, in: context, commit: commit) {
             moveSchedule(schedule, to: target.date, localDay: target.localDay, timeZone: timeZone)
             schedule.status = .planned
@@ -496,10 +519,8 @@ enum ScheduleService {
     private static func performRestore(_ schedule: ScheduledWorkout, requireCleanContext: Bool, in context: ModelContext,
                                        commit: (ModelContext) throws -> Void = { try $0.save() }) throws -> ScheduleManagementUndo {
         guard schedule.status == .skipped else { throw ScheduleServiceError.immutableSchedule }
-        if requireCleanContext {
-            try validateReschedule(schedule, to: schedule.plannedDate, strictConflicts: true,
-                localDay: TrainingScheduleDate.localDay(schedule), in: context)
-        }
+        try validateReschedule(schedule, to: schedule.plannedDate, strictConflicts: requireCleanContext,
+            localDay: TrainingScheduleDate.localDay(schedule), in: context)
         return try mutate(schedule, kind: nil, requireCleanContext: requireCleanContext, in: context, commit: commit) {
             schedule.status = .planned
             schedule.skipReason = ""
@@ -517,7 +538,8 @@ enum ScheduleService {
         do { try validateUnstarted(schedule, in: context) }
         catch { throw ScheduleServiceError.staleUndo }
         if undo.before.statusRaw == ScheduleStatus.planned.rawValue {
-            try validateReschedule(schedule, to: undo.before.plannedDate, strictConflicts: true,
+            let undoTimeZone = undo.before.plannedTimeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current
+            try validateReschedule(schedule, to: undo.before.plannedDate, timeZone: undoTimeZone, strictConflicts: true,
                 localDay: undo.before.plannedLocalDay, in: context)
         }
         _ = try mutate(schedule, kind: "reschedule", in: context, commit: commit) {
@@ -564,37 +586,172 @@ enum ScheduleService {
 
     private static func sourceSnapshots(for schedule: ScheduledWorkout, in context: ModelContext) throws -> [UUID: String] {
         let capture = try ConfirmedTrainingPlanService.captureScheduleAdjustment(schedule, in: context)
-        return Dictionary(uniqueKeysWithValues: capture.weekly.map { ($0.revision.id, $0.revision.snapshotJSON) })
+        return Dictionary(capture.weekly.map { ($0.revision.id, $0.revision.snapshotJSON) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    static func canDeleteManual(
+        _ schedule: ScheduledWorkout,
+        schedules: [ScheduledWorkout],
+        links: [ProgramWorkoutLink],
+        revisions: [TrainingProgramRevision],
+        sessions: [WorkoutSession],
+        jumpRopeEntries: [JumpRopeEntry]
+    ) -> Bool {
+        guard schedule.isManuallyScheduled, schedule.status == .planned || schedule.status == .skipped else {
+            return false
+        }
+        guard !ConfirmedDailyTrainingPlanService.protectedReplacementScheduleIDs(in: schedules).contains(schedule.id),
+              !schedule.skipReason.hasPrefix("已由确认修订 "),
+              schedule.confirmedDailyImportJSON == nil else {
+            return false
+        }
+        guard !sessions.contains(where: { $0.scheduledWorkoutID == schedule.id }),
+              !jumpRopeEntries.contains(where: { $0.scheduledWorkoutID == schedule.id }) else {
+            return false
+        }
+        let sealedRevisionIDs = Set(revisions.filter { $0.snapshot?.confirmedImport != nil }.map(\.id))
+        if links.contains(where: { link in
+            link.scheduledWorkoutID == schedule.id
+                && link.trainingProgramRevisionID.map(sealedRevisionIDs.contains) == true
+        }) {
+            return false
+        }
+        return true
     }
 
     static func deleteManual(
         _ schedule: ScheduledWorkout,
         in context: ModelContext
     ) throws {
-        guard schedule.isManuallyScheduled, schedule.status == .planned || schedule.status == .skipped else {
-            throw ScheduleServiceError.immutableSchedule
-        }
         let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
-        guard !ConfirmedDailyTrainingPlanService.protectedReplacementScheduleIDs(in: schedules).contains(schedule.id),
-              !schedule.skipReason.hasPrefix("已由确认修订 ") else {
+        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
+        let jumpRopeEntries = FatLossBackupService.isRegistered(JumpRopeEntry.self, in: context)
+            ? try context.fetch(FetchDescriptor<JumpRopeEntry>())
+            : []
+        let links = FatLossBackupService.isRegistered(ProgramWorkoutLink.self, in: context)
+            ? try context.fetch(FetchDescriptor<ProgramWorkoutLink>())
+            : []
+        let revisions = FatLossBackupService.isRegistered(TrainingProgramRevision.self, in: context)
+            ? try context.fetch(FetchDescriptor<TrainingProgramRevision>())
+            : []
+        guard canDeleteManual(
+            schedule,
+            schedules: schedules,
+            links: links,
+            revisions: revisions,
+            sessions: sessions,
+            jumpRopeEntries: jumpRopeEntries
+        ) else {
             throw ScheduleServiceError.immutableSchedule
         }
         let templateID = schedule.templateID
         let templates = try context.fetch(FetchDescriptor<WorkoutTemplate>())
         let templateItems = try context.fetch(FetchDescriptor<TemplateExercise>())
-        if FatLossBackupService.isRegistered(ProgramWorkoutLink.self, in: context) {
-            let links = try context.fetch(FetchDescriptor<ProgramWorkoutLink>())
+
+        let previousAutosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = previousAutosave }
+        do {
             links.filter { $0.scheduledWorkoutID == schedule.id }.forEach(context.delete)
+            context.delete(schedule)
+            if let template = templates.first(where: { $0.id == templateID && $0.isOneOff }),
+               !schedules.contains(where: { $0.id != schedule.id && $0.templateID == templateID }) {
+                templateItems
+                    .filter { $0.templateID == templateID }
+                    .forEach(context.delete)
+                context.delete(template)
+            }
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
         }
-        context.delete(schedule)
-        if let template = templates.first(where: { $0.id == templateID && $0.isOneOff }),
-           !schedules.contains(where: { $0.id != schedule.id && $0.templateID == templateID }) {
+        syncNotifications(in: context)
+    }
+
+    static func canDeleteTemplate(
+        _ template: WorkoutTemplate,
+        schedules: [ScheduledWorkout],
+        links: [ProgramWorkoutLink],
+        revisions: [TrainingProgramRevision],
+        sessions: [WorkoutSession]
+    ) -> Bool {
+        let protected = ConfirmedDailyTrainingPlanService.protectedReplacementScheduleIDs(in: schedules)
+        let sealedRevisionIDs = Set(revisions.filter { $0.snapshot?.confirmedImport != nil }.map(\.id))
+        let linkedScheduleIDs = Set(links.filter { link in
+            link.trainingProgramRevisionID.map(sealedRevisionIDs.contains) == true
+        }.map(\.scheduledWorkoutID))
+        let allLinkedScheduleIDs = Set(links.map(\.scheduledWorkoutID))
+        if sessions.contains(where: { $0.templateID == template.id && $0.status == .inProgress }) {
+            return false
+        }
+        return !schedules.contains { schedule in
+            guard schedule.templateID == template.id else { return false }
+            return schedule.status == .inProgress
+                || protected.contains(schedule.id)
+                || schedule.confirmedDailyImportJSON != nil
+                || linkedScheduleIDs.contains(schedule.id)
+                || (allLinkedScheduleIDs.contains(schedule.id) && schedule.status == .planned)
+        }
+    }
+
+    static func deleteTemplate(
+        _ template: WorkoutTemplate,
+        in context: ModelContext
+    ) throws {
+        let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
+        let templateItems = try context.fetch(FetchDescriptor<TemplateExercise>())
+        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
+        let jumpRopeEntries = FatLossBackupService.isRegistered(JumpRopeEntry.self, in: context)
+            ? try context.fetch(FetchDescriptor<JumpRopeEntry>())
+            : []
+        let links = FatLossBackupService.isRegistered(ProgramWorkoutLink.self, in: context)
+            ? try context.fetch(FetchDescriptor<ProgramWorkoutLink>())
+            : []
+        let revisions = FatLossBackupService.isRegistered(TrainingProgramRevision.self, in: context)
+            ? try context.fetch(FetchDescriptor<TrainingProgramRevision>())
+            : []
+
+        guard canDeleteTemplate(
+            template,
+            schedules: schedules,
+            links: links,
+            revisions: revisions,
+            sessions: sessions
+        ) else {
+            throw ScheduleServiceError.immutableSchedule
+        }
+
+        let linkedIDs = Set(links.map(\.scheduledWorkoutID))
+        let sessionScheduleIDs = Set(sessions.compactMap(\.scheduledWorkoutID))
+        let ropeScheduleIDs = Set(jumpRopeEntries.compactMap(\.scheduledWorkoutID))
+
+        let previousAutosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = previousAutosave }
+        do {
             templateItems
-                .filter { $0.templateID == templateID }
+                .filter { $0.templateID == template.id }
                 .forEach(context.delete)
+            for schedule in schedules where schedule.templateID == template.id {
+                if schedule.status == .planned,
+                   !sessionScheduleIDs.contains(schedule.id),
+                   !ropeScheduleIDs.contains(schedule.id) {
+                    context.delete(schedule)
+                } else if schedule.status == .skipped,
+                          !linkedIDs.contains(schedule.id),
+                          !sessionScheduleIDs.contains(schedule.id),
+                          !ropeScheduleIDs.contains(schedule.id),
+                          !schedule.skipReason.hasPrefix("已由确认修订 ") {
+                    context.delete(schedule)
+                }
+            }
             context.delete(template)
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
         }
-        try context.save()
         syncNotifications(in: context)
     }
 

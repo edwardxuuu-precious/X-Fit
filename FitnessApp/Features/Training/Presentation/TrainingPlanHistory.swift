@@ -55,15 +55,6 @@ struct TrainingPlanHistory: Equatable {
             eligibleSetIDs: Set(eligible.map(\.id)), limitation: limitation)
     }
 
-    static func observed(_ observation: CoachObservation, date: Date?) -> Self {
-        Self(date: date, rows: observation.working.map {
-            Row(id: $0.id, weight: $0.weight, reps: $0.reps, rir: $0.rir,
-                weightSide: $0.weightSide, repsSide: $0.repsSide)
-        }, equipmentVerified: specificEquipment(observation.equipment),
-        classificationUnknown: observation.historicalClassificationUnknown ?? observation.notes.contains("Notes"),
-        limitation: "本次已完成记录，按器械及计量口径对照")
-    }
-
     func volumeComparison(plans: [WorkoutSetPlan], unit: ExerciseVolumeUnit) -> String {
         guard !rows.isEmpty else { return limitation }
         guard unit == .kilogram, equipmentVerified, !classificationUnknown,

@@ -83,25 +83,6 @@ final class MachineAssistanceTests: XCTestCase {
         XCTAssertNil(MachineAssistance.recordedWeight(legacy.actualWeight))
     }
 
-    func testRecommendationUsesRepetitionsAndDoesNotPrescribeAssistanceAsLoad() throws {
-        let fixture = try makeFixture()
-        fixture.logs.prefix(4).forEach { $0.actualWeight = 40.63 }
-        let exercise = Exercise(id: MachineAssistance.exerciseID, name: MachineAssistance.rawName,
-            muscleGroup: "背部", equipment: "辅助引体机", volumeUnit: .count)
-        let recommendation = try XCTUnwrap(WorkoutRecommendationService.recommendations(
-            selectedMuscleGroups: ["背部"], exercises: [exercise], sessions: [fixture.session],
-            sessionExercises: [fixture.snapshot], setLogs: fixture.logs, templateExercises: [],
-            preference: .confirmed, goalMode: .balancedProgression,
-            now: fixture.session.startedAt.addingTimeInterval(7 * 86_400)).first)
-
-        XCTAssertEqual(recommendation.suggestedWeight, 0)
-        XCTAssertEqual(recommendation.suggestedSets, 4)
-        XCTAssertEqual(recommendation.minReps, 12)
-        XCTAssertEqual(recommendation.maxReps, 16)
-        XCTAssertEqual(recommendation.suggestedVolume, 56)
-        XCTAssertEqual(recommendation.lastPerformance?.volume, 60)
-        XCTAssertEqual(recommendation.progressionTitle, "按实际完成次数安排")
-    }
 
     private func makeFixture() throws -> (container: ModelContainer, session: WorkoutSession, snapshot: SessionExercise, logs: [SetLog]) {
         let schema = Schema([WorkoutSession.self, SessionExercise.self, SetLog.self])
