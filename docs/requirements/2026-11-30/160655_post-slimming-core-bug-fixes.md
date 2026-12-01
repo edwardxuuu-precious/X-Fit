@@ -2,12 +2,12 @@
 
 - 需求 ID：`REQ-20261130-160655`
 - 创建时间：`2026-11-30 16:06:55 +0800`
-- 最后更新：`2026-12-01 10:18:00 +0800`
+- 最后更新：`2026-12-01 11:35:00 +0800`
 - 来源：用户直接请求
 - 用户确认状态：`已确认`
 - 用户确认时间：`2026-11-30 16:06:55 +0800`（`C-02`、`BUG-037`）；`2026-11-30 23:20 +0800`（`C-01` 与 `BUG-037` 二次确认）
 - 用户确认摘要：`用户确认 C-02 同意仅修复核心代码 Bug（10 个缺图动作与 2 组重名动作另开独立需求）；二次确认 BUG-037 同日快速记体重每次新增独立记录（取代 REQ-20261130-161409 中 BUG-06 同日覆写规则）；确认 C-01 拆分为 BUG-017 修复（提前结束训练不得缩减常驻模板组数并保留处方与留空策略）与 BUG-018 保持原状（训练开始后的修改不回写查看计划，两者保持独立）；未启用 iCloud 同步，不开发 CloudKit 餐食照片同步。`
-- 状态：`本地已验证`
+- 状态：`真机待验收`
 - 关联需求：
   - `REQ-20261130-071816`（App 全量瘦身 Build 100，真机待验收）
   - `REQ-20261130-161409`（[161409_bug.md](file:///Users/edward/Documents/ChatGPT/Fitness%20App/docs/requirements/2026-11-30/161409_bug.md)，已完成 `本地已验证`；本需求在其基础上复用已落地的 24 项重叠修复，并按用户明确指令用 `BUG-037` 独立新增记录规则取代其中 `BUG-06` 同日覆写规则）
@@ -88,10 +88,10 @@
 | AC-02~07 / 模拟器全量 UI 测试 | `FitnessAppUITests` 16 个套件全绿 | 首次全量运行 14/16 套件 206 项一次性通过（0 failures）；修正 `ScheduleService.validatePlacement` 与 `PyramidHistoryUITests` 后重跑 `PyramidHistoryUITests`（1/1）+ `RedesignUITests`（11/11）全部通过（`UI_RC=0`） | PASS | 独立 `iPhone 17 Test` 模拟器，测后已 `Shutdown`；主预览模拟器 `iPhone 17` (`E4ECE7C1-87AA-4A9D-AA8E-147CA4DE3E29`) 全程未触碰 | 16/16 UI 测试套件全绿 |
 | AC-07 / 通用 iPhoneOS Release 构建 | 无签名 Release 编译通过 | `** BUILD SUCCEEDED **` (`REL_RC=0`) | PASS | `/tmp/xfit-final-green-$$` `generic/platform=iOS` Release | 无编译错误 |
 | AC-06 / 独立只读审查 | 无未解决 P0/P1/P2 | 发现 0 P0 / 3 P1 / 6 P2，全部修复并复测通过 | PASS | 独立审查 subagent `21bf1ae2-3945-445f-8842-f8509bfb7415` | 闭环验证 |
-| 真机覆盖安装 | 用户授权后执行 | 未授权，未执行 | NOT_RUN | - | 严禁卸载或清容器 |
-| 真机自动化 | 用户授权后执行 | 未授权，未执行 | NOT_RUN | - | - |
-| 活动 App Group 数据回读 | 用户授权后执行 | 未授权，未执行 | NOT_RUN | - | - |
-| 真人体验验收 | 真机安装后由用户勾选 | 未开始 | BLOCKED_HUMAN | `docs/X-Fit_真机人工测试清单.md` | 待真机覆盖安装后由本人体验确认 |
+| 真机覆盖安装（D00–D05） | 用户授权后执行 | `Edward_iPhone` 覆盖安装并启动 `0.5.0 (101)` 成功（签名包 `14 MB`） | PASS | `artifacts/stage-validation/20261201-build101-device/results.tsv`, `device-app-readback.json` | 覆盖安装，未卸载或清容器 |
+| 活动 App Group 数据回读（D01–D02, D06A–C） | 安装前后核心表与原图不减少 | SQLite `quick_check=ok`，9 张核心表记录数与全部 UUID、餐食原图安装前后 100% 一致 | PASS | `artifacts/stage-validation/20261201-build101-device/device-audit/pre-install-to-post-install.txt` | 与 `REQ-20261130-161409` 同包 Build 101 |
+| 真机自动化（D07） | 用户授权后执行 | 未启用 `XFIT_ALLOW_DEVICE_TESTS=1`，未执行 | NOT_RUN | `artifacts/stage-validation/20261201-build101-device/results.tsv` | - |
+| 真人体验验收（D09） | 真机安装后由用户勾选 | 未开始 | BLOCKED_HUMAN | `outputs/stage-validation/20261201-build101-device/真机人工测试清单.md` | 待真机覆盖安装后由本人体验确认 |
 
 ## 已执行动作
 
@@ -100,10 +100,11 @@
 - `2026-11-30 23:40 – 2026-12-01 08:06`：按 Wave A → B → C → D 实施全部留存修复并补齐 Swift/Python 回归单测。
 - `2026-12-01 08:12 – 08:35`：独立只读审查 Agent 复核全部 30 个文件，修复其发现的 3 项 P1 与 6 项 P2 隐患并补齐单测，全量 619 项单测与 Release 构建通过。
 - `2026-12-01 08:36 – 10:17`：在隔离测试模拟器 `iPhone 17 Test` 运行全量 `FitnessAppUITests`；修复最后 2 处 UI 回归边界并重验通过全量单测（619/619）、修复 UI 套件（12/12）与通用 `iPhoneOS` Release 构建。
+- `2026-12-01 11:32 – 11:34`：经用户授权执行 `scripts/xfit-stage-validation.sh device`（`20261201-build101-device`），完成真机 `0.5.0 (101)` 签名覆盖安装与活动数据守恒回读（`D00–D06C` 全过），需求状态更新为 `真机待验收`。
 
 ## 结果与遗留项
 
-- **当前结论**：本需求全部非真机验证层（静态检查、Python 80 项测试、Swift 619 项单元测试、16 个 UI 测试套件、通用 `iPhoneOS` 无签名 Release 构建与独立代码审查）全部通过，需求状态更新为 **`本地已验证`**。
+- **当前结论**：本需求与 `REQ-20261130-161409` 同包合并完成 `0.5.0 (101)` 真机覆盖安装与安装前后活动数据 100% 守恒核验，需求状态更新为 **`真机待验收`**。
 - **遗留门禁**：
-  1. `git commit`、模拟器预览更新与真机覆盖安装（Build 101）待用户明确指示后执行；
+  1. 真机人工体验验收（`docs/X-Fit_真机人工测试清单.md`）状态为 `BLOCKED_HUMAN`，待真机实际使用确认；真机 XCTest（`D07`）为 `NOT_RUN`。
   2. 10 个缺图活跃动作补图、重绘 `B14AEC6E` 及真机实库 2 组活跃重名动作（`引体向上`、`跳绳`，`BUG-108`/`BUG-109`）按 `C-02` 与 `AGENTS.md` 规则 7 留待下一份独立需求逐项确认后处理。
