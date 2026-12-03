@@ -1,0 +1,62 @@
+{
+  "info" : {
+    "arguments" : [
+      "devicectl",
+      "device",
+      "copy",
+      "--timeout",
+      "45",
+      "--json-output",
+      "/Users/edward/Documents/ChatGPT/Fitness App/outputs/training-plan/2026-11-30-upper-week/shoulder-r3/sync/preflight-20261202-0730/2026-12-02/preview/request-copy.json",
+      "to",
+      "--device",
+      "00008150-001E49912122401C",
+      "--source",
+      "/var/folders/z9/y4tf7c4137s8505zlb3w6n6w0000gn/T/xfit-meal-exchange-s34g5idl/meal-request-57f31612-73de-48ef-81a8-fc5a3129f901.json",
+      "--destination",
+      "Documents/meal-request-57f31612-73de-48ef-81a8-fc5a3129f901.json",
+      "--domain-type",
+      "appDataContainer",
+      "--domain-identifier",
+      "com.edward.FitnessApp"
+    ],
+    "commandType" : "devicectl.device.copy.to",
+    "environment" : {
+      "TERM" : "dumb"
+    },
+    "jsonVersion" : 5,
+    "outcome" : "success",
+    "version" : "651.32"
+  },
+  "result" : {
+    "destination" : "file:///private/var/mobile/Containers/Data/Application/AF5966FD-EE08-463A-8D03-71A19CC5ACF0/Documents/meal-request-57f31612-73de-48ef-81a8-fc5a3129f901.json",
+    "deviceIdentifier" : "DC2912E0-36B3-5555-B66D-09C1A1DD12AD",
+    "domain" : "appDataContainer",
+    "domainIdentifier" : "com.edward.FitnessApp",
+    "file" : {
+      "metadata" : {
+        "extendedAttributes" : {
+
+        },
+        "lastModDate" : "2026-12-01T23:30:48.000Z",
+        "ownerGid" : 501,
+        "ownerUid" : 501,
+        "permissions" : 420,
+        "size" : 276
+      },
+      "name" : "/private/var/mobile/Containers/Data/Application/AF5966FD-EE08-463A-8D03-71A19CC5ACF0/Documents/meal-request-57f31612-73de-48ef-81a8-fc5a3129f901.json",
+      "relativePath" : "/private/var/mobile/Containers/Data/Application/AF5966FD-EE08-463A-8D03-71A19CC5ACF0/Documents/meal-request-57f31612-73de-48ef-81a8-fc5a3129f901.json",
+      "resources" : {
+        "isDirectory" : false,
+        "isHidden" : false,
+        "isReadable" : true,
+        "isSymbolicLink" : false,
+        "isWritable" : true
+      }
+    },
+    "source" : "file:///var/folders/z9/y4tf7c4137s8505zlb3w6n6w0000gn/T/xfit-meal-exchange-s34g5idl/meal-request-57f31612-73de-48ef-81a8-fc5a3129f901.json",
+    "sources" : [
+      "file:///var/folders/z9/y4tf7c4137s8505zlb3w6n6w0000gn/T/xfit-meal-exchange-s34g5idl/meal-request-57f31612-73de-48ef-81a8-fc5a3129f901.json"
+    ]
+  }
+}

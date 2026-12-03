@@ -1,0 +1,944 @@
+{
+  "preferenceVersion": "SESSION-PREF-20261116-02",
+  "upperShoulderPreferenceVersion": "UPPER-SHOULDER-PREF-20261201-01",
+  "appPreferenceRevision": "TP-20261126-11",
+  "cycleVersion": "CYCLE-20261123-01",
+  "methodVersion": "MANUAL-METHOD-20261201-19",
+  "singleDayException": {
+    "code": "UPPER-20261130-R4",
+    "reason": "本人于2026-12-02 08:29明确要求并确认将今天肩部训练拓展至9动作36组（肩7＋三头1＋核心1），通过3组零竞争交替块严格控制在90分钟内",
+    "effectiveDay": "2026-12-02",
+    "expectedFormalExercises": 9,
+    "expectedWorkingSets": 36
+  },
+  "noteResponses": [
+    {
+      "noteKey": "exercise:C0522E97-3AE6-4F9E-8811-339C60708BF0",
+      "originalNote": "下次起始量可以加2.5kg",
+      "disposition": "deferred",
+      "actionSummary": "本日R4不含平卧推，12/04综合课按本人决定不动；保留待消费于下次胸部专项顺移+2.5kg。"
+    },
+    {
+      "noteKey": "exercise:170411C5-DC4D-444E-A552-77EADE07AC3C",
+      "originalNote": "基准可+2.5",
+      "disposition": "deferred",
+      "actionSummary": "本日R4不含上斜卧推，保留待消费于下次胸部专项顺移+2.5kg。"
+    },
+    {
+      "noteKey": "exercise:C234B774-EE1B-4A6C-A114-6BD63128066C",
+      "originalNote": "不喜欢这个动作，手疼，臀髋发力不明显手就已经疼了",
+      "disposition": "deferred",
+      "actionSummary": "下肢避痛排除约束，本日不涉及；后续下肢周继续排除。"
+    },
+    {
+      "noteKey": "exercise:4BDD3850-AE61-43BA-B59E-0E1C442E2F03",
+      "originalNote": "这个动作的ui设计需要调整，有负重的应该在上面显示有重量的区域。另外输入框也太卡了",
+      "disposition": "non_prescription",
+      "actionSummary": "纯App界面与输入体验反馈，不修改训练处方。"
+    }
+  ],
+  "sessions": [
+    {
+      "key": "2026-12-02",
+      "generalWarmupSeconds": 360,
+      "bufferSeconds": 360,
+      "exercises": [
+        {
+          "catalogExerciseID": "57E855E6-E0AB-46FB-AE88-AED4ABF9144B",
+          "displayName": "Smith shoulder press",
+          "volumeUnit": "kilogram",
+          "category": "resistance",
+          "primaryTarget": true,
+          "priority": true,
+          "loadRole": "heavy",
+          "task": "肩前/中束垂直推举重点复合主项（独立完成，与周五坐姿哑铃肩推器械轨迹错开）",
+          "evidenceNote": "2026-11-02 每侧片重 10×14/15×12/17.5×10/20×8（good），2026-11-06 每侧 15×14×4（good）",
+          "loadGuidance": "史密斯每侧加片 10/12.5/15/17.5 kg（不含空载；状态极好第4组可试20×8）。",
+          "plannedSets": [
+            {
+              "id": "76EE53E3-591D-5358-97A4-A824EFCBA9AC",
+              "weight": 10.0,
+              "reps": 14,
+              "weightSide": "single",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组1",
+                "repsLower": 14,
+                "repsUpper": 14,
+                "restLowerSeconds": 120,
+                "restUpperSeconds": 120,
+                "effortCue": "每侧加片 10 kg"
+              }
+            },
+            {
+              "id": "B3D64B3B-C3BE-590D-B895-4B4727AE1C29",
+              "weight": 12.5,
+              "reps": 12,
+              "weightSide": "single",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组2",
+                "repsLower": 12,
+                "repsUpper": 12,
+                "restLowerSeconds": 120,
+                "restUpperSeconds": 120,
+                "effortCue": "每侧加片 12.5 kg"
+              }
+            },
+            {
+              "id": "03899106-04FD-5C65-A479-52C6EF0E5261",
+              "weight": 15.0,
+              "reps": 10,
+              "weightSide": "single",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组3",
+                "repsLower": 10,
+                "repsUpper": 10,
+                "restLowerSeconds": 120,
+                "restUpperSeconds": 120,
+                "effortCue": "每侧加片 15 kg"
+              }
+            },
+            {
+              "id": "2BE65B8C-F487-5C54-A338-46C7C4F2A7AB",
+              "weight": 17.5,
+              "reps": 8,
+              "weightSide": "single",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组4",
+                "repsLower": 8,
+                "repsUpper": 8,
+                "restLowerSeconds": 120,
+                "restUpperSeconds": 120,
+                "effortCue": "每侧加片 17.5 kg（状态极好可试20×8）"
+              }
+            }
+          ],
+          "timeEstimate": {
+            "setSeconds": 50,
+            "warmupSeconds": 120,
+            "transitionSeconds": 90
+          }
+        },
+        {
+          "catalogExerciseID": "9BB12534-10A3-435D-BE9A-10A70ED0616F",
+          "displayName": "器械坐姿侧平举",
+          "volumeUnit": "kilogram",
+          "category": "resistance",
+          "primaryTarget": true,
+          "priority": false,
+          "loadRole": "moderate",
+          "task": "肩中束固定轨迹主项（独立完成，与周五站姿哑铃侧平举互补）",
+          "evidenceNote": "2026-11-02 同机完成原机显示 35×10×4（good）",
+          "loadGuidance": "原机显示 30/35/35/35 kg（若同机无30档则4组守35×10–12）。",
+          "plannedSets": [
+            {
+              "id": "7F9AB7D8-D69F-50DB-98F6-DEB41FBC8711",
+              "weight": 30.0,
+              "reps": 14,
+              "weightSide": "unknown",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组1",
+                "repsLower": 14,
+                "repsUpper": 14,
+                "restLowerSeconds": 75,
+                "restUpperSeconds": 90,
+                "effortCue": "原机显示 30 kg（无30档改35×12）"
+              }
+            },
+            {
+              "id": "D5B7DA6D-EC18-5E3F-9A69-D20E6508CD72",
+              "weight": 35.0,
+              "reps": 12,
+              "weightSide": "unknown",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组2",
+                "repsLower": 12,
+                "repsUpper": 12,
+                "restLowerSeconds": 75,
+                "restUpperSeconds": 90,
+                "effortCue": "原机显示 35 kg"
+              }
+            },
+            {
+              "id": "8C3DFC58-4164-51CE-A775-BA7DA931AE63",
+              "weight": 35.0,
+              "reps": 10,
+              "weightSide": "unknown",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组3",
+                "repsLower": 10,
+                "repsUpper": 12,
+                "restLowerSeconds": 75,
+                "restUpperSeconds": 90,
+                "effortCue": "原机显示 35 kg"
+              }
+            },
+            {
+              "id": "1446C531-62E5-5018-9C75-55AF13AD648D",
+              "weight": 35.0,
+              "reps": 10,
+              "weightSide": "unknown",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组4",
+                "repsLower": 10,
+                "repsUpper": 12,
+                "restLowerSeconds": 75,
+                "restUpperSeconds": 90,
+                "effortCue": "原机显示 35 kg"
+              }
+            }
+          ],
+          "timeEstimate": {
+            "setSeconds": 50,
+            "warmupSeconds": 60,
+            "transitionSeconds": 90
+          }
+        },
+        {
+          "catalogExerciseID": "FE385368-CC8C-49A5-A4A5-C65978C5B6B8",
+          "displayName": "反向蝴蝶机",
+          "volumeUnit": "kilogram",
+          "category": "resistance",
+          "primaryTarget": true,
+          "priority": false,
+          "loadRole": "moderate",
+          "task": "肩后束固定轨迹水平外展（独立完成，补足后链肩带且保护周五推举）",
+          "evidenceNote": "本UUID无近期记录；参考2026-09-11同类器械坐姿反向飞鸟15×10×4（待同机首组校准）",
+          "loadGuidance": "原机显示 15/20/20/20 kg（首组校准，按同机实际档位微调一档）。",
+          "plannedSets": [
+            {
+              "id": "AE38F619-1BAB-5172-86FC-29215EB9A72E",
+              "weight": 15.0,
+              "reps": 14,
+              "weightSide": "unknown",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组1",
+                "repsLower": 14,
+                "repsUpper": 14,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 75,
+                "effortCue": "原机显示 15 kg（首组校准）"
+              }
+            },
+            {
+              "id": "8DCCE5DE-F0ED-5015-8464-27F38EA62D8F",
+              "weight": 20.0,
+              "reps": 12,
+              "weightSide": "unknown",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组2",
+                "repsLower": 12,
+                "repsUpper": 12,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 75,
+                "effortCue": "原机显示 20 kg（按首组微调）"
+              }
+            },
+            {
+              "id": "FD879A8D-4205-5F4D-B420-5BD60E877DD1",
+              "weight": 20.0,
+              "reps": 12,
+              "weightSide": "unknown",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组3",
+                "repsLower": 12,
+                "repsUpper": 12,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 75,
+                "effortCue": "原机显示 20 kg"
+              }
+            },
+            {
+              "id": "424F8C08-8CE3-5C3B-91F6-E51499904575",
+              "weight": 20.0,
+              "reps": 10,
+              "weightSide": "unknown",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组4",
+                "repsLower": 10,
+                "repsUpper": 12,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 75,
+                "effortCue": "原机显示 20 kg"
+              }
+            }
+          ],
+          "timeEstimate": {
+            "setSeconds": 50,
+            "warmupSeconds": 60,
+            "transitionSeconds": 90
+          }
+        },
+        {
+          "catalogExerciseID": "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30",
+          "displayName": "绳索侧平举",
+          "volumeUnit": "kilogram",
+          "category": "resistance",
+          "primaryTarget": true,
+          "priority": false,
+          "loadRole": "light",
+          "task": "肩中束低位恒张力（块A与悬垂举腿零竞争交替4轮，每侧独立完成）",
+          "evidenceNote": "历史多条同动作单侧 3.75–5.0 kg × 10–15；本人笔记：站姿与滑杆成45°向斜后方拉感受较强",
+          "loadGuidance": "单侧原机显示 3.75/5/5/5 kg，每侧分别完成（左右算1轮）。",
+          "plannedSets": [
+            {
+              "id": "1C56E416-672A-5B28-976A-20E575DD33B9",
+              "weight": 3.75,
+              "reps": 14,
+              "weightSide": "single",
+              "repsSide": "single",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组1",
+                "repsLower": 14,
+                "repsUpper": 16,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 75,
+                "effortCue": "单侧 3.75 kg，左右算1轮（块A实休70s）"
+              }
+            },
+            {
+              "id": "5B4A6BFA-8865-512E-8E25-36E7067AD3F6",
+              "weight": 5.0,
+              "reps": 12,
+              "weightSide": "single",
+              "repsSide": "single",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组2",
+                "repsLower": 12,
+                "repsUpper": 14,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 75,
+                "effortCue": "单侧 5 kg，左右算1轮（块A实休70s）"
+              }
+            },
+            {
+              "id": "F680789D-C164-5932-9DDF-A109BB18AFC3",
+              "weight": 5.0,
+              "reps": 12,
+              "weightSide": "single",
+              "repsSide": "single",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组3",
+                "repsLower": 12,
+                "repsUpper": 14,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 75,
+                "effortCue": "单侧 5 kg，左右算1轮（块A实休70s）"
+              }
+            },
+            {
+              "id": "C2D830AA-7049-5AA2-A962-0EB8C37632C9",
+              "weight": 5.0,
+              "reps": 10,
+              "weightSide": "single",
+              "repsSide": "single",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组4",
+                "repsLower": 10,
+                "repsUpper": 12,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 75,
+                "effortCue": "单侧 5 kg，左右算1轮（块A实休70s）"
+              }
+            }
+          ],
+          "timeEstimate": {
+            "setSeconds": 100,
+            "includesBothSides": true,
+            "warmupSeconds": 60,
+            "transitionSeconds": 90
+          }
+        },
+        {
+          "catalogExerciseID": "56A219E5-1719-428A-B4BC-FE565C0A7B52",
+          "displayName": "悬垂举腿",
+          "volumeUnit": "count",
+          "category": "core",
+          "primaryTarget": false,
+          "priority": false,
+          "loadRole": "light",
+          "task": "核心下腹屈髋（块A与绳索侧平举零竞争交替4轮，补足本周下腹空白）",
+          "evidenceNote": "2026-11-26 与 2026-11-17 同口径完成自重 15×4（good）",
+          "loadGuidance": "自重计数 15/15/15/15 次。",
+          "plannedSets": [
+            {
+              "id": "31EC96EC-F2AA-5839-95B8-09878BCB129E",
+              "weight": 0.0,
+              "reps": 15,
+              "weightSide": "unknown",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组1",
+                "repsLower": 15,
+                "repsUpper": 15,
+                "restLowerSeconds": 90,
+                "restUpperSeconds": 120,
+                "effortCue": "自重 15 次（块A实休120s）"
+              }
+            },
+            {
+              "id": "AFB23855-01E9-55C5-BB06-E08C146EEA25",
+              "weight": 0.0,
+              "reps": 15,
+              "weightSide": "unknown",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组2",
+                "repsLower": 15,
+                "repsUpper": 15,
+                "restLowerSeconds": 90,
+                "restUpperSeconds": 120,
+                "effortCue": "自重 15 次（块A实休120s）"
+              }
+            },
+            {
+              "id": "82829BA8-C033-5AE1-AC8F-74C7F464FBBD",
+              "weight": 0.0,
+              "reps": 15,
+              "weightSide": "unknown",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组3",
+                "repsLower": 15,
+                "repsUpper": 15,
+                "restLowerSeconds": 90,
+                "restUpperSeconds": 120,
+                "effortCue": "自重 15 次（块A实休120s）"
+              }
+            },
+            {
+              "id": "72C50592-66A1-50C9-809B-98810E152E4E",
+              "weight": 0.0,
+              "reps": 15,
+              "weightSide": "unknown",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组4",
+                "repsLower": 15,
+                "repsUpper": 15,
+                "restLowerSeconds": 90,
+                "restUpperSeconds": 120,
+                "effortCue": "自重 15 次（块A实休120s）"
+              }
+            }
+          ],
+          "timeEstimate": {
+            "setSeconds": 50,
+            "warmupSeconds": 60,
+            "transitionSeconds": 90
+          }
+        },
+        {
+          "catalogExerciseID": "BA327B41-55AD-49F7-BFB2-B948135635B2",
+          "displayName": "Cable shoulder Front pull",
+          "volumeUnit": "kilogram",
+          "category": "resistance",
+          "primaryTarget": true,
+          "priority": false,
+          "loadRole": "light",
+          "task": "肩前束单关节恒张力孤立（块B与绳索反向飞鸟前后束拮抗交替4轮）",
+          "evidenceNote": "2026-10-19 同身份龙门架完成 5.0×10×4",
+          "loadGuidance": "单侧原机显示 3.75/5/5/5 kg，每侧分别完成（左右算1轮）。",
+          "plannedSets": [
+            {
+              "id": "6F9EA53A-DA95-5DDE-B8DF-AFAF8BE1698B",
+              "weight": 3.75,
+              "reps": 14,
+              "weightSide": "single",
+              "repsSide": "single",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组1",
+                "repsLower": 14,
+                "repsUpper": 14,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 75,
+                "effortCue": "单侧 3.75 kg，左右算1轮（块B实休70s）"
+              }
+            },
+            {
+              "id": "62AAA16E-FEA0-56E7-9809-0B0752B81EA1",
+              "weight": 5.0,
+              "reps": 12,
+              "weightSide": "single",
+              "repsSide": "single",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组2",
+                "repsLower": 12,
+                "repsUpper": 12,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 75,
+                "effortCue": "单侧 5 kg，左右算1轮（块B实休70s）"
+              }
+            },
+            {
+              "id": "7466783C-CF0D-5612-8DC5-E09ECDD9508E",
+              "weight": 5.0,
+              "reps": 12,
+              "weightSide": "single",
+              "repsSide": "single",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组3",
+                "repsLower": 12,
+                "repsUpper": 12,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 75,
+                "effortCue": "单侧 5 kg，左右算1轮（块B实休70s）"
+              }
+            },
+            {
+              "id": "2CB670E2-C077-50E9-9931-DB3E8BCD0555",
+              "weight": 5.0,
+              "reps": 10,
+              "weightSide": "single",
+              "repsSide": "single",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组4",
+                "repsLower": 10,
+                "repsUpper": 12,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 75,
+                "effortCue": "单侧 5 kg，左右算1轮（块B实休70s）"
+              }
+            }
+          ],
+          "timeEstimate": {
+            "setSeconds": 95,
+            "includesBothSides": true,
+            "warmupSeconds": 60,
+            "transitionSeconds": 90
+          }
+        },
+        {
+          "catalogExerciseID": "67518BD0-1C2E-464C-8753-EB48E62581DB",
+          "displayName": "绳索反向飞鸟",
+          "volumeUnit": "kilogram",
+          "category": "resistance",
+          "primaryTarget": true,
+          "priority": false,
+          "loadRole": "moderate",
+          "task": "肩后束高位交叉水平外展（块B与前平举同龙门架拮抗交替4轮）",
+          "evidenceNote": "2026-11-02 完成 5.0×12/12/14/14（good），2026-11-06 完成 5.0×12×4（good）",
+          "loadGuidance": "龙门架每侧 5.0 kg × 4 组，站姿双臂交叉水平外展。",
+          "plannedSets": [
+            {
+              "id": "955330F7-7CC6-58EF-A25B-6801B845A9B1",
+              "weight": 5.0,
+              "reps": 14,
+              "weightSide": "single",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组1",
+                "repsLower": 14,
+                "repsUpper": 14,
+                "restLowerSeconds": 90,
+                "restUpperSeconds": 120,
+                "effortCue": "每侧 5 kg 双臂交叉（块B实休115s）"
+              }
+            },
+            {
+              "id": "A0A90C41-2B83-525A-98FF-37689783B69C",
+              "weight": 5.0,
+              "reps": 12,
+              "weightSide": "single",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组2",
+                "repsLower": 12,
+                "repsUpper": 14,
+                "restLowerSeconds": 90,
+                "restUpperSeconds": 120,
+                "effortCue": "每侧 5 kg 双臂交叉（块B实休115s）"
+              }
+            },
+            {
+              "id": "DB624E83-2E57-5083-BF81-202AB904FB3F",
+              "weight": 5.0,
+              "reps": 12,
+              "weightSide": "single",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组3",
+                "repsLower": 12,
+                "repsUpper": 12,
+                "restLowerSeconds": 90,
+                "restUpperSeconds": 120,
+                "effortCue": "每侧 5 kg 双臂交叉（块B实休115s）"
+              }
+            },
+            {
+              "id": "2E94D7B7-C87B-5E59-8D1E-7943EBE9FDA1",
+              "weight": 5.0,
+              "reps": 12,
+              "weightSide": "single",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组4",
+                "repsLower": 12,
+                "repsUpper": 12,
+                "restLowerSeconds": 90,
+                "restUpperSeconds": 120,
+                "effortCue": "每侧 5 kg 双臂交叉（块B实休115s）"
+              }
+            }
+          ],
+          "timeEstimate": {
+            "setSeconds": 50,
+            "warmupSeconds": 60,
+            "transitionSeconds": 90
+          }
+        },
+        {
+          "catalogExerciseID": "7DEF3925-CD46-4959-986A-7701342C58F6",
+          "displayName": "绳索过顶臂屈伸",
+          "volumeUnit": "kilogram",
+          "category": "resistance",
+          "primaryTarget": false,
+          "priority": false,
+          "loadRole": "light",
+          "task": "三头长头过顶拉伸位（块C与面拉同龙门架麻绳推拉拮抗交替4轮，距周一/周五三头各满48h）",
+          "evidenceNote": "本UUID无完成记录；参考11/30绳索下压12.5–20×20（good），过顶力臂更长故由10kg起步首组校准",
+          "loadGuidance": "原机总显示 10/12.5/12.5/12.5 kg（麻绳双手，首组校准）。",
+          "plannedSets": [
+            {
+              "id": "A8E6A94B-0D26-5821-92C5-B43363C09FC4",
+              "weight": 10.0,
+              "reps": 14,
+              "weightSide": "bilateral",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组1",
+                "repsLower": 14,
+                "repsUpper": 14,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 90,
+                "effortCue": "原机显示 10 kg（首组校准，块C实休70s）"
+              }
+            },
+            {
+              "id": "E0A4037E-9D3A-57A4-9AE8-6A0305C0BA16",
+              "weight": 12.5,
+              "reps": 12,
+              "weightSide": "bilateral",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组2",
+                "repsLower": 12,
+                "repsUpper": 12,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 90,
+                "effortCue": "原机显示 12.5 kg（块C实休70s）"
+              }
+            },
+            {
+              "id": "D437A529-6F48-50AB-9440-24A4B6EA688A",
+              "weight": 12.5,
+              "reps": 12,
+              "weightSide": "bilateral",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组3",
+                "repsLower": 12,
+                "repsUpper": 12,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 90,
+                "effortCue": "原机显示 12.5 kg（块C实休70s）"
+              }
+            },
+            {
+              "id": "3DC139D8-3DAA-5CCD-B408-06E7F147E624",
+              "weight": 12.5,
+              "reps": 10,
+              "weightSide": "bilateral",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组4",
+                "repsLower": 10,
+                "repsUpper": 12,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 90,
+                "effortCue": "原机显示 12.5 kg（块C实休70s）"
+              }
+            }
+          ],
+          "timeEstimate": {
+            "setSeconds": 50,
+            "warmupSeconds": 60,
+            "transitionSeconds": 90
+          }
+        },
+        {
+          "catalogExerciseID": "419F076E-F9D7-44C2-A6F0-31452FEC7F7A",
+          "displayName": "面拉",
+          "volumeUnit": "kilogram",
+          "category": "resistance",
+          "primaryTarget": true,
+          "priority": false,
+          "loadRole": "light",
+          "task": "肩后束＋肩袖外旋收尾（块C与绳索过顶臂屈伸同龙门架麻绳推拉交替4轮）",
+          "evidenceNote": "历史完成 21.25×12/23.75×12/26.25×12/28.75×12（good）",
+          "loadGuidance": "原机总显示 21.25/23.75/26.25/26.25 kg（按插销邻近可用档微调）。",
+          "plannedSets": [
+            {
+              "id": "69D23712-DFF8-5ACC-B1B8-20AB6213ADB0",
+              "weight": 21.25,
+              "reps": 14,
+              "weightSide": "bilateral",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组1",
+                "repsLower": 14,
+                "repsUpper": 16,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 90,
+                "effortCue": "原机显示 21.25 kg（块C实休70s）"
+              }
+            },
+            {
+              "id": "E61A6CC8-C26E-5001-B2E6-933684397C41",
+              "weight": 23.75,
+              "reps": 12,
+              "weightSide": "bilateral",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组2",
+                "repsLower": 12,
+                "repsUpper": 14,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 90,
+                "effortCue": "原机显示 23.75 kg（块C实休70s）"
+              }
+            },
+            {
+              "id": "9ACC2321-62E1-5D7F-9075-3DD4CCDC7CBD",
+              "weight": 26.25,
+              "reps": 12,
+              "weightSide": "bilateral",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组3",
+                "repsLower": 12,
+                "repsUpper": 12,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 90,
+                "effortCue": "原机显示 26.25 kg（块C实休70s）"
+              }
+            },
+            {
+              "id": "2DE9D178-9DEA-5ECA-9B22-5517C711FA17",
+              "weight": 26.25,
+              "reps": 10,
+              "weightSide": "bilateral",
+              "repsSide": "bilateral",
+              "actualDefaultPolicyRaw": "blank",
+              "prescription": {
+                "label": "工作组4",
+                "repsLower": 10,
+                "repsUpper": 12,
+                "restLowerSeconds": 60,
+                "restUpperSeconds": 90,
+                "effortCue": "原机显示 26.25 kg（块C实休70s）"
+              }
+            }
+          ],
+          "timeEstimate": {
+            "setSeconds": 50,
+            "warmupSeconds": 60,
+            "transitionSeconds": 0
+          }
+        }
+      ],
+      "executionBlocks": [
+        {
+          "exerciseIDs": [
+            "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30",
+            "56A219E5-1719-428A-B4BC-FE565C0A7B52"
+          ],
+          "events": [
+            {
+              "exerciseID": "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30",
+              "setIndex": 0,
+              "startSeconds": 0
+            },
+            {
+              "exerciseID": "56A219E5-1719-428A-B4BC-FE565C0A7B52",
+              "setIndex": 0,
+              "startSeconds": 110
+            },
+            {
+              "exerciseID": "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30",
+              "setIndex": 1,
+              "startSeconds": 170
+            },
+            {
+              "exerciseID": "56A219E5-1719-428A-B4BC-FE565C0A7B52",
+              "setIndex": 1,
+              "startSeconds": 280
+            },
+            {
+              "exerciseID": "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30",
+              "setIndex": 2,
+              "startSeconds": 340
+            },
+            {
+              "exerciseID": "56A219E5-1719-428A-B4BC-FE565C0A7B52",
+              "setIndex": 2,
+              "startSeconds": 450
+            },
+            {
+              "exerciseID": "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30",
+              "setIndex": 3,
+              "startSeconds": 510
+            },
+            {
+              "exerciseID": "56A219E5-1719-428A-B4BC-FE565C0A7B52",
+              "setIndex": 3,
+              "startSeconds": 620
+            }
+          ]
+        },
+        {
+          "exerciseIDs": [
+            "BA327B41-55AD-49F7-BFB2-B948135635B2",
+            "67518BD0-1C2E-464C-8753-EB48E62581DB"
+          ],
+          "events": [
+            {
+              "exerciseID": "BA327B41-55AD-49F7-BFB2-B948135635B2",
+              "setIndex": 0,
+              "startSeconds": 0
+            },
+            {
+              "exerciseID": "67518BD0-1C2E-464C-8753-EB48E62581DB",
+              "setIndex": 0,
+              "startSeconds": 105
+            },
+            {
+              "exerciseID": "BA327B41-55AD-49F7-BFB2-B948135635B2",
+              "setIndex": 1,
+              "startSeconds": 165
+            },
+            {
+              "exerciseID": "67518BD0-1C2E-464C-8753-EB48E62581DB",
+              "setIndex": 1,
+              "startSeconds": 270
+            },
+            {
+              "exerciseID": "BA327B41-55AD-49F7-BFB2-B948135635B2",
+              "setIndex": 2,
+              "startSeconds": 330
+            },
+            {
+              "exerciseID": "67518BD0-1C2E-464C-8753-EB48E62581DB",
+              "setIndex": 2,
+              "startSeconds": 435
+            },
+            {
+              "exerciseID": "BA327B41-55AD-49F7-BFB2-B948135635B2",
+              "setIndex": 3,
+              "startSeconds": 495
+            },
+            {
+              "exerciseID": "67518BD0-1C2E-464C-8753-EB48E62581DB",
+              "setIndex": 3,
+              "startSeconds": 600
+            }
+          ]
+        },
+        {
+          "exerciseIDs": [
+            "7DEF3925-CD46-4959-986A-7701342C58F6",
+            "419F076E-F9D7-44C2-A6F0-31452FEC7F7A"
+          ],
+          "events": [
+            {
+              "exerciseID": "7DEF3925-CD46-4959-986A-7701342C58F6",
+              "setIndex": 0,
+              "startSeconds": 0
+            },
+            {
+              "exerciseID": "419F076E-F9D7-44C2-A6F0-31452FEC7F7A",
+              "setIndex": 0,
+              "startSeconds": 60
+            },
+            {
+              "exerciseID": "7DEF3925-CD46-4959-986A-7701342C58F6",
+              "setIndex": 1,
+              "startSeconds": 120
+            },
+            {
+              "exerciseID": "419F076E-F9D7-44C2-A6F0-31452FEC7F7A",
+              "setIndex": 1,
+              "startSeconds": 180
+            },
+            {
+              "exerciseID": "7DEF3925-CD46-4959-986A-7701342C58F6",
+              "setIndex": 2,
+              "startSeconds": 240
+            },
+            {
+              "exerciseID": "419F076E-F9D7-44C2-A6F0-31452FEC7F7A",
+              "setIndex": 2,
+              "startSeconds": 300
+            },
+            {
+              "exerciseID": "7DEF3925-CD46-4959-986A-7701342C58F6",
+              "setIndex": 3,
+              "startSeconds": 360
+            },
+            {
+              "exerciseID": "419F076E-F9D7-44C2-A6F0-31452FEC7F7A",
+              "setIndex": 3,
+              "startSeconds": 420
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

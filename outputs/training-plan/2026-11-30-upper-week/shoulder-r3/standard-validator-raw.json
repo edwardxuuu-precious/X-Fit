@@ -1,0 +1,60 @@
+{
+  "status": "FAIL",
+  "preferenceVersion": "SESSION-PREF-20261116-02",
+  "phoneWriteAuthorized": false,
+  "humanAcceptance": "NOT_RUN",
+  "sessions": [
+    {
+      "key": "2026-12-02",
+      "formalExercises": 6,
+      "primaryExercises": 6,
+      "plannedGroups": {
+        "resistance": 24,
+        "core": 0,
+        "technical": 0
+      },
+      "estimatedMinutes": 78.33,
+      "timeBasis": "计划休息上限+显式每组执行/专项热身/换器械+一般热身+缓冲；未验证实际速度/等待",
+      "timings": [
+        {
+          "exercise": "Smith shoulder press",
+          "estimatedSeconds": 770
+        },
+        {
+          "exercise": "器械坐姿侧平举",
+          "estimatedSeconds": 620
+        },
+        {
+          "exercise": "绳索侧平举",
+          "estimatedSeconds": 775
+        },
+        {
+          "exercise": "Cable shoulder Front pull",
+          "estimatedSeconds": 755
+        },
+        {
+          "exercise": "绳索反向飞鸟",
+          "estimatedSeconds": 575
+        },
+        {
+          "exercise": "面拉",
+          "estimatedSeconds": 485
+        }
+      ],
+      "status": "FAIL",
+      "issues": [
+        "正式动作6，应为8—8"
+      ]
+    }
+  ],
+  "errors": [
+    "2026-12-02：正式动作6，应为8—8"
+  ],
+  "noteAudit": {
+    "status": "PASS",
+    "requiredPendingCount": 0,
+    "addressedCount": 0,
+    "totalResponses": 4,
+    "missingNoteKeys": []
+  }
+}

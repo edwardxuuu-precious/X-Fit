@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "id": "08d53804-3b85-4bd4-8530-91bc900b1122",
+  "operation": "importNotes",
+  "payloadFileName": "meal-payload-08d53804-3b85-4bd4-8530-91bc900b1122.json",
+  "approvedSHA256": "70b629c9b8acc3e574efb1f455f81d3afd4a1795d8745ba28c4095cac73d6c7a"
+}

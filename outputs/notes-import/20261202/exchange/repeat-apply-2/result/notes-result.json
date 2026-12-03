@@ -1,0 +1,18 @@
+{
+  "alreadyVoidedMeals" : 0,
+  "createdExercises" : 0,
+  "discardedStaleSessions" : 0,
+  "importedBodyMeasurements" : 0,
+  "importedJumpRopeEntries" : 0,
+  "importedMeals" : 0,
+  "importedSessionExercises" : 0,
+  "importedSessions" : 0,
+  "importedSets" : 0,
+  "linkedSchedules" : 0,
+  "repairedSessionDateMetadata" : 0,
+  "skippedBodyMeasurements" : 0,
+  "skippedJumpRopeEntries" : 0,
+  "skippedMeals" : 0,
+  "skippedSessions" : 1,
+  "voidedMeals" : 0
+}

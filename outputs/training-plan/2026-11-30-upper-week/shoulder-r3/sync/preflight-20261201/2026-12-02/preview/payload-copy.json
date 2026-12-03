@@ -1,0 +1,44 @@
+{
+  "error" : {
+    "code" : 4000,
+    "domain" : "com.apple.dt.CoreDeviceError",
+    "userInfo" : {
+      "DeviceIdentifier" : {
+        "string" : "DC2912E0-36B3-5555-B66D-09C1A1DD12AD"
+      },
+      "NSLocalizedDescription" : {
+        "string" : "The device disconnected immediately after connecting."
+      }
+    }
+  },
+  "errorSignature" : "(com.apple.dt.CoreDeviceError 4000)",
+  "info" : {
+    "arguments" : [
+      "devicectl",
+      "device",
+      "copy",
+      "--timeout",
+      "45",
+      "--json-output",
+      "/Users/edward/Documents/ChatGPT/Fitness App/outputs/training-plan/2026-11-30-upper-week/shoulder-r3/sync/preflight-20261201/2026-12-02/preview/payload-copy.json",
+      "to",
+      "--device",
+      "00008150-001E49912122401C",
+      "--source",
+      "/var/folders/z9/y4tf7c4137s8505zlb3w6n6w0000gn/T/xfit-meal-exchange-grh4pqsp/meal-payload-122706c5-b11b-48c0-947a-dfcbf052c2ff.json",
+      "--destination",
+      "Documents/meal-payload-122706c5-b11b-48c0-947a-dfcbf052c2ff.json",
+      "--domain-type",
+      "appDataContainer",
+      "--domain-identifier",
+      "com.edward.FitnessApp"
+    ],
+    "commandType" : "devicectl.device.copy.to",
+    "environment" : {
+      "TERM" : "dumb"
+    },
+    "jsonVersion" : 5,
+    "outcome" : "failed",
+    "version" : "651.32"
+  }
+}

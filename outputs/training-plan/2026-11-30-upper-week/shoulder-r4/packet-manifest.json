@@ -1,0 +1,20 @@
+{
+  "revision": "UPPER-20261130-R4",
+  "requirementID": "REQ-20261202-083017",
+  "supersedesLocalDayPlan": "REQ-20261201-204729/2026-12-02-shoulder-r3",
+  "confirmedAt": "2026-12-02T00:29:44Z",
+  "sourceMarkdown": "outputs/training-plan/2026-11-30-upper-week/shoulder-r4/plan-r4.md",
+  "sourceSHA256": "745eea64a5c753b6590c45a2bc75c922c6c2ccc48d12481d453d3e78faab884f",
+  "unchangedFridayScheduleID": "F5CCA7E6-E946-52C6-959F-41004A78E0E5",
+  "packets": [
+    {
+      "localDay": "2026-12-02",
+      "id": "92157DA6-584E-571B-A8C0-8758154EA8F3",
+      "title": "肩部专项＋三头＋核心 · 36组",
+      "file": "outputs/training-plan/2026-11-30-upper-week/shoulder-r4/2026-12-02-shoulder-r4-packet.json",
+      "exerciseCount": 9,
+      "setCount": 36,
+      "replacesScheduleID": null
+    }
+  ]
+}

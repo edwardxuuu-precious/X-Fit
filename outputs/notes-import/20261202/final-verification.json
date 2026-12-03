@@ -1,0 +1,558 @@
+{
+  "status": "PASS",
+  "packetSHA256": "70b629c9b8acc3e574efb1f455f81d3afd4a1795d8745ba28c4095cac73d6c7a",
+  "importIdentifier": "confirmed-notes:notes-20261202-shoulder-v1:2026-12-02-dec2-notes-shoulder",
+  "session": {
+    "id": "D78C297E-92D8-4A72-93D6-98AE9DB2667F",
+    "name": "肩部专项＋核心 · 32组（Notes实际）",
+    "trainingLocalDay": "2026-12-02",
+    "timeZone": "Asia/Shanghai",
+    "status": "completed",
+    "startTimeKnown": false,
+    "scheduledWorkoutID": null
+  },
+  "exercises": [
+    {
+      "snapshotID": "0D1D893C-BEE5-4ACB-AAB0-836D97A032BB",
+      "exerciseID": "57E855E6-E0AB-46FB-AE88-AED4ABF9144B",
+      "name": "Smith shoulder press",
+      "muscleGroup": "肩部",
+      "equipment": "史密斯机",
+      "volumeUnit": "kilogram",
+      "sets": [
+        {
+          "id": "854CECE3-C238-40AC-A32E-C1F7CE880A0C",
+          "setNumber": 1,
+          "weight": 10.0,
+          "reps": 16,
+          "weightSide": "single",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "1936665E-743C-454C-9E80-2F488ABB7935",
+          "setNumber": 2,
+          "weight": 12.5,
+          "reps": 14,
+          "weightSide": "single",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "A7C02773-CADB-4B7C-BA89-1C0F4A36D812",
+          "setNumber": 3,
+          "weight": 15.0,
+          "reps": 12,
+          "weightSide": "single",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "42608352-F701-4DD7-BBED-F4872CEF5595",
+          "setNumber": 4,
+          "weight": 17.5,
+          "reps": 10,
+          "weightSide": "single",
+          "repsSide": "bilateral",
+          "rir": null
+        }
+      ]
+    },
+    {
+      "snapshotID": "795B36B5-277D-4BC2-AD1A-F41AF2B877E9",
+      "exerciseID": "9BB12534-10A3-435D-BE9A-10A70ED0616F",
+      "name": "器械坐姿侧平举",
+      "muscleGroup": "肩部",
+      "equipment": "器械",
+      "volumeUnit": "kilogram",
+      "sets": [
+        {
+          "id": "36038DF3-C797-40BE-A568-C45BDB2B8C03",
+          "setNumber": 1,
+          "weight": 30.0,
+          "reps": 14,
+          "weightSide": "unknown",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "97A62400-11AA-4DF6-A005-A06A93644353",
+          "setNumber": 2,
+          "weight": 35.0,
+          "reps": 12,
+          "weightSide": "unknown",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "573AC53D-9D22-413B-A764-1E4CFD1E0D6C",
+          "setNumber": 3,
+          "weight": 40.0,
+          "reps": 10,
+          "weightSide": "unknown",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "0A956F70-2986-4D82-9F1F-B5E12E4CCED3",
+          "setNumber": 4,
+          "weight": 45.0,
+          "reps": 10,
+          "weightSide": "unknown",
+          "repsSide": "bilateral",
+          "rir": null
+        }
+      ]
+    },
+    {
+      "snapshotID": "6A2B8955-5806-4934-9A7F-484A2785D443",
+      "exerciseID": "FE385368-CC8C-49A5-A4A5-C65978C5B6B8",
+      "name": "反向蝴蝶机",
+      "muscleGroup": "肩部",
+      "equipment": "器械",
+      "volumeUnit": "kilogram",
+      "sets": [
+        {
+          "id": "42461928-4099-4C77-A81E-26DD0F8FD4B7",
+          "setNumber": 1,
+          "weight": 15.0,
+          "reps": 14,
+          "weightSide": "unknown",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "5CBC492F-DC7F-478C-86C9-BBB3F05CBF38",
+          "setNumber": 2,
+          "weight": 20.0,
+          "reps": 10,
+          "weightSide": "unknown",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "BFE0DFCC-DC74-47C9-A8DF-23E6449B9555",
+          "setNumber": 3,
+          "weight": 15.0,
+          "reps": 14,
+          "weightSide": "unknown",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "D201F5C7-BFF6-468E-BD1E-378EE643AB3E",
+          "setNumber": 4,
+          "weight": 15.0,
+          "reps": 14,
+          "weightSide": "unknown",
+          "repsSide": "bilateral",
+          "rir": null
+        }
+      ]
+    },
+    {
+      "snapshotID": "DE8E9A9D-A4E2-4227-A199-B84CEB981064",
+      "exerciseID": "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30",
+      "name": "绳索侧平举",
+      "muscleGroup": "肩部",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "sets": [
+        {
+          "id": "850D0C7B-1EF7-4EAD-9CFE-82F5D689B8E8",
+          "setNumber": 1,
+          "weight": 5.0,
+          "reps": 10,
+          "weightSide": "single",
+          "repsSide": "single",
+          "rir": null
+        },
+        {
+          "id": "9DA55762-98C6-42CC-8EC5-1408101CA5F8",
+          "setNumber": 2,
+          "weight": 2.5,
+          "reps": 16,
+          "weightSide": "single",
+          "repsSide": "single",
+          "rir": null
+        },
+        {
+          "id": "8D39BFB3-0474-417E-9535-14577995ACE0",
+          "setNumber": 3,
+          "weight": 5.0,
+          "reps": 10,
+          "weightSide": "single",
+          "repsSide": "single",
+          "rir": null
+        },
+        {
+          "id": "09CE9285-D932-4B76-8E82-CC5DC93FA662",
+          "setNumber": 4,
+          "weight": 2.5,
+          "reps": 16,
+          "weightSide": "single",
+          "repsSide": "single",
+          "rir": null
+        }
+      ]
+    },
+    {
+      "snapshotID": "B56DFAEC-B3CE-44CA-85FB-C2DEF2747925",
+      "exerciseID": "56A219E5-1719-428A-B4BC-FE565C0A7B52",
+      "name": "悬垂举腿",
+      "muscleGroup": "核心",
+      "equipment": "自重",
+      "volumeUnit": "count",
+      "sets": [
+        {
+          "id": "FA838F26-7366-4469-9A91-8F7815D75CC6",
+          "setNumber": 1,
+          "weight": 0.0,
+          "reps": 15,
+          "weightSide": "unknown",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "0E3BB89D-43C1-4E00-BB13-A1EEAD4C7931",
+          "setNumber": 2,
+          "weight": 0.0,
+          "reps": 15,
+          "weightSide": "unknown",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "6C6AB0E6-7F75-401E-9E5A-004B04307D16",
+          "setNumber": 3,
+          "weight": 0.0,
+          "reps": 15,
+          "weightSide": "unknown",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "7F551721-3F8D-4BB3-A4C1-DAD01285AE33",
+          "setNumber": 4,
+          "weight": 0.0,
+          "reps": 15,
+          "weightSide": "unknown",
+          "repsSide": "bilateral",
+          "rir": null
+        }
+      ]
+    },
+    {
+      "snapshotID": "FE6F82BB-4F39-4A0A-A298-6B654F96C296",
+      "exerciseID": "BA327B41-55AD-49F7-BFB2-B948135635B2",
+      "name": "Cable shoulder Front pull",
+      "muscleGroup": "肩部",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "sets": [
+        {
+          "id": "401016A9-188D-4EFD-A5E3-B650B4D05A51",
+          "setNumber": 1,
+          "weight": 5.0,
+          "reps": 12,
+          "weightSide": "single",
+          "repsSide": "single",
+          "rir": null
+        },
+        {
+          "id": "11C4CE3F-AB84-4450-80D7-F63BF49D41AB",
+          "setNumber": 2,
+          "weight": 3.75,
+          "reps": 16,
+          "weightSide": "single",
+          "repsSide": "single",
+          "rir": null
+        },
+        {
+          "id": "8575286D-D208-4B22-A2EB-5412331A422C",
+          "setNumber": 3,
+          "weight": 5.0,
+          "reps": 12,
+          "weightSide": "single",
+          "repsSide": "single",
+          "rir": null
+        },
+        {
+          "id": "3A986774-82BF-442B-BFE4-9375A95D75C9",
+          "setNumber": 4,
+          "weight": 2.5,
+          "reps": 14,
+          "weightSide": "single",
+          "repsSide": "single",
+          "rir": null
+        }
+      ]
+    },
+    {
+      "snapshotID": "0AAB2349-FDFA-4FB5-8DC5-E2A9B2BDE159",
+      "exerciseID": "67518BD0-1C2E-464C-8753-EB48E62581DB",
+      "name": "绳索反向飞鸟",
+      "muscleGroup": "肩部",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "sets": [
+        {
+          "id": "E5A3221E-3F7C-43D3-B597-A967E90D1530",
+          "setNumber": 1,
+          "weight": 5.0,
+          "reps": 12,
+          "weightSide": "single",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "098B0B0B-326A-4756-83A8-49BD885D427D",
+          "setNumber": 2,
+          "weight": 7.5,
+          "reps": 12,
+          "weightSide": "single",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "869D5BDD-6D0B-49BE-A55C-3C6F0DD16630",
+          "setNumber": 3,
+          "weight": 10.0,
+          "reps": 10,
+          "weightSide": "single",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "F6899272-1182-43FE-8D38-1154E8DE25F7",
+          "setNumber": 4,
+          "weight": 5.0,
+          "reps": 16,
+          "weightSide": "single",
+          "repsSide": "bilateral",
+          "rir": null
+        }
+      ]
+    },
+    {
+      "snapshotID": "9899B460-C633-4509-8C4E-EA3D8BD34DF7",
+      "exerciseID": "419F076E-F9D7-44C2-A6F0-31452FEC7F7A",
+      "name": "面拉",
+      "muscleGroup": "肩部",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "sets": [
+        {
+          "id": "2B70D74F-AFA9-45A6-BD2D-8ECF5F5DBF6F",
+          "setNumber": 1,
+          "weight": 21.25,
+          "reps": 16,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "212BE8BF-45EE-48D0-B49E-1D93C4B9CA24",
+          "setNumber": 2,
+          "weight": 25.0,
+          "reps": 12,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "0CD7BE8E-1B35-4A58-8FA0-20B17EE426FF",
+          "setNumber": 3,
+          "weight": 28.75,
+          "reps": 10,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral",
+          "rir": null
+        },
+        {
+          "id": "5BE40087-EAB0-4345-A5A9-41527029678C",
+          "setNumber": 4,
+          "weight": 32.5,
+          "reps": 8,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral",
+          "rir": null
+        }
+      ]
+    }
+  ],
+  "idempotency": {
+    "firstApply": {
+      "alreadyVoidedMeals": 0,
+      "createdExercises": 0,
+      "discardedStaleSessions": 0,
+      "importedBodyMeasurements": 0,
+      "importedJumpRopeEntries": 0,
+      "importedMeals": 0,
+      "importedSessionExercises": 8,
+      "importedSessions": 1,
+      "importedSets": 32,
+      "linkedSchedules": 0,
+      "repairedSessionDateMetadata": 0,
+      "skippedBodyMeasurements": 0,
+      "skippedJumpRopeEntries": 0,
+      "skippedMeals": 0,
+      "skippedSessions": 0,
+      "voidedMeals": 0
+    },
+    "repeatApply": {
+      "alreadyVoidedMeals": 0,
+      "createdExercises": 0,
+      "discardedStaleSessions": 0,
+      "importedBodyMeasurements": 0,
+      "importedJumpRopeEntries": 0,
+      "importedMeals": 0,
+      "importedSessionExercises": 0,
+      "importedSessions": 0,
+      "importedSets": 0,
+      "linkedSchedules": 0,
+      "repairedSessionDateMetadata": 0,
+      "skippedBodyMeasurements": 0,
+      "skippedJumpRopeEntries": 0,
+      "skippedMeals": 0,
+      "skippedSessions": 1,
+      "voidedMeals": 0
+    }
+  },
+  "conservation": {
+    "status": "PASS",
+    "tableCount": 25,
+    "totalRowsBefore": 3708,
+    "totalRowsAfter": 3749,
+    "totalRowsAdded": 41,
+    "assetFilesVerified": 9,
+    "tableDiffs": {
+      "ZBODYMEASUREMENT": {
+        "before": 22,
+        "after": 22,
+        "added": 0
+      },
+      "ZDAILYBODYCHECKIN": {
+        "before": 5,
+        "after": 5,
+        "added": 0
+      },
+      "ZEXERCISE": {
+        "before": 206,
+        "after": 206,
+        "added": 0
+      },
+      "ZFATLOSSPROGRAM": {
+        "before": 1,
+        "after": 1,
+        "added": 0
+      },
+      "ZHYDRATIONENTRY": {
+        "before": 0,
+        "after": 0,
+        "added": 0
+      },
+      "ZJUMPROPEENTRY": {
+        "before": 4,
+        "after": 4,
+        "added": 0
+      },
+      "ZMEALENTRY": {
+        "before": 40,
+        "after": 40,
+        "added": 0
+      },
+      "ZNUTRITIONTARGET": {
+        "before": 1,
+        "after": 1,
+        "added": 0
+      },
+      "ZPLANNEDMEAL": {
+        "before": 0,
+        "after": 0,
+        "added": 0
+      },
+      "ZPROGRAMDAILYLOG": {
+        "before": 0,
+        "after": 0,
+        "added": 0
+      },
+      "ZPROGRAMHEALTHRECORD": {
+        "before": 3,
+        "after": 3,
+        "added": 0
+      },
+      "ZPROGRAMTARGETREVISION": {
+        "before": 1,
+        "after": 1,
+        "added": 0
+      },
+      "ZPROGRAMWEEKLYREVIEW": {
+        "before": 0,
+        "after": 0,
+        "added": 0
+      },
+      "ZPROGRAMWORKOUTLINK": {
+        "before": 26,
+        "after": 26,
+        "added": 0
+      },
+      "ZRECIPEVERSION": {
+        "before": 18,
+        "after": 18,
+        "added": 0
+      },
+      "ZSCHEDULEDWORKOUT": {
+        "before": 114,
+        "after": 114,
+        "added": 0
+      },
+      "ZSEDENTARYSESSION": {
+        "before": 0,
+        "after": 0,
+        "added": 0
+      },
+      "ZSESSIONEXERCISE": {
+        "before": 510,
+        "after": 518,
+        "added": 8
+      },
+      "ZSETLOG": {
+        "before": 2034,
+        "after": 2066,
+        "added": 32
+      },
+      "ZTEMPLATEEXERCISE": {
+        "before": 515,
+        "after": 515,
+        "added": 0
+      },
+      "ZTRAININGCOACHRECORD": {
+        "before": 6,
+        "after": 6,
+        "added": 0
+      },
+      "ZTRAININGPREFERENCEREVISION": {
+        "before": 11,
+        "after": 11,
+        "added": 0
+      },
+      "ZTRAININGPROGRAMREVISION": {
+        "before": 6,
+        "after": 6,
+        "added": 0
+      },
+      "ZWORKOUTSESSION": {
+        "before": 81,
+        "after": 82,
+        "added": 1
+      },
+      "ZWORKOUTTEMPLATE": {
+        "before": 104,
+        "after": 104,
+        "added": 0
+      }
+    }
+  },
+  "notesReaderDec2PendingCount": 0
+}

@@ -1,0 +1,8 @@
+CMD: python3 /Users/edward/Documents/ChatGPT/Fitness App/scripts/xfit-meal-exchange.py daily-training-preview --device 00008150-001E49912122401C --payload /Users/edward/Documents/ChatGPT/Fitness App/outputs/training-plan/2026-11-30-upper-week/shoulder-r3/2026-12-02-shoulder-r3-packet.json --approved-sha256 03bf4596c1866c0e6ea33f218957a12d250fe31b2752be43d7abc700982620d3 --output /Users/edward/Documents/ChatGPT/Fitness App/outputs/training-plan/2026-11-30-upper-week/shoulder-r3/sync/preflight-20261201/2026-12-02/preview
+EXIT: 1
+STDOUT:
+
+STDERR:
+ERROR: The device disconnected immediately after connecting. (com.apple.dt.CoreDeviceError error 4000 (0xFA0))
+       DeviceIdentifier = DC2912E0-36B3-5555-B66D-09C1A1DD12AD
+

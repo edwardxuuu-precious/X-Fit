@@ -1,0 +1,13 @@
+[
+  {
+    "localDay": "2026-12-02",
+    "title": "肩部专项 · 24组",
+    "receiptStatus": "completed",
+    "receiptMessage": "单日计划尚未写入，存在1项冲突。",
+    "newScheduleCount": 1,
+    "conflicts": [
+      "目标日已有其他日程，不自动覆盖或取消"
+    ],
+    "packetSHA256": "a3e236fb8784b6bf57e70457232866eab3ad7f1929f63c29386c084cdfb0bbbe"
+  }
+]

@@ -1,0 +1,287 @@
+{
+  "version": 1,
+  "packageID": "notes-20261202-shoulder-v1",
+  "timeZoneIdentifier": "Asia/Shanghai",
+  "workouts": [
+    {
+      "id": "2026-12-02-dec2-notes-shoulder",
+      "date": "2026-12-02",
+      "name": "肩部专项＋核心 · 32组（Notes实际）",
+      "durationMinutes": null,
+      "notes": "来源 Apple Notes「Dec 2」（p376，最后修改 2026-12-02 09:47:46 +0800）；本人 2026-12-03 确认 8 动作 32 组全部为已完成正常间隔工作组、未做第 9 项绳索过顶臂屈伸，并确认全部重量单位 kg（悬垂举腿为自重次数）及各动作单双侧口径。真实 RIR、起止时刻、净时长与组间休息未知。",
+      "scheduleTemplateCode": null,
+      "startTimeKnown": false,
+      "exercises": [
+        {
+          "name": "Smith shoulder press",
+          "muscleGroup": "肩部",
+          "equipment": "史密斯机",
+          "volumeUnit": "kilogram",
+          "notes": "来源 Apple Notes「Dec 2」Smith shoulder press；本人确认 kg，每侧加片不含杆，双侧同时计次，4 组正常间隔工作组；杆重、RIR 与精确时间未知。",
+          "sets": [
+            {
+              "weight": 10.0,
+              "reps": 16,
+              "weightSide": "single",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 12.5,
+              "reps": 14,
+              "weightSide": "single",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 15.0,
+              "reps": 12,
+              "weightSide": "single",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 17.5,
+              "reps": 10,
+              "weightSide": "single",
+              "repsSide": "bilateral"
+            }
+          ]
+        },
+        {
+          "name": "器械坐姿侧平举",
+          "muscleGroup": "肩部",
+          "equipment": "器械",
+          "volumeUnit": "kilogram",
+          "notes": "来源 Apple Notes「Dec 2」器械坐姿侧平举；本人确认原机显示 kg，双侧同时计次，4 组正常间隔工作组；RIR 与精确时间未知。",
+          "sets": [
+            {
+              "weight": 30.0,
+              "reps": 14,
+              "weightSide": "unknown",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 35.0,
+              "reps": 12,
+              "weightSide": "unknown",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 40.0,
+              "reps": 10,
+              "weightSide": "unknown",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 45.0,
+              "reps": 10,
+              "weightSide": "unknown",
+              "repsSide": "bilateral"
+            }
+          ]
+        },
+        {
+          "name": "反向蝴蝶机",
+          "muscleGroup": "肩部",
+          "equipment": "器械",
+          "volumeUnit": "kilogram",
+          "notes": "来源 Apple Notes「Dec 2」反向蝴蝶机；本人确认原机显示 kg，双侧同时计次，4 组正常间隔工作组；RIR 与精确时间未知。",
+          "sets": [
+            {
+              "weight": 15.0,
+              "reps": 14,
+              "weightSide": "unknown",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 20.0,
+              "reps": 10,
+              "weightSide": "unknown",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 15.0,
+              "reps": 14,
+              "weightSide": "unknown",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 15.0,
+              "reps": 14,
+              "weightSide": "unknown",
+              "repsSide": "bilateral"
+            }
+          ]
+        },
+        {
+          "name": "绳索侧平举",
+          "muscleGroup": "肩部",
+          "equipment": "龙门架",
+          "volumeUnit": "kilogram",
+          "notes": "来源 Apple Notes「Dec 2」绳索侧平举；本人确认单侧原机显示 kg，每侧分别完成计次，4 组正常间隔工作组；RIR 与精确时间未知。",
+          "sets": [
+            {
+              "weight": 5.0,
+              "reps": 10,
+              "weightSide": "single",
+              "repsSide": "single"
+            },
+            {
+              "weight": 2.5,
+              "reps": 16,
+              "weightSide": "single",
+              "repsSide": "single"
+            },
+            {
+              "weight": 5.0,
+              "reps": 10,
+              "weightSide": "single",
+              "repsSide": "single"
+            },
+            {
+              "weight": 2.5,
+              "reps": 16,
+              "weightSide": "single",
+              "repsSide": "single"
+            }
+          ]
+        },
+        {
+          "name": "悬垂举腿",
+          "muscleGroup": "核心",
+          "equipment": "自重",
+          "volumeUnit": "count",
+          "notes": "来源 Apple Notes「Dec 2」悬垂举腿；本人确认自重计数，4 组正常间隔工作组；RIR 与精确时间未知。",
+          "sets": [
+            {
+              "weight": 0.0,
+              "reps": 15,
+              "weightSide": "unknown",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 0.0,
+              "reps": 15,
+              "weightSide": "unknown",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 0.0,
+              "reps": 15,
+              "weightSide": "unknown",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 0.0,
+              "reps": 15,
+              "weightSide": "unknown",
+              "repsSide": "bilateral"
+            }
+          ]
+        },
+        {
+          "name": "Cable shoulder Front pull",
+          "muscleGroup": "肩部",
+          "equipment": "龙门架",
+          "volumeUnit": "kilogram",
+          "notes": "来源 Apple Notes「Dec 2」Cable shoulder Front pull；本人确认单侧原机显示 kg，每侧分别完成计次，4 组正常间隔工作组；RIR 与精确时间未知。",
+          "sets": [
+            {
+              "weight": 5.0,
+              "reps": 12,
+              "weightSide": "single",
+              "repsSide": "single"
+            },
+            {
+              "weight": 3.75,
+              "reps": 16,
+              "weightSide": "single",
+              "repsSide": "single"
+            },
+            {
+              "weight": 5.0,
+              "reps": 12,
+              "weightSide": "single",
+              "repsSide": "single"
+            },
+            {
+              "weight": 2.5,
+              "reps": 14,
+              "weightSide": "single",
+              "repsSide": "single"
+            }
+          ]
+        },
+        {
+          "name": "绳索反向飞鸟",
+          "muscleGroup": "肩部",
+          "equipment": "龙门架",
+          "volumeUnit": "kilogram",
+          "notes": "来源 Apple Notes「Dec 2」绳索反向飞鸟；本人确认龙门架每侧显示 kg，双臂交叉计次，4 组正常间隔工作组；RIR 与精确时间未知。",
+          "sets": [
+            {
+              "weight": 5.0,
+              "reps": 12,
+              "weightSide": "single",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 7.5,
+              "reps": 12,
+              "weightSide": "single",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 10.0,
+              "reps": 10,
+              "weightSide": "single",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 5.0,
+              "reps": 16,
+              "weightSide": "single",
+              "repsSide": "bilateral"
+            }
+          ]
+        },
+        {
+          "name": "面拉",
+          "muscleGroup": "肩部",
+          "equipment": "龙门架",
+          "volumeUnit": "kilogram",
+          "notes": "来源 Apple Notes「Dec 2」面拉；本人确认原机总显示 kg，双手同时计次，4 组正常间隔工作组；RIR 与精确时间未知。",
+          "sets": [
+            {
+              "weight": 21.25,
+              "reps": 16,
+              "weightSide": "bilateral",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 25.0,
+              "reps": 12,
+              "weightSide": "bilateral",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 28.75,
+              "reps": 10,
+              "weightSide": "bilateral",
+              "repsSide": "bilateral"
+            },
+            {
+              "weight": 32.5,
+              "reps": 8,
+              "weightSide": "bilateral",
+              "repsSide": "bilateral"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "bodyMeasurements": [],
+  "meals": [],
+  "jumpRopeEntries": [],
+  "voidMealIDs": [],
+  "staleSession": null
+}

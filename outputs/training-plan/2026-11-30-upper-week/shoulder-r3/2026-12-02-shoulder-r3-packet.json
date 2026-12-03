@@ -1,0 +1,471 @@
+{
+  "version": 1,
+  "id": "D9C93796-4FC5-5104-8DFB-13326617B5D1",
+  "localDay": "2026-12-02",
+  "timeZoneIdentifier": "Asia/Shanghai",
+  "title": "肩部专项 · 24组",
+  "preferenceRevisionCode": "TP-20261126-11",
+  "confirmedAt": "2026-12-01T12:07:56Z",
+  "confirmationReference": "本人于2026-12-01 20:07明确确认方案1、均衡版与本周肩部加练及有氧顺延；REQ-20261201-204729；36939a46d02b4e19dbc1cc46431ae38a03fd0f748ff0f5e7a517647a6896becd",
+  "sourceMarkdown": "# 11/30–12/06 上肢周肩部加练与有氧顺延修订版 UPPER-20261130-R3\n\n用户于 2026-12-01 20:07 +0800 确认方案 1、均衡版与先更新本机 Skill（需求 `REQ-20261201-204729`）：保持 **12/04（周五）`上肢综合 · 32组` 原样不动**，明天 **12/02（周三）新增 `肩部专项 · 24组`**（6 动作 × 4 组，前 8 / 中 8 / 后 8，与周五 0 重复），原 12/01 未做的 `单车有氧 · 30分钟` 顺延至 **12/03（周四）**，原 12/03 的 `椭圆机 · 30分钟` 顺延至 **12/05（周六）**以保本周完整 2 次有氧。\n\n- 周期与目标：`CYCLE-20261123-01`（2026-11-23 至 2026-12-06，Asia/Shanghai），减脂期维持主项力量；12/06 为本周期复盘日。\n- 生效偏好与方法：手机生效偏好 `TP-20261126-11`（本轮不改 App 运行算法与偏好版本），项目人工偏好 `UPPER-SHOULDER-PREF-20261201-01`、`SESSION-VOLUME-PREF-20261116-02`、`TRAINING-RECORDING-20261123-01`、`NOTE-PRIORITY-PREF-20261201-01`，人工方法 `MANUAL-METHOD-20261201-19`。\n- 写前手机只读证据截止：2026-12-01 20:21 +0800（Edward_iPhone `0.5.0 (103)` 新鲜只读副本）：\n  - 11/30（周一）已完成 `胸部专项＋三头＋核心 · 32组`（32 组，含 2 个核心动作）；\n  - 12/01（周二）上午 08:54–10:11 已提前完成原定 12/02 的 `背部专项＋二头＋核心 · 32组`（实做 33 组，含 2 个核心动作，本周 4 个不同腹部动作已达标）；\n  - Build 103 活跃目录已完成有氧拆分：`单车有氧`（`A91B4C2E-7D6F-4E81-9A30-5C1E2B4F8D11`，固定单车，`second`）与 `椭圆机`（`E42C8A9F-3B51-4D72-8E19-6A4F9C2D7B22`，椭圆机，`second`）均为活跃，`B14AEC6E` 已归档。\n- 单周例外范围（仅适用 2026-11-30 至 2026-12-06，不改变长期默认）：\n  1. 本周允许周一（胸）→ 周二（背）→ 周三（肩）连续 3 天力量训练（三日主肌群错开）；\n  2. 周三 12/02 `肩部专项 · 24组` 采用 6 动作 24 组控量例外（不硬凑 32 组以保护周五主项）；\n  3. 本周 4 力量＋2 有氧，第 2 次有氧顺延至周六 12/05（仅 30 分钟轻松稳态椭圆机，周日保持休息与复盘）。\n- 安全与恢复条件门：11/30 本人确认肩、肘、腰背无不适；12/01 今早练背后的次晨状态待明天热身前自查。如出现肩峰/肩前侧不适、头晕或后段明显借力代偿，优先省去第 4 项前束平举或提前停组，不硬凑组数。\n\n## 12/02（周三）肩部专项 · 24组（单周加练专场，与周五 0 重复）\n\n一般热身 6 分钟（肩关节环绕、弹力带肩外旋与轻负重激活）；6 个动作全顺排完成，无需交替块，动线为 **史密斯机 → 坐姿侧平举器械 → 龙门架（低位单侧 2 项 → 高位双侧 2 项）**。完整估时 **78.33 分钟**（含 6 分钟一般热身、专项准备、完整单侧换边、全部休息上限、转场与 6 分钟缓冲，严格 ≤ 90 分钟）。常规组不设 RIR，以标准动作规范完成目标次数范围为准；仅本人主动标记的 PR 测试组选填 RIR。\n\n| 顺序 | 动作（Build 103 精确目录名与 UUID） | 束别与负荷角色 | 第 1 至 4 工作组（计量口径） | 组间休息 | 历史锚点与执行要点 |\n|---|---|---|---|---|---|\n| 1（重·主项） | `Smith shoulder press`<br>`57E855E6-E0AB-46FB-AE88-AED4ABF9144B` | 前/中束复合推举（重） | 每侧加片 **10×14 → 12.5×12 → 15×10 → 17.5×8 kg** | 120 秒 | 不含空载；准备：空载×6 → 每侧5×5。11/02 每侧 10/15/17.5/20（good），11/06 每侧 15×14×4（good）。48 小时后周五有哑铃肩推，末组先守 17.5 重控质，状态佳可试 20×8；若前束发紧一对一改 `器械肩推` 轻中档校准。 |\n| 2（中·主项） | `器械坐姿侧平举`<br>`9BB12534-10A3-435D-BE9A-10A70ED0616F` | 中束固定轨迹（中） | 原机显示 **30×14 → 35×12 → 35×10–12 → 35×10–12 kg** | 75–90 秒 | 轻档×6 准备。11/02 同机 35×10×4（good）。若无 30 档则 4 组守 35×10–12；沉肩贴背不耸肩借力。 |\n| 3（轻中·辅助） | `绳索侧平举`<br>`FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30` | 中束低位恒张力（轻中） | 单侧原机 **3.75×14–16 → 5.0×12–14 → 5.0×12–14 → 5.0×10–12 kg**（每侧） | 60–75 秒 | 轻档每侧×5 试做。历史单侧 3.75–5.0×10–15，沿用本人历史笔记做法“站姿与滑杆成 45° 向斜后方拉”；左右完成算 1 轮。滑轮档位不同时以 2.5–3.75 校准起点。 |\n| 4（轻·辅助） | `Cable shoulder Front pull`<br>`BA327B41-55AD-49F7-BFB2-B948135635B2` | 前束恒张力孤立（轻） | 单侧原机 **3.75×14 → 5.0×12 → 5.0×12 → 5.0×10–12 kg**（每侧） | 60–75 秒 | 轻档每侧×5 试做。10/19 记录 5×10×4；单关节前平举不额外耗尽三头，保护周五推举；左右完成算 1 轮。若前束已明显疲劳可优先减组或省去此项。 |\n| 5（中·辅助） | `绳索反向飞鸟`<br>`67518BD0-1C2E-464C-8753-EB48E62581DB` | 后束水平外展（中） | 龙门架双侧交叉 **5.0×14 → 5.0×12–14 → 5.0×12 → 5.0×12 kg** | 60–75 秒 | 3.75×6 试做。11/02（5.0×12/12/14/14）与 11/06（5.0×12×4）均 good；站姿双臂交叉水平外展，避免耸肩代偿。龙门架忙时一对一改 `反向蝴蝶机`。 |\n| 6（轻中·收尾） | `面拉`<br>`419F076E-F9D7-44C2-A6F0-31452FEC7F7A` | 后束＋肩袖外旋（轻中） | 原机总显示 **21.25×14–16 → 23.75×12–14 → 26.25×12 → 26.25×10–12 kg** | 60–75 秒 | 15×6 试做。历史 21.25/23.75/26.25/28.75×12（good）；按本机插销邻近档微调，双手持麻绳拉向眉心并做肩外旋停顿 1 秒。 |\n\n## 12/03（周四）单车有氧 · 30分钟（原 12/01 顺延）\n\n商业健身房固定单车（活跃目录 `单车有氧`，UUID `A91B4C2E-7D6F-4E81-9A30-5C1E2B4F8D11`）。低阻热身 5 分钟 → 稳态骑行主段 20 分钟 → 降阻缓和 5 分钟，总计 30 分钟（1800 秒）。呼吸明显加快仍能说完整句子（约 RPE 4–5/10），不做冲刺，为周五综合课留足恢复。\n\n## 12/04（周五）上肢综合 · 32组（保持 R2 原样不动）\n\n按本人明确决定“综合课不想改”，保持手机已存 `F5CCA7E6-E946-52C6-959F-41004A78E0E5`（`上肢综合 · 32组`：坐姿哑铃肩推、史密斯平卧推、双滑轮低位划船、站姿双臂哑铃侧平举、哑铃反向飞鸟、站姿水平伐木、绳索弯举、绳索下压）原样不变，不重新生成或替换该日程。\n\n## 12/05（周六）椭圆机 · 30分钟（单周周末有氧例外，原 12/03 顺延）\n\n商业健身房椭圆机（活跃目录 `椭圆机`，UUID `E42C8A9F-3B51-4D72-8E19-6A4F9C2D7B22`）。低阻慢踩热身 5 分钟 → 稳态连续主段 20 分钟 → 降阻缓和 5 分钟，总计 30 分钟（1800 秒）。轻扶把手不强推拉，保持能说完整句子的强度（约 RPE 4–5/10）。仅本周单次顺延例外，不改变周末默认休息偏好。\n\n## 12/06（周日）休息与周期复盘\n\n完全休息，按同口径复盘 `CYCLE-20261123-01`（11/23–12/06）各主项维持表现，随后确认下一周期及下周（12/07–12/13）下肢周安排；下次上肢周（12/14–12/20）起执行新确认的 `UPPER-SHOULDER-PREF-20261201-01`（每日含肩、至少 6 动作 24 组、前8/中8/后8 均衡零重复）。\n\n## 训练备注处置对照表（基于 2026-12-01 20:21 手机只读库）\n\n经 `scripts/xfit-read-workout-notes.py` 提取，本次新增 12/02 肩部 6 个动作无未消费本人调整备注；近期 11/30 胸部两条加量备注按实延后保留待消费：\n\n| 日期 | 动作 | 备注原文 | 处置结论 | 稳定标识 (`noteKey`) |\n|---|---|---|---|---|\n| 2026-11-30 | Smith Bench Press | `下次起始量可以加2.5kg` | `deferred`：本次仅新增 12/02 肩部与顺延有氧，12/04 综合课本人明确不改；保留待消费，在下一次胸部专项（12/14 上肢周或下一次平卧推编排）按 `NOTE-PRIORITY-PREF-20261201-01` 整组顺移 +2.5kg 落实。 | `exercise:C0522E97-3AE6-4F9E-8811-339C60708BF0` |\n| 2026-11-30 | 史密斯上斜卧推 | `基准可+2.5` | `deferred`：同上，本次不涉及上斜卧推，保留待消费于下次胸部专项落实。 | `exercise:170411C5-DC4D-444E-A552-77EADE07AC3C` |\n| 2026-09-18 | 绳索髋后拉 | `不喜欢这个动作，手疼，臀髋发力不明显手就已经疼了` | `deferred`：下肢避痛与动作排除约束，本次纯肩部不涉及；后续下肢周继续排除。 | `exercise:C234B774-EE1B-4A6C-A114-6BD63128066C` |\n| 2026-09-18 | 胫骨前肌抬脚 | `这个动作的ui设计需要调整，有负重的应该在上面显示有重量的区域。另外输入框也太卡了` | `non_prescription`：纯 App UI 与性能反馈，不改训练处方。 | `exercise:4BDD3850-AE61-43BA-B59E-0E1C442E2F03` |\n",
+  "sourceSHA256": "36939a46d02b4e19dbc1cc46431ae38a03fd0f748ff0f5e7a517647a6896becd",
+  "guidance": "本周单周加练肩部专场（前8＋中8＋后8，6动作24组，与12/04周五全哑铃肩部0重复）。一般热身6分钟；全程顺排无需交替块，动线：史密斯机→侧平举器械→龙门架（低位单侧2项→高位双侧2项），完整估时78.33分钟（含6分钟缓冲）。常规组不设RIR，以标准动作规范完成目标次数范围为准；仅主动标记的PR测试组选填RIR。因周一至周三连练3天且48小时后周五有上肢综合，出现肩峰/肩前侧不适或后段明显借力代偿时优先减第4项前束平举或提前停组，不硬凑组数。",
+  "exercises": [
+    {
+      "catalogExerciseID": "57E855E6-E0AB-46FB-AE88-AED4ABF9144B",
+      "catalogName": "Smith shoulder press",
+      "equipment": "史密斯机",
+      "volumeUnit": "kilogram",
+      "displayName": "Smith shoulder press",
+      "loadGuidance": "史密斯每侧加片 10/12.5/15/17.5 kg（不含空载；状态极好第4组可试20×8）。",
+      "notes": "肩前/中束复合主项。准备：空载×6→每侧5×5。距周五哑铃肩推48小时，末组优先守17.5重控质不冲力竭；若前束发紧可一对一改器械肩推中低档校准。",
+      "plannedSets": [
+        {
+          "id": "689E24DB-DEE4-5D6B-80DC-B8DCD42D5669",
+          "weight": 10.0,
+          "reps": 14,
+          "weightSide": "single",
+          "repsSide": "bilateral",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组1",
+            "repsLower": 14,
+            "repsUpper": 14,
+            "restLowerSeconds": 120,
+            "restUpperSeconds": 120,
+            "effortCue": "每侧加片 10 kg"
+          }
+        },
+        {
+          "id": "CE465D82-9F6E-5FFD-852D-F5EDD1EDCABD",
+          "weight": 12.5,
+          "reps": 12,
+          "weightSide": "single",
+          "repsSide": "bilateral",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组2",
+            "repsLower": 12,
+            "repsUpper": 12,
+            "restLowerSeconds": 120,
+            "restUpperSeconds": 120,
+            "effortCue": "每侧加片 12.5 kg"
+          }
+        },
+        {
+          "id": "D7B7DD75-6611-5DDD-87A8-E2C24115A2F5",
+          "weight": 15.0,
+          "reps": 10,
+          "weightSide": "single",
+          "repsSide": "bilateral",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组3",
+            "repsLower": 10,
+            "repsUpper": 10,
+            "restLowerSeconds": 120,
+            "restUpperSeconds": 120,
+            "effortCue": "每侧加片 15 kg"
+          }
+        },
+        {
+          "id": "559F9E36-F778-5600-9539-10CBD70C095D",
+          "weight": 17.5,
+          "reps": 8,
+          "weightSide": "single",
+          "repsSide": "bilateral",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组4",
+            "repsLower": 8,
+            "repsUpper": 8,
+            "restLowerSeconds": 120,
+            "restUpperSeconds": 120,
+            "effortCue": "每侧加片 17.5 kg（状态极好可试20×8）"
+          }
+        }
+      ],
+      "planPattern": "pyramidUp"
+    },
+    {
+      "catalogExerciseID": "9BB12534-10A3-435D-BE9A-10A70ED0616F",
+      "catalogName": "器械坐姿侧平举",
+      "equipment": "器械",
+      "volumeUnit": "kilogram",
+      "displayName": "器械坐姿侧平举",
+      "loadGuidance": "原机显示 30/35/35/35 kg（若同机无30档则4组守35×10–12）。",
+      "notes": "肩中束固定轨迹。轻档×6准备；沉肩贴背、肘略高于腕，不耸肩代偿。",
+      "plannedSets": [
+        {
+          "id": "334FA0B3-FF17-559D-83AE-F9E3B5FBE6F4",
+          "weight": 30.0,
+          "reps": 14,
+          "weightSide": "unknown",
+          "repsSide": "bilateral",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组1",
+            "repsLower": 14,
+            "repsUpper": 14,
+            "restLowerSeconds": 75,
+            "restUpperSeconds": 90,
+            "effortCue": "原机显示 30 kg（无30档改35×12）"
+          }
+        },
+        {
+          "id": "0B1CF2E7-9FE6-5835-A433-C77D2CD183B3",
+          "weight": 35.0,
+          "reps": 12,
+          "weightSide": "unknown",
+          "repsSide": "bilateral",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组2",
+            "repsLower": 12,
+            "repsUpper": 12,
+            "restLowerSeconds": 75,
+            "restUpperSeconds": 90,
+            "effortCue": "原机显示 35 kg"
+          }
+        },
+        {
+          "id": "30F36A8E-DFC9-50E8-B292-E518CB8FBDCC",
+          "weight": 35.0,
+          "reps": 10,
+          "weightSide": "unknown",
+          "repsSide": "bilateral",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组3",
+            "repsLower": 10,
+            "repsUpper": 12,
+            "restLowerSeconds": 75,
+            "restUpperSeconds": 90,
+            "effortCue": "原机显示 35 kg"
+          }
+        },
+        {
+          "id": "3F03D8DE-8ACC-52A2-A10E-6D547AA6A0CF",
+          "weight": 35.0,
+          "reps": 10,
+          "weightSide": "unknown",
+          "repsSide": "bilateral",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组4",
+            "repsLower": 10,
+            "repsUpper": 12,
+            "restLowerSeconds": 75,
+            "restUpperSeconds": 90,
+            "effortCue": "原机显示 35 kg"
+          }
+        }
+      ],
+      "planPattern": "fixed"
+    },
+    {
+      "catalogExerciseID": "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30",
+      "catalogName": "绳索侧平举",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "displayName": "绳索侧平举",
+      "loadGuidance": "单侧原机显示 3.75/5/5/5 kg，每侧分别完成（左右算1轮）。",
+      "notes": "轻档每侧×5试做；沿用本人站姿与滑杆成45°向斜后方拉做法。若该龙门架最小档不同，从2.5–3.75校准起点。",
+      "plannedSets": [
+        {
+          "id": "2A1465F3-2B17-55F3-B20E-1579F43E4860",
+          "weight": 3.75,
+          "reps": 14,
+          "weightSide": "single",
+          "repsSide": "single",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组1",
+            "repsLower": 14,
+            "repsUpper": 16,
+            "restLowerSeconds": 60,
+            "restUpperSeconds": 75,
+            "effortCue": "单侧 3.75 kg，左右完成算1轮"
+          }
+        },
+        {
+          "id": "84AE929C-CDB2-5ABC-9FFB-B01831C77F53",
+          "weight": 5.0,
+          "reps": 12,
+          "weightSide": "single",
+          "repsSide": "single",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组2",
+            "repsLower": 12,
+            "repsUpper": 14,
+            "restLowerSeconds": 60,
+            "restUpperSeconds": 75,
+            "effortCue": "单侧 5 kg，左右完成算1轮"
+          }
+        },
+        {
+          "id": "A46F66FA-EA35-5936-A8F0-ED267A6E0C26",
+          "weight": 5.0,
+          "reps": 12,
+          "weightSide": "single",
+          "repsSide": "single",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组3",
+            "repsLower": 12,
+            "repsUpper": 14,
+            "restLowerSeconds": 60,
+            "restUpperSeconds": 75,
+            "effortCue": "单侧 5 kg，左右完成算1轮"
+          }
+        },
+        {
+          "id": "22679740-03F4-5FB0-AD7E-37A4666C96A6",
+          "weight": 5.0,
+          "reps": 10,
+          "weightSide": "single",
+          "repsSide": "single",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组4",
+            "repsLower": 10,
+            "repsUpper": 12,
+            "restLowerSeconds": 60,
+            "restUpperSeconds": 75,
+            "effortCue": "单侧 5 kg，左右完成算1轮"
+          }
+        }
+      ],
+      "planPattern": "fixed"
+    },
+    {
+      "catalogExerciseID": "BA327B41-55AD-49F7-BFB2-B948135635B2",
+      "catalogName": "Cable shoulder Front pull",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "displayName": "Cable shoulder Front pull",
+      "loadGuidance": "单侧原机显示 3.75/5/5/5 kg，每侧分别完成（左右算1轮）。",
+      "notes": "轻档每侧×5试做；控制上举到肩高停顿，不借腰摆动。若前束已明显疲劳或肩前侧不适，优先减组或省去此项。",
+      "plannedSets": [
+        {
+          "id": "E7A7BDA4-804D-5031-937D-F7E66D5C8A56",
+          "weight": 3.75,
+          "reps": 14,
+          "weightSide": "single",
+          "repsSide": "single",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组1",
+            "repsLower": 14,
+            "repsUpper": 14,
+            "restLowerSeconds": 60,
+            "restUpperSeconds": 75,
+            "effortCue": "单侧 3.75 kg，左右完成算1轮"
+          }
+        },
+        {
+          "id": "2A771290-3457-5138-ABCC-6A5FBEC78C24",
+          "weight": 5.0,
+          "reps": 12,
+          "weightSide": "single",
+          "repsSide": "single",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组2",
+            "repsLower": 12,
+            "repsUpper": 12,
+            "restLowerSeconds": 60,
+            "restUpperSeconds": 75,
+            "effortCue": "单侧 5 kg，左右完成算1轮"
+          }
+        },
+        {
+          "id": "E16F0058-042E-516A-AC47-3C55C1D6D36C",
+          "weight": 5.0,
+          "reps": 12,
+          "weightSide": "single",
+          "repsSide": "single",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组3",
+            "repsLower": 12,
+            "repsUpper": 12,
+            "restLowerSeconds": 60,
+            "restUpperSeconds": 75,
+            "effortCue": "单侧 5 kg，左右完成算1轮"
+          }
+        },
+        {
+          "id": "A47F465A-899B-54DD-B6FE-FB3334E8C0A0",
+          "weight": 5.0,
+          "reps": 10,
+          "weightSide": "single",
+          "repsSide": "single",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组4",
+            "repsLower": 10,
+            "repsUpper": 12,
+            "restLowerSeconds": 60,
+            "restUpperSeconds": 75,
+            "effortCue": "单侧 5 kg，左右完成算1轮"
+          }
+        }
+      ],
+      "planPattern": "fixed"
+    },
+    {
+      "catalogExerciseID": "67518BD0-1C2E-464C-8753-EB48E62581DB",
+      "catalogName": "绳索反向飞鸟",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "displayName": "绳索反向飞鸟",
+      "loadGuidance": "龙门架每侧 5.0 kg × 4 组，站姿双臂交叉水平外展。",
+      "notes": "3.75×6试做；站姿双臂交叉向后外展，避免耸肩与过度夹背代偿。龙门架占用时一对一改反向蝴蝶机。",
+      "plannedSets": [
+        {
+          "id": "64A55CC2-8DA3-5AB7-BA95-77B9CF5D0B5A",
+          "weight": 5.0,
+          "reps": 14,
+          "weightSide": "single",
+          "repsSide": "bilateral",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组1",
+            "repsLower": 14,
+            "repsUpper": 14,
+            "restLowerSeconds": 60,
+            "restUpperSeconds": 75,
+            "effortCue": "每侧 5 kg 双臂交叉"
+          }
+        },
+        {
+          "id": "C0B42E6E-F0C4-5677-8BE6-BCCEF592CA2A",
+          "weight": 5.0,
+          "reps": 12,
+          "weightSide": "single",
+          "repsSide": "bilateral",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组2",
+            "repsLower": 12,
+            "repsUpper": 14,
+            "restLowerSeconds": 60,
+            "restUpperSeconds": 75,
+            "effortCue": "每侧 5 kg 双臂交叉"
+          }
+        },
+        {
+          "id": "DA3362BC-1FE9-5E42-8A60-6F15B3F1AD80",
+          "weight": 5.0,
+          "reps": 12,
+          "weightSide": "single",
+          "repsSide": "bilateral",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组3",
+            "repsLower": 12,
+            "repsUpper": 12,
+            "restLowerSeconds": 60,
+            "restUpperSeconds": 75,
+            "effortCue": "每侧 5 kg 双臂交叉"
+          }
+        },
+        {
+          "id": "EFB5B6A1-B09E-5670-821B-CE413490B87D",
+          "weight": 5.0,
+          "reps": 12,
+          "weightSide": "single",
+          "repsSide": "bilateral",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组4",
+            "repsLower": 12,
+            "repsUpper": 12,
+            "restLowerSeconds": 60,
+            "restUpperSeconds": 75,
+            "effortCue": "每侧 5 kg 双臂交叉"
+          }
+        }
+      ],
+      "planPattern": "fixed"
+    },
+    {
+      "catalogExerciseID": "419F076E-F9D7-44C2-A6F0-31452FEC7F7A",
+      "catalogName": "面拉",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "displayName": "面拉",
+      "loadGuidance": "原机总显示 21.25/23.75/26.25/26.25 kg（按插销邻近可用档微调）。",
+      "notes": "15×6试做；双手持麻绳拉向眉心并做肩外旋停顿1秒，控制不后仰借力。",
+      "plannedSets": [
+        {
+          "id": "F7CF2853-1D69-5B30-BEFF-8C3555F73967",
+          "weight": 21.25,
+          "reps": 14,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组1",
+            "repsLower": 14,
+            "repsUpper": 16,
+            "restLowerSeconds": 60,
+            "restUpperSeconds": 75,
+            "effortCue": "原机显示 21.25 kg（邻近档微调）"
+          }
+        },
+        {
+          "id": "7338370F-00EC-5B82-BC33-A47A4D78C6D1",
+          "weight": 23.75,
+          "reps": 12,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组2",
+            "repsLower": 12,
+            "repsUpper": 14,
+            "restLowerSeconds": 60,
+            "restUpperSeconds": 75,
+            "effortCue": "原机显示 23.75 kg（邻近档微调）"
+          }
+        },
+        {
+          "id": "3009F777-85C5-5DE4-B802-89703AAE1425",
+          "weight": 26.25,
+          "reps": 12,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组3",
+            "repsLower": 12,
+            "repsUpper": 12,
+            "restLowerSeconds": 60,
+            "restUpperSeconds": 75,
+            "effortCue": "原机显示 26.25 kg（邻近档微调）"
+          }
+        },
+        {
+          "id": "EC5E2341-86F5-5DCE-9F01-B772EBA52B7C",
+          "weight": 26.25,
+          "reps": 10,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral",
+          "actualDefaultPolicyRaw": "blank",
+          "prescription": {
+            "label": "工作组4",
+            "repsLower": 10,
+            "repsUpper": 12,
+            "restLowerSeconds": 60,
+            "restUpperSeconds": 75,
+            "effortCue": "原机显示 26.25 kg（邻近档微调）"
+          }
+        }
+      ],
+      "planPattern": "pyramidUp"
+    }
+  ]
+}

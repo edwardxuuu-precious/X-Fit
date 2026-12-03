@@ -1,0 +1,182 @@
+{
+  "status": "PASS_R4_SINGLE_DAY_EXCEPTION",
+  "estimatedMinutes_2026_12_02": 88.08,
+  "formalExercises_2026_12_02": 9,
+  "primaryShoulderExercises_2026_12_02": 7,
+  "plannedGroups": {
+    "resistance": 32,
+    "core": 4,
+    "technical": 0
+  },
+  "executionBlocks": [
+    {
+      "exerciseIDs": [
+        "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30",
+        "56A219E5-1719-428A-B4BC-FE565C0A7B52"
+      ],
+      "estimatedSeconds": 970,
+      "standaloneSeconds": 1485,
+      "preparationSeconds": 300,
+      "restsByExercise": {
+        "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30": [
+          70,
+          70,
+          70
+        ],
+        "56A219E5-1719-428A-B4BC-FE565C0A7B52": [
+          120,
+          120,
+          120
+        ]
+      }
+    },
+    {
+      "exerciseIDs": [
+        "BA327B41-55AD-49F7-BFB2-B948135635B2",
+        "67518BD0-1C2E-464C-8753-EB48E62581DB"
+      ],
+      "estimatedSeconds": 950,
+      "standaloneSeconds": 1465,
+      "preparationSeconds": 300,
+      "restsByExercise": {
+        "BA327B41-55AD-49F7-BFB2-B948135635B2": [
+          70,
+          70,
+          70
+        ],
+        "67518BD0-1C2E-464C-8753-EB48E62581DB": [
+          115,
+          115,
+          115
+        ]
+      }
+    },
+    {
+      "exerciseIDs": [
+        "7DEF3925-CD46-4959-986A-7701342C58F6",
+        "419F076E-F9D7-44C2-A6F0-31452FEC7F7A"
+      ],
+      "estimatedSeconds": 680,
+      "standaloneSeconds": 1150,
+      "preparationSeconds": 210,
+      "restsByExercise": {
+        "7DEF3925-CD46-4959-986A-7701342C58F6": [
+          70,
+          70,
+          70
+        ],
+        "419F076E-F9D7-44C2-A6F0-31452FEC7F7A": [
+          70,
+          70,
+          70
+        ]
+      }
+    }
+  ],
+  "overlapWithFridayComposite": [],
+  "overlapWithMonTueCompleted": [],
+  "noteAudit": {
+    "status": "PASS",
+    "requiredPendingCount": 0,
+    "addressedCount": 0,
+    "totalResponses": 4,
+    "missingNoteKeys": []
+  },
+  "expectedNormal8ExerciseDeviation": [
+    "2026-12-02：正式动作9，应为8—8"
+  ],
+  "unexpectedValidatorErrors": [],
+  "packetSHA256": "c764f848017f3c282606abfcd19f2b15c07fd32a2ad142fdfda12bbd0c46b3d0",
+  "liveBuild105CatalogChecks": [
+    {
+      "catalogExerciseID": "57E855E6-E0AB-46FB-AE88-AED4ABF9144B",
+      "catalogName": "Smith shoulder press",
+      "equipment": "史密斯机",
+      "volumeUnit": "kilogram",
+      "liveBuild105Match": true,
+      "techniqueCatalogMatch": true,
+      "offlineArtworkMatch": true,
+      "swiftContractSetsMatch": true
+    },
+    {
+      "catalogExerciseID": "9BB12534-10A3-435D-BE9A-10A70ED0616F",
+      "catalogName": "器械坐姿侧平举",
+      "equipment": "器械",
+      "volumeUnit": "kilogram",
+      "liveBuild105Match": true,
+      "techniqueCatalogMatch": true,
+      "offlineArtworkMatch": true,
+      "swiftContractSetsMatch": true
+    },
+    {
+      "catalogExerciseID": "FE385368-CC8C-49A5-A4A5-C65978C5B6B8",
+      "catalogName": "反向蝴蝶机",
+      "equipment": "器械",
+      "volumeUnit": "kilogram",
+      "liveBuild105Match": true,
+      "techniqueCatalogMatch": true,
+      "offlineArtworkMatch": true,
+      "swiftContractSetsMatch": true
+    },
+    {
+      "catalogExerciseID": "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30",
+      "catalogName": "绳索侧平举",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "liveBuild105Match": true,
+      "techniqueCatalogMatch": true,
+      "offlineArtworkMatch": true,
+      "swiftContractSetsMatch": true
+    },
+    {
+      "catalogExerciseID": "56A219E5-1719-428A-B4BC-FE565C0A7B52",
+      "catalogName": "悬垂举腿",
+      "equipment": "自重",
+      "volumeUnit": "count",
+      "liveBuild105Match": true,
+      "techniqueCatalogMatch": true,
+      "offlineArtworkMatch": true,
+      "swiftContractSetsMatch": true
+    },
+    {
+      "catalogExerciseID": "BA327B41-55AD-49F7-BFB2-B948135635B2",
+      "catalogName": "Cable shoulder Front pull",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "liveBuild105Match": true,
+      "techniqueCatalogMatch": true,
+      "offlineArtworkMatch": true,
+      "swiftContractSetsMatch": true
+    },
+    {
+      "catalogExerciseID": "67518BD0-1C2E-464C-8753-EB48E62581DB",
+      "catalogName": "绳索反向飞鸟",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "liveBuild105Match": true,
+      "techniqueCatalogMatch": true,
+      "offlineArtworkMatch": true,
+      "swiftContractSetsMatch": true
+    },
+    {
+      "catalogExerciseID": "7DEF3925-CD46-4959-986A-7701342C58F6",
+      "catalogName": "绳索过顶臂屈伸",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "liveBuild105Match": true,
+      "techniqueCatalogMatch": true,
+      "offlineArtworkMatch": true,
+      "swiftContractSetsMatch": true
+    },
+    {
+      "catalogExerciseID": "419F076E-F9D7-44C2-A6F0-31452FEC7F7A",
+      "catalogName": "面拉",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "liveBuild105Match": true,
+      "techniqueCatalogMatch": true,
+      "offlineArtworkMatch": true,
+      "swiftContractSetsMatch": true
+    }
+  ]
+}

@@ -1,0 +1,137 @@
+{
+  "status": "FAIL",
+  "preferenceVersion": "SESSION-PREF-20261116-02",
+  "phoneWriteAuthorized": false,
+  "humanAcceptance": "NOT_RUN",
+  "sessions": [
+    {
+      "key": "2026-12-02",
+      "formalExercises": 9,
+      "primaryExercises": 7,
+      "plannedGroups": {
+        "resistance": 32,
+        "core": 4,
+        "technical": 0
+      },
+      "estimatedMinutes": 88.08,
+      "timeBasis": "独立动作按休息上限，交替块按逐组无重叠时间线及各动作实际休息；完整保留专项准备、转场、一般热身和缓冲；未验证实际速度/等待",
+      "timings": [
+        {
+          "exercise": "Smith shoulder press",
+          "estimatedSeconds": 770
+        },
+        {
+          "exercise": "器械坐姿侧平举",
+          "estimatedSeconds": 620
+        },
+        {
+          "exercise": "反向蝴蝶机",
+          "estimatedSeconds": 575
+        },
+        {
+          "exercise": "绳索侧平举",
+          "estimatedSeconds": 775
+        },
+        {
+          "exercise": "悬垂举腿",
+          "estimatedSeconds": 710
+        },
+        {
+          "exercise": "Cable shoulder Front pull",
+          "estimatedSeconds": 755
+        },
+        {
+          "exercise": "绳索反向飞鸟",
+          "estimatedSeconds": 710
+        },
+        {
+          "exercise": "绳索过顶臂屈伸",
+          "estimatedSeconds": 620
+        },
+        {
+          "exercise": "面拉",
+          "estimatedSeconds": 530
+        }
+      ],
+      "status": "FAIL",
+      "issues": [
+        "正式动作9，应为8—8"
+      ],
+      "executionBlocks": [
+        {
+          "exerciseIDs": [
+            "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30",
+            "56A219E5-1719-428A-B4BC-FE565C0A7B52"
+          ],
+          "estimatedSeconds": 970,
+          "standaloneSeconds": 1485,
+          "preparationSeconds": 300,
+          "restsByExercise": {
+            "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30": [
+              70,
+              70,
+              70
+            ],
+            "56A219E5-1719-428A-B4BC-FE565C0A7B52": [
+              120,
+              120,
+              120
+            ]
+          }
+        },
+        {
+          "exerciseIDs": [
+            "BA327B41-55AD-49F7-BFB2-B948135635B2",
+            "67518BD0-1C2E-464C-8753-EB48E62581DB"
+          ],
+          "estimatedSeconds": 950,
+          "standaloneSeconds": 1465,
+          "preparationSeconds": 300,
+          "restsByExercise": {
+            "BA327B41-55AD-49F7-BFB2-B948135635B2": [
+              70,
+              70,
+              70
+            ],
+            "67518BD0-1C2E-464C-8753-EB48E62581DB": [
+              115,
+              115,
+              115
+            ]
+          }
+        },
+        {
+          "exerciseIDs": [
+            "7DEF3925-CD46-4959-986A-7701342C58F6",
+            "419F076E-F9D7-44C2-A6F0-31452FEC7F7A"
+          ],
+          "estimatedSeconds": 680,
+          "standaloneSeconds": 1150,
+          "preparationSeconds": 210,
+          "restsByExercise": {
+            "7DEF3925-CD46-4959-986A-7701342C58F6": [
+              70,
+              70,
+              70
+            ],
+            "419F076E-F9D7-44C2-A6F0-31452FEC7F7A": [
+              70,
+              70,
+              70
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "errors": [
+    "2026-12-02：正式动作9，应为8—8"
+  ],
+  "noteAudit": {
+    "status": "PASS",
+    "requiredPendingCount": 0,
+    "addressedCount": 0,
+    "totalResponses": 4,
+    "missingNoteKeys": []
+  }
+}

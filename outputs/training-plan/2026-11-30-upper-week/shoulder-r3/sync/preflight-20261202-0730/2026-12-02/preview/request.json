@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "id": "57f31612-73de-48ef-81a8-fc5a3129f901",
+  "operation": "previewDailyTrainingPlan",
+  "payloadFileName": "meal-payload-57f31612-73de-48ef-81a8-fc5a3129f901.json",
+  "approvedSHA256": "03bf4596c1866c0e6ea33f218957a12d250fe31b2752be43d7abc700982620d3"
+}

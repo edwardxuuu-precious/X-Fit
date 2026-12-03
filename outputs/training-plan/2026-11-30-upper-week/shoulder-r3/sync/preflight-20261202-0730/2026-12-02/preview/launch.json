@@ -1,0 +1,60 @@
+{
+  "info" : {
+    "arguments" : [
+      "devicectl",
+      "device",
+      "process",
+      "launch",
+      "--timeout",
+      "45",
+      "--json-output",
+      "/Users/edward/Documents/ChatGPT/Fitness App/outputs/training-plan/2026-11-30-upper-week/shoulder-r3/sync/preflight-20261202-0730/2026-12-02/preview/launch.json",
+      "--device",
+      "00008150-001E49912122401C",
+      "--terminate-existing",
+      "com.edward.FitnessApp",
+      "--meal-exchange-request=meal-request-57f31612-73de-48ef-81a8-fc5a3129f901.json"
+    ],
+    "commandType" : "devicectl.device.process.launch",
+    "environment" : {
+      "TERM" : "dumb"
+    },
+    "jsonVersion" : 5,
+    "outcome" : "success",
+    "version" : "651.32"
+  },
+  "result" : {
+    "deviceIdentifier" : "DC2912E0-36B3-5555-B66D-09C1A1DD12AD",
+    "launchOptions" : {
+      "activatedWhenStarted" : true,
+      "arguments" : [
+        "--meal-exchange-request=meal-request-57f31612-73de-48ef-81a8-fc5a3129f901.json"
+      ],
+      "environmentVariables" : {
+        "TERM" : "dumb"
+      },
+      "platformSpecificOptions" : {
+
+      },
+      "startStopped" : false,
+      "terminateExistingInstances" : true,
+      "user" : {
+        "active" : true
+      }
+    },
+    "process" : {
+      "auditToken" : [
+        4294967295,
+        501,
+        501,
+        501,
+        501,
+        26840,
+        0,
+        71450
+      ],
+      "executable" : "file:///private/var/containers/Bundle/Application/FA2F2A3B-E000-4357-8E77-569A0540A5ED/FitnessApp.app/FitnessApp",
+      "processIdentifier" : 26840
+    }
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "status": "PASS_R3_SINGLE_WEEK_EXCEPTION",
+  "estimatedMinutes_2026_12_02": 78.33,
+  "formalExercises_2026_12_02": 6,
+  "plannedWorkingSets_2026_12_02": 24,
+  "overlapWithFridayComposite": [],
+  "noteAudit": {
+    "status": "PASS",
+    "requiredPendingCount": 0,
+    "addressedCount": 0,
+    "totalResponses": 4,
+    "missingNoteKeys": []
+  },
+  "expectedNormal8ExerciseDeviation": [
+    "2026-12-02：正式动作6，应为8—8"
+  ],
+  "unexpectedValidatorErrors": [],
+  "liveBuild103CatalogChecks": [
+    {
+      "localDay": "2026-12-02",
+      "catalogExerciseID": "57E855E6-E0AB-46FB-AE88-AED4ABF9144B",
+      "catalogName": "Smith shoulder press",
+      "equipment": "史密斯机",
+      "volumeUnit": "kilogram",
+      "liveBuild103Match": true
+    },
+    {
+      "localDay": "2026-12-02",
+      "catalogExerciseID": "9BB12534-10A3-435D-BE9A-10A70ED0616F",
+      "catalogName": "器械坐姿侧平举",
+      "equipment": "器械",
+      "volumeUnit": "kilogram",
+      "liveBuild103Match": true
+    },
+    {
+      "localDay": "2026-12-02",
+      "catalogExerciseID": "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30",
+      "catalogName": "绳索侧平举",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "liveBuild103Match": true
+    },
+    {
+      "localDay": "2026-12-02",
+      "catalogExerciseID": "BA327B41-55AD-49F7-BFB2-B948135635B2",
+      "catalogName": "Cable shoulder Front pull",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "liveBuild103Match": true
+    },
+    {
+      "localDay": "2026-12-02",
+      "catalogExerciseID": "67518BD0-1C2E-464C-8753-EB48E62581DB",
+      "catalogName": "绳索反向飞鸟",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "liveBuild103Match": true
+    },
+    {
+      "localDay": "2026-12-02",
+      "catalogExerciseID": "419F076E-F9D7-44C2-A6F0-31452FEC7F7A",
+      "catalogName": "面拉",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "liveBuild103Match": true
+    },
+    {
+      "localDay": "2026-12-03",
+      "catalogExerciseID": "A91B4C2E-7D6F-4E81-9A30-5C1E2B4F8D11",
+      "catalogName": "单车有氧",
+      "equipment": "固定单车",
+      "volumeUnit": "second",
+      "liveBuild103Match": true
+    },
+    {
+      "localDay": "2026-12-05",
+      "catalogExerciseID": "E42C8A9F-3B51-4D72-8E19-6A4F9C2D7B22",
+      "catalogName": "椭圆机",
+      "equipment": "椭圆机",
+      "volumeUnit": "second",
+      "liveBuild103Match": true
+    }
+  ]
+}

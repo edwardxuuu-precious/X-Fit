@@ -1,0 +1,37 @@
+{
+  "revision": "UPPER-20261130-R3",
+  "requirementID": "REQ-20261201-204729",
+  "confirmedAt": "2026-12-01T12:07:56Z",
+  "sourceMarkdown": "outputs/training-plan/2026-11-30-upper-week/shoulder-r3/plan-r3.md",
+  "sourceSHA256": "36939a46d02b4e19dbc1cc46431ae38a03fd0f748ff0f5e7a517647a6896becd",
+  "unchangedFridayScheduleID": "F5CCA7E6-E946-52C6-959F-41004A78E0E5",
+  "packets": [
+    {
+      "localDay": "2026-12-02",
+      "id": "D9C93796-4FC5-5104-8DFB-13326617B5D1",
+      "title": "肩部专项 · 24组",
+      "file": "outputs/training-plan/2026-11-30-upper-week/shoulder-r3/2026-12-02-shoulder-r3-packet.json",
+      "exerciseCount": 6,
+      "setCount": 24,
+      "replacesScheduleID": null
+    },
+    {
+      "localDay": "2026-12-03",
+      "id": "E2BBDDB6-3427-5562-B38D-F70FED469F7A",
+      "title": "单车有氧 · 30分钟",
+      "file": "outputs/training-plan/2026-11-30-upper-week/shoulder-r3/2026-12-03-bike-r3-packet.json",
+      "exerciseCount": 1,
+      "setCount": 1,
+      "replacesScheduleID": "F5CCA9BC-3EC0-54DF-84D8-D56E4AA3F916"
+    },
+    {
+      "localDay": "2026-12-05",
+      "id": "26CB7B40-3F47-5EFB-A2AF-28F98496203A",
+      "title": "椭圆机 · 30分钟",
+      "file": "outputs/training-plan/2026-11-30-upper-week/shoulder-r3/2026-12-05-elliptical-r3-packet.json",
+      "exerciseCount": 1,
+      "setCount": 1,
+      "replacesScheduleID": null
+    }
+  ]
+}

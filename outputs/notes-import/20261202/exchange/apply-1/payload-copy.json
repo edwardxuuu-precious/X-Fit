@@ -1,0 +1,62 @@
+{
+  "info" : {
+    "arguments" : [
+      "devicectl",
+      "device",
+      "copy",
+      "--timeout",
+      "45",
+      "--json-output",
+      "outputs/notes-import/20261202/exchange/apply-1/payload-copy.json",
+      "to",
+      "--device",
+      "00008150-001E49912122401C",
+      "--source",
+      "/var/folders/z9/y4tf7c4137s8505zlb3w6n6w0000gn/T/xfit-meal-exchange-f7vn1bg0/meal-payload-6e706657-4d70-4bff-8057-7b4360f823b8.json",
+      "--destination",
+      "Documents/meal-payload-6e706657-4d70-4bff-8057-7b4360f823b8.json",
+      "--domain-type",
+      "appDataContainer",
+      "--domain-identifier",
+      "com.edward.FitnessApp"
+    ],
+    "commandType" : "devicectl.device.copy.to",
+    "environment" : {
+      "TERM" : "dumb"
+    },
+    "jsonVersion" : 5,
+    "outcome" : "success",
+    "version" : "651.32"
+  },
+  "result" : {
+    "destination" : "file:///private/var/mobile/Containers/Data/Application/7FD5B53E-A190-4DB6-B774-2A439BC2F828/Documents/meal-payload-6e706657-4d70-4bff-8057-7b4360f823b8.json",
+    "deviceIdentifier" : "DC2912E0-36B3-5555-B66D-09C1A1DD12AD",
+    "domain" : "appDataContainer",
+    "domainIdentifier" : "com.edward.FitnessApp",
+    "file" : {
+      "metadata" : {
+        "extendedAttributes" : {
+
+        },
+        "lastModDate" : "2026-12-03T04:40:01.000Z",
+        "ownerGid" : 501,
+        "ownerUid" : 501,
+        "permissions" : 420,
+        "size" : 9070
+      },
+      "name" : "/private/var/mobile/Containers/Data/Application/7FD5B53E-A190-4DB6-B774-2A439BC2F828/Documents/meal-payload-6e706657-4d70-4bff-8057-7b4360f823b8.json",
+      "relativePath" : "/private/var/mobile/Containers/Data/Application/7FD5B53E-A190-4DB6-B774-2A439BC2F828/Documents/meal-payload-6e706657-4d70-4bff-8057-7b4360f823b8.json",
+      "resources" : {
+        "isDirectory" : false,
+        "isHidden" : false,
+        "isReadable" : true,
+        "isSymbolicLink" : false,
+        "isWritable" : true
+      }
+    },
+    "source" : "file:///var/folders/z9/y4tf7c4137s8505zlb3w6n6w0000gn/T/xfit-meal-exchange-f7vn1bg0/meal-payload-6e706657-4d70-4bff-8057-7b4360f823b8.json",
+    "sources" : [
+      "file:///var/folders/z9/y4tf7c4137s8505zlb3w6n6w0000gn/T/xfit-meal-exchange-f7vn1bg0/meal-payload-6e706657-4d70-4bff-8057-7b4360f823b8.json"
+    ]
+  }
+}

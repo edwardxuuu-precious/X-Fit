@@ -1,0 +1,38 @@
+{
+  "info" : {
+    "arguments" : [
+      "devicectl",
+      "device",
+      "copy",
+      "--timeout",
+      "45",
+      "--json-output",
+      "outputs/notes-import/20261202/exchange/apply-1/result-copy.json",
+      "from",
+      "--device",
+      "00008150-001E49912122401C",
+      "--source",
+      "Documents/MealExchange/6e706657-4d70-4bff-8057-7b4360f823b8",
+      "--destination",
+      "outputs/notes-import/20261202/exchange/apply-1/result",
+      "--domain-type",
+      "appDataContainer",
+      "--domain-identifier",
+      "com.edward.FitnessApp"
+    ],
+    "commandType" : "devicectl.device.copy.from",
+    "environment" : {
+      "TERM" : "dumb"
+    },
+    "jsonVersion" : 5,
+    "outcome" : "success",
+    "version" : "651.32"
+  },
+  "result" : {
+    "destination" : "file:///Users/edward/Documents/ChatGPT/Fitness%20App/outputs/notes-import/20261202/exchange/apply-1/result",
+    "deviceIdentifier" : "DC2912E0-36B3-5555-B66D-09C1A1DD12AD",
+    "domain" : "appDataContainer",
+    "domainIdentifier" : "com.edward.FitnessApp",
+    "source" : "Documents/MealExchange/6e706657-4d70-4bff-8057-7b4360f823b8"
+  }
+}

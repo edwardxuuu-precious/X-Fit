@@ -1,0 +1,803 @@
+{
+  "schemaVersion": 1,
+  "readOnly": true,
+  "sourceKind": "sqlite_store",
+  "sourcePath": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261201-shoulder-r3-sync/pre-r3/phone-application-support/default.store",
+  "exportedAt": null,
+  "latestCompletedTrainingDay": "2026-12-02",
+  "windowCutoffDay": "2026-09-03",
+  "summary": {
+    "completedSessions": 70,
+    "pendingOwnerNotes": 12,
+    "historicalOwnerNotes": 5,
+    "consumedOwnerNotes": 0,
+    "inProgressOwnerNotes": 0,
+    "systemImportNotesFiltered": 98
+  },
+  "pendingNotes": [
+    {
+      "noteKey": "exercise:C0522E97-3AE6-4F9E-8811-339C60708BF0",
+      "scope": "exercise",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-11-30",
+      "sessionID": "2FE644A9-B15A-45E4-8233-06211EDACF3C",
+      "sessionTitle": "胸部专项＋三头＋核心 · 32组",
+      "sessionExerciseID": "C0522E97-3AE6-4F9E-8811-339C60708BF0",
+      "exerciseID": "8C2B39A3-8F47-413E-BC5F-93EC3CB313DA",
+      "exerciseName": "Smith Bench Press",
+      "muscleGroup": "胸部",
+      "equipment": "史密斯机",
+      "volumeUnit": "kilogram",
+      "feeling": "good",
+      "noteText": "下次起始量可以加2.5kg",
+      "ownerText": "下次起始量可以加2.5kg",
+      "signalHints": [
+        "load_adjustment"
+      ],
+      "signalHintsAdvisoryOnly": true,
+      "completedWorkingSets": [
+        {
+          "setNumber": 1,
+          "weight": 25,
+          "reps": 14,
+          "weightSide": "single",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 2,
+          "weight": 30,
+          "reps": 12,
+          "weightSide": "single",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 3,
+          "weight": 35,
+          "reps": 10,
+          "weightSide": "single",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 4,
+          "weight": 40,
+          "reps": 8,
+          "weightSide": "single",
+          "repsSide": "bilateral"
+        }
+      ],
+      "warmupSetsCount": 0,
+      "newerCompletedSessions": [],
+      "isLatestCompletedForExercise": true,
+      "lifecycleStatus": "pending_for_next_plan"
+    },
+    {
+      "noteKey": "exercise:170411C5-DC4D-444E-A552-77EADE07AC3C",
+      "scope": "exercise",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-11-30",
+      "sessionID": "2FE644A9-B15A-45E4-8233-06211EDACF3C",
+      "sessionTitle": "胸部专项＋三头＋核心 · 32组",
+      "sessionExerciseID": "170411C5-DC4D-444E-A552-77EADE07AC3C",
+      "exerciseID": "E914D0E3-85B1-405B-842B-17C8113C9CA3",
+      "exerciseName": "史密斯上斜卧推",
+      "muscleGroup": "胸部",
+      "equipment": "史密斯机",
+      "volumeUnit": "kilogram",
+      "feeling": "good",
+      "noteText": "基准可+2.5",
+      "ownerText": "基准可+2.5",
+      "signalHints": [
+        "load_adjustment"
+      ],
+      "signalHintsAdvisoryOnly": true,
+      "completedWorkingSets": [
+        {
+          "setNumber": 1,
+          "weight": 20,
+          "reps": 12,
+          "weightSide": "unknown",
+          "repsSide": "unknown"
+        },
+        {
+          "setNumber": 2,
+          "weight": 22.5,
+          "reps": 12,
+          "weightSide": "unknown",
+          "repsSide": "unknown"
+        },
+        {
+          "setNumber": 3,
+          "weight": 25,
+          "reps": 12,
+          "weightSide": "unknown",
+          "repsSide": "unknown"
+        },
+        {
+          "setNumber": 4,
+          "weight": 27.5,
+          "reps": 12,
+          "weightSide": "unknown",
+          "repsSide": "unknown"
+        }
+      ],
+      "warmupSetsCount": 0,
+      "newerCompletedSessions": [],
+      "isLatestCompletedForExercise": true,
+      "lifecycleStatus": "pending_for_next_plan"
+    },
+    {
+      "noteKey": "exercise:C234B774-EE1B-4A6C-A114-6BD63128066C",
+      "scope": "exercise",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-09-18",
+      "sessionID": "C9B3BEA3-FA3E-422A-AB1D-4EEF8E3B7552",
+      "sessionTitle": "下肢前后链整合＋足踝",
+      "sessionExerciseID": "C234B774-EE1B-4A6C-A114-6BD63128066C",
+      "exerciseID": "71A7A6D4-50DB-42A8-9B75-872DB40C1691",
+      "exerciseName": "绳索髋后拉",
+      "muscleGroup": "臀部",
+      "equipment": "龙门架",
+      "volumeUnit": "kilogram",
+      "feeling": "good",
+      "noteText": "不喜欢这个动作，手疼，臀髋发力不明显手就已经疼了",
+      "ownerText": "不喜欢这个动作，手疼，臀髋发力不明显手就已经疼了",
+      "signalHints": [
+        "safety_or_discomfort",
+        "exercise_preference"
+      ],
+      "signalHintsAdvisoryOnly": true,
+      "completedWorkingSets": [
+        {
+          "setNumber": 1,
+          "weight": 26.25,
+          "reps": 12,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 2,
+          "weight": 26.25,
+          "reps": 12,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 3,
+          "weight": 26.25,
+          "reps": 12,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        }
+      ],
+      "warmupSetsCount": 0,
+      "newerCompletedSessions": [],
+      "isLatestCompletedForExercise": true,
+      "lifecycleStatus": "pending_for_next_plan"
+    },
+    {
+      "noteKey": "exercise:4BDD3850-AE61-43BA-B59E-0E1C442E2F03",
+      "scope": "exercise",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-09-18",
+      "sessionID": "C9B3BEA3-FA3E-422A-AB1D-4EEF8E3B7552",
+      "sessionTitle": "下肢前后链整合＋足踝",
+      "sessionExerciseID": "4BDD3850-AE61-43BA-B59E-0E1C442E2F03",
+      "exerciseID": "BAB930E4-0B11-4D8E-82B8-71028A634443",
+      "exerciseName": "胫骨前肌抬脚",
+      "muscleGroup": "小腿",
+      "equipment": "墙面或器械",
+      "volumeUnit": "count",
+      "feeling": "good",
+      "noteText": "这个动作的ui设计需要调整，有负重的应该在上面显示有重量的区域。另外输入框也太卡了",
+      "ownerText": "这个动作的ui设计需要调整，有负重的应该在上面显示有重量的区域。另外输入框也太卡了",
+      "signalHints": [
+        "app_or_ui_feedback"
+      ],
+      "signalHintsAdvisoryOnly": true,
+      "completedWorkingSets": [
+        {
+          "setNumber": 1,
+          "weight": 0,
+          "reps": 15,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 2,
+          "weight": 0,
+          "reps": 15,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        }
+      ],
+      "warmupSetsCount": 0,
+      "newerCompletedSessions": [],
+      "isLatestCompletedForExercise": true,
+      "lifecycleStatus": "pending_for_next_plan"
+    },
+    {
+      "noteKey": "exercise:F187D420-E574-40D3-9C58-1D29DFA196D2",
+      "scope": "exercise",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-09-14",
+      "sessionID": "CB11F239-B7F4-46FB-80C7-F842CE99CD4A",
+      "sessionTitle": "全身 + 小腿 + 腿部 · 当天菜单",
+      "sessionExerciseID": "F187D420-E574-40D3-9C58-1D29DFA196D2",
+      "exerciseID": "B2F8BA15-7634-4E12-94D3-EB207A72CDB2",
+      "exerciseName": "自重深蹲",
+      "muscleGroup": "腿部",
+      "equipment": "自重",
+      "volumeUnit": "count",
+      "feeling": null,
+      "noteText": "动作稳定。",
+      "ownerText": "动作稳定。",
+      "signalHints": [],
+      "signalHintsAdvisoryOnly": true,
+      "completedWorkingSets": [],
+      "warmupSetsCount": 2,
+      "newerCompletedSessions": [],
+      "isLatestCompletedForExercise": true,
+      "lifecycleStatus": "pending_for_next_plan"
+    },
+    {
+      "noteKey": "exercise:E3C887F4-6EDA-41FF-94C0-FADC1CB674E0",
+      "scope": "exercise",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-09-14",
+      "sessionID": "CB11F239-B7F4-46FB-80C7-F842CE99CD4A",
+      "sessionTitle": "全身 + 小腿 + 腿部 · 当天菜单",
+      "sessionExerciseID": "E3C887F4-6EDA-41FF-94C0-FADC1CB674E0",
+      "exerciseID": "64236F01-C07D-4F19-8909-02EA60EBF99B",
+      "exerciseName": "保加利亚分腿蹲",
+      "muscleGroup": "腿部",
+      "equipment": "哑铃",
+      "volumeUnit": "kilogram",
+      "feeling": null,
+      "noteText": "25 kg 为总负重；每侧完成。",
+      "ownerText": "25 kg 为总负重；每侧完成。",
+      "signalHints": [
+        "equipment_or_unit"
+      ],
+      "signalHintsAdvisoryOnly": true,
+      "completedWorkingSets": [
+        {
+          "setNumber": 1,
+          "weight": 25,
+          "reps": 8,
+          "weightSide": "bilateral",
+          "repsSide": "single"
+        },
+        {
+          "setNumber": 2,
+          "weight": 25,
+          "reps": 8,
+          "weightSide": "bilateral",
+          "repsSide": "single"
+        },
+        {
+          "setNumber": 3,
+          "weight": 25,
+          "reps": 8,
+          "weightSide": "bilateral",
+          "repsSide": "single"
+        }
+      ],
+      "warmupSetsCount": 0,
+      "newerCompletedSessions": [],
+      "isLatestCompletedForExercise": true,
+      "lifecycleStatus": "pending_for_next_plan"
+    },
+    {
+      "noteKey": "exercise:A411B39F-E10B-4D95-90E9-8AED87D7D021",
+      "scope": "exercise",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-09-14",
+      "sessionID": "CB11F239-B7F4-46FB-80C7-F842CE99CD4A",
+      "sessionTitle": "全身 + 小腿 + 腿部 · 当天菜单",
+      "sessionExerciseID": "A411B39F-E10B-4D95-90E9-8AED87D7D021",
+      "exerciseID": "C21DCE94-C560-4C25-A969-397B7D807446",
+      "exerciseName": "脚踝主动环绕 CAR",
+      "muscleGroup": "小腿",
+      "equipment": "自重",
+      "volumeUnit": "count",
+      "feeling": null,
+      "noteText": "每侧、每方向完成；小腿尽量不跟着转。",
+      "ownerText": "每侧、每方向完成；小腿尽量不跟着转。",
+      "signalHints": [
+        "equipment_or_unit"
+      ],
+      "signalHintsAdvisoryOnly": true,
+      "completedWorkingSets": [],
+      "warmupSetsCount": 1,
+      "newerCompletedSessions": [],
+      "isLatestCompletedForExercise": true,
+      "lifecycleStatus": "pending_for_next_plan"
+    },
+    {
+      "noteKey": "exercise:A049B65A-3398-4E21-B2F5-F4D87744F5AC",
+      "scope": "exercise",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-09-14",
+      "sessionID": "CB11F239-B7F4-46FB-80C7-F842CE99CD4A",
+      "sessionTitle": "全身 + 小腿 + 腿部 · 当天菜单",
+      "sessionExerciseID": "A049B65A-3398-4E21-B2F5-F4D87744F5AC",
+      "exerciseID": "CA4EE739-7FAB-4647-8060-713E36D261A5",
+      "exerciseName": "前蹲",
+      "muscleGroup": "腿部",
+      "equipment": "杠铃",
+      "volumeUnit": "kilogram",
+      "feeling": null,
+      "noteText": "25 kg 为杠铃总重。",
+      "ownerText": "25 kg 为杠铃总重。",
+      "signalHints": [
+        "equipment_or_unit"
+      ],
+      "signalHintsAdvisoryOnly": true,
+      "completedWorkingSets": [
+        {
+          "setNumber": 1,
+          "weight": 25,
+          "reps": 8,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 2,
+          "weight": 25,
+          "reps": 8,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 3,
+          "weight": 25,
+          "reps": 8,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 4,
+          "weight": 25,
+          "reps": 8,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        }
+      ],
+      "warmupSetsCount": 0,
+      "newerCompletedSessions": [],
+      "isLatestCompletedForExercise": true,
+      "lifecycleStatus": "pending_for_next_plan"
+    },
+    {
+      "noteKey": "exercise:9E70E3A5-7FE0-4942-924A-2B005612CA81",
+      "scope": "exercise",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-09-14",
+      "sessionID": "CB11F239-B7F4-46FB-80C7-F842CE99CD4A",
+      "sessionTitle": "全身 + 小腿 + 腿部 · 当天菜单",
+      "sessionExerciseID": "9E70E3A5-7FE0-4942-924A-2B005612CA81",
+      "exerciseID": "6F42C91A-7FC8-4A5D-916A-411B2E6DB17D",
+      "exerciseName": "坐姿比目鱼肌等长",
+      "muscleGroup": "小腿",
+      "equipment": "器械",
+      "volumeUnit": "second",
+      "feeling": "strong",
+      "noteText": "附加负重 20 kg；35 秒，轻松；脚掌稳定，不在疼痛位置硬顶。",
+      "ownerText": "附加负重 20 kg；35 秒，轻松；脚掌稳定，不在疼痛位置硬顶。",
+      "signalHints": [
+        "safety_or_discomfort",
+        "equipment_or_unit"
+      ],
+      "signalHintsAdvisoryOnly": true,
+      "completedWorkingSets": [
+        {
+          "setNumber": 1,
+          "weight": 0,
+          "reps": 35,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 2,
+          "weight": 0,
+          "reps": 35,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 3,
+          "weight": 0,
+          "reps": 35,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        }
+      ],
+      "warmupSetsCount": 0,
+      "newerCompletedSessions": [],
+      "isLatestCompletedForExercise": true,
+      "lifecycleStatus": "pending_for_next_plan"
+    },
+    {
+      "noteKey": "exercise:64700380-9D22-478B-B4B7-98587AF6D21D",
+      "scope": "exercise",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-09-14",
+      "sessionID": "CB11F239-B7F4-46FB-80C7-F842CE99CD4A",
+      "sessionTitle": "全身 + 小腿 + 腿部 · 当天菜单",
+      "sessionExerciseID": "64700380-9D22-478B-B4B7-98587AF6D21D",
+      "exerciseID": "705F6E53-01E6-4C3E-8081-737310668DCB",
+      "exerciseName": "钟摆深蹲",
+      "muscleGroup": "腿部",
+      "equipment": "器械",
+      "volumeUnit": "kilogram",
+      "feeling": null,
+      "noteText": "55 为器械显示值。",
+      "ownerText": "55 为器械显示值。",
+      "signalHints": [
+        "equipment_or_unit"
+      ],
+      "signalHintsAdvisoryOnly": true,
+      "completedWorkingSets": [
+        {
+          "setNumber": 1,
+          "weight": 55,
+          "reps": 8,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 2,
+          "weight": 55,
+          "reps": 8,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 3,
+          "weight": 55,
+          "reps": 8,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        }
+      ],
+      "warmupSetsCount": 0,
+      "newerCompletedSessions": [],
+      "isLatestCompletedForExercise": true,
+      "lifecycleStatus": "pending_for_next_plan"
+    },
+    {
+      "noteKey": "exercise:56F21498-24D4-4F7A-B765-886B95E02565",
+      "scope": "exercise",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-09-14",
+      "sessionID": "CB11F239-B7F4-46FB-80C7-F842CE99CD4A",
+      "sessionTitle": "全身 + 小腿 + 腿部 · 当天菜单",
+      "sessionExerciseID": "56F21498-24D4-4F7A-B765-886B95E02565",
+      "exerciseID": "D3AA3F5F-264A-4C09-8CEA-18F626E0FA64",
+      "exerciseName": "农夫走",
+      "muscleGroup": "全身",
+      "equipment": "哑铃",
+      "volumeUnit": "meter",
+      "feeling": null,
+      "noteText": "每侧 34 kg；RPE 7–8；从第 2 组开始握力下降；原计划 6×30 米，共 180 米；实际 6×35 米，共 210 米。",
+      "ownerText": "每侧 34 kg；RPE 7–8；从第 2 组开始握力下降；原计划 6×30 米，共 180 米；实际 6×35 米，共 210 米。",
+      "signalHints": [
+        "rest_or_fatigue",
+        "equipment_or_unit"
+      ],
+      "signalHintsAdvisoryOnly": true,
+      "completedWorkingSets": [
+        {
+          "setNumber": 1,
+          "weight": 35,
+          "reps": 1,
+          "weightSide": "single",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 2,
+          "weight": 35,
+          "reps": 1,
+          "weightSide": "single",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 3,
+          "weight": 35,
+          "reps": 1,
+          "weightSide": "single",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 4,
+          "weight": 35,
+          "reps": 1,
+          "weightSide": "single",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 5,
+          "weight": 35,
+          "reps": 1,
+          "weightSide": "single",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 6,
+          "weight": 35,
+          "reps": 1,
+          "weightSide": "single",
+          "repsSide": "bilateral"
+        }
+      ],
+      "warmupSetsCount": 0,
+      "newerCompletedSessions": [],
+      "isLatestCompletedForExercise": true,
+      "lifecycleStatus": "pending_for_next_plan"
+    },
+    {
+      "noteKey": "exercise:05B5D93A-2D96-4CFA-80B7-A00351270774",
+      "scope": "exercise",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-09-14",
+      "sessionID": "CB11F239-B7F4-46FB-80C7-F842CE99CD4A",
+      "sessionTitle": "全身 + 小腿 + 腿部 · 当天菜单",
+      "sessionExerciseID": "05B5D93A-2D96-4CFA-80B7-A00351270774",
+      "exerciseID": "9DFE0E16-0618-4F8F-9305-3A0CBFC3513F",
+      "exerciseName": "前后向箭步重心转移",
+      "muscleGroup": "腿部",
+      "equipment": "自重",
+      "volumeUnit": "count",
+      "feeling": null,
+      "noteText": "每侧完成；控制幅度。",
+      "ownerText": "每侧完成；控制幅度。",
+      "signalHints": [
+        "technique_or_setup",
+        "equipment_or_unit"
+      ],
+      "signalHintsAdvisoryOnly": true,
+      "completedWorkingSets": [],
+      "warmupSetsCount": 1,
+      "newerCompletedSessions": [],
+      "isLatestCompletedForExercise": true,
+      "lifecycleStatus": "pending_for_next_plan"
+    }
+  ],
+  "historicalOwnerNotes": [
+    {
+      "noteKey": "exercise:39A6DC82-A0CA-42FF-8887-7F83BFFD4C9F",
+      "scope": "exercise",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-11-23",
+      "sessionID": "4C4B22AF-12EE-4992-98B1-C2C758C9A24A",
+      "sessionTitle": "下肢前链＋核心",
+      "sessionExerciseID": "39A6DC82-A0CA-42FF-8887-7F83BFFD4C9F",
+      "exerciseID": "A526BB3F-8C75-4EED-B39F-75B2391D66FD",
+      "exerciseName": "弹力带抗旋转推",
+      "muscleGroup": "核心",
+      "equipment": "弹力带",
+      "volumeUnit": "count",
+      "feeling": "good",
+      "noteText": "黑色 应该是10kg",
+      "ownerText": "黑色 应该是10kg",
+      "signalHints": [
+        "equipment_or_unit"
+      ],
+      "signalHintsAdvisoryOnly": true,
+      "completedWorkingSets": [
+        {
+          "setNumber": 1,
+          "weight": 0,
+          "reps": 10,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 2,
+          "weight": 0,
+          "reps": 10,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 3,
+          "weight": 0,
+          "reps": 10,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 4,
+          "weight": 0,
+          "reps": 10,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        }
+      ],
+      "warmupSetsCount": 0,
+      "newerCompletedSessions": [
+        {
+          "trainingLocalDay": "2026-11-30",
+          "sessionID": "2FE644A9-B15A-45E4-8233-06211EDACF3C"
+        }
+      ],
+      "isLatestCompletedForExercise": false,
+      "lifecycleStatus": "historical_reference"
+    },
+    {
+      "noteKey": "session:CB11F239-B7F4-46FB-80C7-F842CE99CD4A",
+      "scope": "session",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-09-14",
+      "sessionID": "CB11F239-B7F4-46FB-80C7-F842CE99CD4A",
+      "sessionTitle": "全身 + 小腿 + 腿部 · 当天菜单",
+      "noteText": "一般热身：单车或椭圆机 5–6 分钟，RPE 4–5（具体器械与精确时长未记录）。",
+      "ownerText": "一般热身：单车或椭圆机 5–6 分钟，RPE 4–5（具体器械与精确时长未记录）。",
+      "signalHints": [],
+      "signalHintsAdvisoryOnly": true,
+      "lifecycleStatus": "historical_reference"
+    },
+    {
+      "noteKey": "exercise:F5A5DB49-F5D8-4F35-9B8E-6910A2F9CF26",
+      "scope": "exercise",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-09-14",
+      "sessionID": "CB11F239-B7F4-46FB-80C7-F842CE99CD4A",
+      "sessionTitle": "全身 + 小腿 + 腿部 · 当天菜单",
+      "sessionExerciseID": "F5A5DB49-F5D8-4F35-9B8E-6910A2F9CF26",
+      "exerciseID": "5AFD51D7-B8CB-4FC4-8ABC-E87101636FAD",
+      "exerciseName": "膝触墙踝背屈",
+      "muscleGroup": "小腿",
+      "equipment": "墙面",
+      "volumeUnit": "count",
+      "feeling": null,
+      "noteText": "每侧完成；脚跟不抬，膝盖沿第二脚趾方向。",
+      "ownerText": "每侧完成；脚跟不抬，膝盖沿第二脚趾方向。",
+      "signalHints": [
+        "technique_or_setup",
+        "equipment_or_unit"
+      ],
+      "signalHintsAdvisoryOnly": true,
+      "completedWorkingSets": [],
+      "warmupSetsCount": 2,
+      "newerCompletedSessions": [
+        {
+          "trainingLocalDay": "2026-09-18",
+          "sessionID": "C9B3BEA3-FA3E-422A-AB1D-4EEF8E3B7552"
+        }
+      ],
+      "isLatestCompletedForExercise": false,
+      "lifecycleStatus": "historical_reference"
+    },
+    {
+      "noteKey": "exercise:8B9D5207-AA54-4AA4-9385-4232DBB8611C",
+      "scope": "exercise",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-09-14",
+      "sessionID": "CB11F239-B7F4-46FB-80C7-F842CE99CD4A",
+      "sessionTitle": "全身 + 小腿 + 腿部 · 当天菜单",
+      "sessionExerciseID": "8B9D5207-AA54-4AA4-9385-4232DBB8611C",
+      "exerciseID": "D4E29910-1279-4168-9874-D320084EA21E",
+      "exerciseName": "腿屈伸",
+      "muscleGroup": "腿部",
+      "equipment": "器械",
+      "volumeUnit": "kilogram",
+      "feeling": null,
+      "noteText": "40 为器械显示值。",
+      "ownerText": "40 为器械显示值。",
+      "signalHints": [
+        "equipment_or_unit"
+      ],
+      "signalHintsAdvisoryOnly": true,
+      "completedWorkingSets": [
+        {
+          "setNumber": 1,
+          "weight": 40,
+          "reps": 12,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 2,
+          "weight": 40,
+          "reps": 12,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 3,
+          "weight": 40,
+          "reps": 12,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        }
+      ],
+      "warmupSetsCount": 0,
+      "newerCompletedSessions": [
+        {
+          "trainingLocalDay": "2026-10-17",
+          "sessionID": "1F9F09B8-3191-41A0-9A4C-DB13CDFDF711"
+        },
+        {
+          "trainingLocalDay": "2026-10-30",
+          "sessionID": "660782B1-F798-43E7-842F-34210B25A4A9"
+        },
+        {
+          "trainingLocalDay": "2026-11-09",
+          "sessionID": "68F82452-DAE1-4995-BC01-DD5C1B30195A"
+        },
+        {
+          "trainingLocalDay": "2026-11-23",
+          "sessionID": "4C4B22AF-12EE-4992-98B1-C2C758C9A24A"
+        }
+      ],
+      "isLatestCompletedForExercise": false,
+      "lifecycleStatus": "historical_reference"
+    },
+    {
+      "noteKey": "exercise:5F16EC97-7CB8-4C4C-9CD3-BB6ACC099F6D",
+      "scope": "exercise",
+      "sourceOrigin": "owner",
+      "sessionStatus": "completed",
+      "trainingLocalDay": "2026-09-14",
+      "sessionID": "CB11F239-B7F4-46FB-80C7-F842CE99CD4A",
+      "sessionTitle": "全身 + 小腿 + 腿部 · 当天菜单",
+      "sessionExerciseID": "5F16EC97-7CB8-4C4C-9CD3-BB6ACC099F6D",
+      "exerciseID": "BAB930E4-0B11-4D8E-82B8-71028A634443",
+      "exerciseName": "胫骨前肌抬脚",
+      "muscleGroup": "小腿",
+      "equipment": "墙面或器械",
+      "volumeUnit": "count",
+      "feeling": null,
+      "noteText": "脚跟不离地。",
+      "ownerText": "脚跟不离地。",
+      "signalHints": [
+        "technique_or_setup"
+      ],
+      "signalHintsAdvisoryOnly": true,
+      "completedWorkingSets": [
+        {
+          "setNumber": 1,
+          "weight": 0,
+          "reps": 12,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        },
+        {
+          "setNumber": 2,
+          "weight": 0,
+          "reps": 12,
+          "weightSide": "bilateral",
+          "repsSide": "bilateral"
+        }
+      ],
+      "warmupSetsCount": 0,
+      "newerCompletedSessions": [
+        {
+          "trainingLocalDay": "2026-09-18",
+          "sessionID": "C9B3BEA3-FA3E-422A-AB1D-4EEF8E3B7552"
+        }
+      ],
+      "isLatestCompletedForExercise": false,
+      "lifecycleStatus": "historical_reference"
+    }
+  ],
+  "consumedOwnerNotes": [],
+  "inProgressNotes": []
+}
