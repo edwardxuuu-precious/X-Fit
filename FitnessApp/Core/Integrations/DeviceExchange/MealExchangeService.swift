@@ -6,6 +6,7 @@ enum MealExchangeOperation: String, Codable {
     case previewTrainingPlan, applyTrainingPlan, readTrainingPlan
     case previewDailyTrainingPlan, applyDailyTrainingPlan, readDailyTrainingPlan
     case correctHistoricalExercise
+    case adjustSchedule
 }
 
 struct ConfirmedDailyTrainingPlanReadRequest: Codable {
@@ -37,7 +38,8 @@ struct MealExchangeRequest: Codable {
                   let end = MealLocalDay.date(endLocalDay, timeZone: utc),
                   end.timeIntervalSince(start) == 6 * 86_400 else { throw MealExchangeError.invalidRequest }
         case .applyReview, .importNotes, .previewTrainingPlan, .applyTrainingPlan, .readTrainingPlan,
-             .previewDailyTrainingPlan, .applyDailyTrainingPlan, .readDailyTrainingPlan, .correctHistoricalExercise:
+             .previewDailyTrainingPlan, .applyDailyTrainingPlan, .readDailyTrainingPlan, .correctHistoricalExercise,
+             .adjustSchedule:
             guard let payloadFileName, Self.isSafeFileName(payloadFileName),
                   let approvedSHA256, approvedSHA256.count == 64,
                   approvedSHA256.allSatisfy({ $0.isHexDigit }) else { throw MealExchangeError.invalidRequest }
@@ -162,6 +164,20 @@ enum MealExchangeService {
                 }
                 try write(readback, to: output.appendingPathComponent("daily-training-readback.json"))
                 message = "已完整回读\(readback.packet.localDay)单日确认计划；未修改实际记录。"
+            case .adjustSchedule:
+                let packet = try decoder.decode(RemoteScheduleAdjustmentPacket.self, from: payload(request, documents: documents))
+                let result = try RemoteScheduleAdjustmentService.apply(packet, in: context)
+                try write(result, to: output.appendingPathComponent("schedule-adjustment-result.json"))
+                switch (result.applied, result.kind) {
+                case (true, .reschedule):
+                    message = "已改期 1 项日程，原处方与确认记录保持不变。"
+                case (false, .reschedule):
+                    message = "该日程已按同一确认内容改期，无新增修改。"
+                case (true, .swap):
+                    message = "已互换 2 项日程日期，原处方与确认记录保持不变。"
+                case (false, .swap):
+                    message = "这两项日程已按同一确认内容互换，无新增修改。"
+                }
             }
             try write(MealExchangeReceipt(requestID: request.id, completedAt: .now, status: "completed", message: message),
                 to: output.appendingPathComponent("receipt.json"))
@@ -178,7 +194,8 @@ enum MealExchangeService {
         let file = try safeFile(name, in: documents)
         switch request.operation {
         case .previewTrainingPlan, .applyTrainingPlan, .readTrainingPlan,
-             .previewDailyTrainingPlan, .applyDailyTrainingPlan, .readDailyTrainingPlan, .correctHistoricalExercise:
+             .previewDailyTrainingPlan, .applyDailyTrainingPlan, .readDailyTrainingPlan, .correctHistoricalExercise,
+             .adjustSchedule:
             guard (try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max) <= 2_097_152 else {
                 throw ConfirmedTrainingPlanError.invalidPacket("文件过大")
             }

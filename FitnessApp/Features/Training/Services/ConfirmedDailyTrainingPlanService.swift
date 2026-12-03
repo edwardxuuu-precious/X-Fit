@@ -453,6 +453,15 @@ enum ConfirmedDailyTrainingPlanService {
         schedule.confirmedDailyImportJSON = String(decoding: try encoder.encode(source), as: UTF8.self)
     }
 
+    static func recordedScheduleAdjustments(for schedule: ScheduledWorkout) throws -> [ConfirmedScheduleAdjustment] {
+        guard let json = schedule.confirmedDailyImportJSON else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let source = try decoder.decode(ConfirmedDailyTrainingPlanSource.self, from: Data(json.utf8))
+        guard let adjustmentsJSON = source.scheduleAdjustmentsJSON else { return [] }
+        return try decoder.decode([ConfirmedScheduleAdjustment].self, from: Data(adjustmentsJSON.utf8))
+    }
+
     private final class ReplacementEdgeCacheBox: NSObject, @unchecked Sendable {
         let predecessorID: UUID?
         init(_ predecessorID: UUID?) { self.predecessorID = predecessorID }

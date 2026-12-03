@@ -79,7 +79,7 @@ def main():
     parser.add_argument("operation", choices=["export", "apply", "notes", "travel-preview", "travel-apply",
                                                "training-preview", "training-apply", "training-readback",
                                                "daily-training-preview", "daily-training-apply", "daily-training-readback",
-                                               "historical-correction"])
+                                               "historical-correction", "schedule-adjust"])
     parser.add_argument("--device", required=True, help="配对的 iPhone identifier")
     parser.add_argument("--output", required=True, type=Path, help="新的本地结果目录")
     parser.add_argument("--week-start", help="指定周的开始日期 YYYY-MM-DD")
@@ -93,7 +93,8 @@ def main():
                  "training-preview": "previewTrainingPlan", "training-apply": "applyTrainingPlan",
                  "training-readback": "readTrainingPlan", "daily-training-preview": "previewDailyTrainingPlan",
                  "daily-training-apply": "applyDailyTrainingPlan", "daily-training-readback": "readDailyTrainingPlan",
-                 "historical-correction": "correctHistoricalExercise"}[args.operation]
+                 "historical-correction": "correctHistoricalExercise",
+                 "schedule-adjust": "adjustSchedule"}[args.operation]
     request_id = str(uuid.uuid4())
     request = {"version": 1, "id": request_id, "operation": operation}
     payload = None
@@ -102,7 +103,8 @@ def main():
             parser.error("export 需要 --week-start")
         request["startLocalDay"], request["endLocalDay"] = week_bounds(args.week_start)
     if args.operation in ("apply", "notes", "travel-apply", "training-preview", "training-apply", "training-readback",
-                          "daily-training-preview", "daily-training-apply", "daily-training-readback", "historical-correction"):
+                          "daily-training-preview", "daily-training-apply", "daily-training-readback", "historical-correction",
+                          "schedule-adjust"):
         if not args.payload:
             parser.error("此操作需要 --payload 和 --approved-sha256，绑定准确的确认包或预览")
         payload = checked_payload(args.payload, args.approved_sha256)
@@ -145,7 +147,7 @@ def main():
                     if receipt.get("status") != "completed":
                         raise ValueError(receipt.get("message", "App 未完成操作"))
                     for name in ("week.json", "travel-preview.json", "training-preview.json", "training-readback.json",
-                                 "daily-training-preview.json", "daily-training-readback.json"):
+                                 "daily-training-preview.json", "daily-training-readback.json", "schedule-adjustment-result.json"):
                         path = args.output / "result" / name
                         if path.exists():
                             print(name + " SHA-256: " + hashlib.sha256(path.read_bytes()).hexdigest())

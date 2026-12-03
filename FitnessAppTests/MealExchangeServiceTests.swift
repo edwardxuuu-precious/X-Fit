@@ -38,6 +38,15 @@ final class MealExchangeServiceTests: XCTestCase {
         let correction = MealExchangeRequest(version: 1, id: UUID(), operation: .correctHistoricalExercise,
             startLocalDay: nil, endLocalDay: nil, payloadFileName: "correction.json", approvedSHA256: String(repeating: "a", count: 64))
         XCTAssertNoThrow(try correction.validate())
+        let adjustWithoutDigest = MealExchangeRequest(version: 1, id: UUID(), operation: .adjustSchedule,
+            startLocalDay: nil, endLocalDay: nil, payloadFileName: "adjust.json", approvedSHA256: nil)
+        XCTAssertThrowsError(try adjustWithoutDigest.validate())
+        let adjustTraversal = MealExchangeRequest(version: 1, id: UUID(), operation: .adjustSchedule,
+            startLocalDay: nil, endLocalDay: nil, payloadFileName: "../adjust.json", approvedSHA256: String(repeating: "a", count: 64))
+        XCTAssertThrowsError(try adjustTraversal.validate())
+        let adjust = MealExchangeRequest(version: 1, id: UUID(), operation: .adjustSchedule,
+            startLocalDay: nil, endLocalDay: nil, payloadFileName: "adjust.json", approvedSHA256: String(repeating: "a", count: 64))
+        XCTAssertNoThrow(try adjust.validate())
     }
 
     @MainActor

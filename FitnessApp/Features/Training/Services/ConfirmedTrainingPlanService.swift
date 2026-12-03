@@ -58,6 +58,11 @@ struct ConfirmedScheduleAdjustmentCapture {
     var weekly: [(revision: TrainingProgramRevision, record: ConfirmedTrainingScheduleReadback)]
 }
 
+struct ConfirmedScheduleAdjustmentHistory: Equatable {
+    let daily: [ConfirmedScheduleAdjustment]?
+    let weekly: [[ConfirmedScheduleAdjustment]]
+}
+
 struct ConfirmedTrainingPlanPreview: Codable, Equatable, Identifiable {
     var packet: ConfirmedTrainingPlanPacket
     var packetSHA256: String
@@ -506,6 +511,28 @@ enum ConfirmedTrainingPlanService {
             snapshot.confirmedImport = source
             entry.revision.snapshotJSON = String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)
         }
+    }
+
+    static func recordedScheduleAdjustments(
+        for schedule: ScheduledWorkout,
+        capture: ConfirmedScheduleAdjustmentCapture
+    ) throws -> ConfirmedScheduleAdjustmentHistory {
+        let daily = capture.daily != nil
+            ? try ConfirmedDailyTrainingPlanService.recordedScheduleAdjustments(for: schedule)
+            : nil
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let weekly: [[ConfirmedScheduleAdjustment]] = try capture.weekly
+            .sorted { $0.revision.id.uuidString < $1.revision.id.uuidString }
+            .map { entry in
+            guard let confirmedImport = entry.revision.snapshot?.confirmedImport else {
+                throw ConfirmedTrainingPlanError.conflict("已确认编排来源缺失")
+            }
+            guard let json = confirmedImport.scheduleAdjustmentsJSON else { return [] }
+            return try decoder.decode([ConfirmedScheduleAdjustment].self, from: Data(json.utf8))
+                .filter { $0.after.id == schedule.id }
+        }
+        return ConfirmedScheduleAdjustmentHistory(daily: daily, weekly: weekly)
     }
 
     static func digest<T: Encodable>(_ value: T) throws -> String {

@@ -426,6 +426,14 @@ enum ScheduleService {
             timeZone: expected.fallbackTimeZone, in: verification)
         guard persisted.preview == expected else { throw ScheduleServiceError.staleSwap }
 
+        let beforeSchedules = swap.moves.map { ($0.schedule, ScheduleManagementState($0.schedule)) }
+        var seenRevisions = Set<UUID>()
+        var previousWeeklySources: [(TrainingProgramRevision, String)] = []
+        for move in swap.moves {
+            for entry in move.source.weekly where seenRevisions.insert(entry.revision.id).inserted {
+                previousWeeklySources.append((entry.revision, entry.revision.snapshotJSON))
+            }
+        }
         let autosave = context.autosaveEnabled
         context.autosaveEnabled = false
         defer { context.autosaveEnabled = autosave }
@@ -448,6 +456,12 @@ enum ScheduleService {
                 throw ConfirmedTrainingPlanError.conflict("日程提交未完成；互换已回滚")
             }
         } catch {
+            for (schedule, state) in beforeSchedules {
+                state.restore(schedule)
+            }
+            for (revision, json) in previousWeeklySources {
+                revision.snapshotJSON = json
+            }
             context.rollback()
             throw error
         }

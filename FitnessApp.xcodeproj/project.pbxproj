@@ -109,8 +109,10 @@
 		B879D8C4C8FABA3E0CB94271 /* ExerciseArtworkCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = 91FC5242E43EE601142156BA /* ExerciseArtworkCatalog.json */; };
 		B8CC882F4AC1DFE5BA583AA7 /* HistoricalWorkoutService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F58860F6A3D8725DEBCB9636 /* HistoricalWorkoutService.swift */; };
 		BC7C92B6BB894D64D65B0703 /* ProgressProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B193776E893322F5AEE88908 /* ProgressProjection.swift */; };
+		C2D3E4F5A6B718293A4B5C6D /* RemoteScheduleAdjustmentService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1D2E3F4A5B60718293A4B5C /* RemoteScheduleAdjustmentService.swift */; };
 		C3E3F0607CFAE185A9D90EAB /* AppleWatchCyclingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FE7D0F0DF9DEF0F17F426D8 /* AppleWatchCyclingUITests.swift */; };
 		C4840D2834ACDA4C9A951D28 /* AdaptivePlanningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 999EA681E692B7156B107A87 /* AdaptivePlanningTests.swift */; };
+		C4D5E6F7A8B93A4B5C6D7E8F /* RemoteScheduleAdjustmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F6A7B8293A4B5C6D7E /* RemoteScheduleAdjustmentTests.swift */; };
 		C5FA33551D7B057F145097F6 /* ScheduleService.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE3262163D2786E1B5659610 /* ScheduleService.swift */; };
 		C63C9C3A428B886D40E6BC12 /* PyramidHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F16B5C4000062D1E9C8F2902 /* PyramidHistoryTests.swift */; };
 		CA557314CD0A7F360FCB9BEA /* MealRecordingBehaviorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F82C9164CD4B4E0D428CB1 /* MealRecordingBehaviorTests.swift */; };
@@ -274,7 +276,9 @@
 		B91E344A685B36C70ADD550A /* ArchivedExerciseCleanupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivedExerciseCleanupTests.swift; sourceTree = "<group>"; };
 		BEDEF0AC386D0ACCC4EBDCFA /* MachineAssistanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MachineAssistanceTests.swift; sourceTree = "<group>"; };
 		C03492B03A2A791243D732DB /* ProgressDashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressDashboard.swift; sourceTree = "<group>"; };
+		C1D2E3F4A5B60718293A4B5C /* RemoteScheduleAdjustmentService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteScheduleAdjustmentService.swift; sourceTree = "<group>"; };
 		C355E9B5D67E4124DABFC6E1 /* WorkoutCompletionFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutCompletionFeedback.swift; sourceTree = "<group>"; };
+		C3D4E5F6A7B8293A4B5C6D7E /* RemoteScheduleAdjustmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteScheduleAdjustmentTests.swift; sourceTree = "<group>"; };
 		C75B55F335D7CFA3F031FB0E /* DailyWorkoutBuilderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyWorkoutBuilderView.swift; sourceTree = "<group>"; };
 		C8F82C9164CD4B4E0D428CB1 /* MealRecordingBehaviorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealRecordingBehaviorTests.swift; sourceTree = "<group>"; };
 		CB24FC5708F5A172D9F91A31 /* TrainingDateMenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingDateMenuView.swift; sourceTree = "<group>"; };
@@ -489,6 +493,7 @@
 				29380A46FB4707BD575B9778 /* ProgressProjectionTests.swift */,
 				F16B5C4000062D1E9C8F2902 /* PyramidHistoryTests.swift */,
 				487268571EE3A734D1048DFE /* RegressionFixTests.swift */,
+				C3D4E5F6A7B8293A4B5C6D7E /* RemoteScheduleAdjustmentTests.swift */,
 				DB9F37B997D9879665D3E077 /* ScheduleAndDataTests.swift */,
 				51852A0770BBEE38B5F69BFA /* ScheduledPlanEditTests.swift */,
 				3AEC8975A4EAD3389D3C37AB /* TrainingDateMenuTests.swift */,
@@ -514,6 +519,7 @@
 			isa = PBXGroup;
 			children = (
 				96EDD8B267B4CCDE616A47E6 /* MealExchangeService.swift */,
+				C1D2E3F4A5B60718293A4B5C /* RemoteScheduleAdjustmentService.swift */,
 			);
 			path = DeviceExchange;
 			sourceTree = "<group>";
@@ -916,6 +922,7 @@
 				4F18B2A930EA3AC1132D2D81 /* ProgressProjectionTests.swift in Sources */,
 				C63C9C3A428B886D40E6BC12 /* PyramidHistoryTests.swift in Sources */,
 				60039B46F75EA4561278836D /* RegressionFixTests.swift in Sources */,
+				C4D5E6F7A8B93A4B5C6D7E8F /* RemoteScheduleAdjustmentTests.swift in Sources */,
 				0A58ABAB57611BE3E83F77A1 /* ScheduleAndDataTests.swift in Sources */,
 				753C6745094DF173DF7D2BFC /* ScheduledPlanEditTests.swift in Sources */,
 				451BC275ABAE73A2551AB04A /* TrainingDateMenuTests.swift in Sources */,
@@ -997,6 +1004,7 @@
 				1CE808D2F5D3D688F0973D3C /* ProgressMuscleFigure.swift in Sources */,
 				BC7C92B6BB894D64D65B0703 /* ProgressProjection.swift in Sources */,
 				54D856C78939AE9E2DAF6503 /* ProgressUITestFixture.swift in Sources */,
+				C2D3E4F5A6B718293A4B5C6D /* RemoteScheduleAdjustmentService.swift in Sources */,
 				15DF3BE87795F88DCDBD803F /* RootView.swift in Sources */,
 				F5C105A98AB8E7FC9489126D /* RootViewUITestFixtures.swift in Sources */,
 				C5FA33551D7B057F145097F6 /* ScheduleService.swift in Sources */,
@@ -1160,7 +1168,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 109;
+				CURRENT_PROJECT_VERSION = 110;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 664DT5VC99;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -1261,7 +1269,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 109;
+				CURRENT_PROJECT_VERSION = 110;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 664DT5VC99;
 				ENABLE_NS_ASSERTIONS = NO;

@@ -22,6 +22,7 @@ class MealExchangeTests(unittest.TestCase):
             "daily-training-preview": "previewDailyTrainingPlan",
             "daily-training-apply": "applyDailyTrainingPlan",
             "daily-training-readback": "readDailyTrainingPlan",
+            "schedule-adjust": "adjustSchedule",
         }
         for command, operation in operations.items():
             with self.subTest(command=command), tempfile.TemporaryDirectory() as folder:
@@ -47,6 +48,51 @@ class MealExchangeTests(unittest.TestCase):
                              "--payload", str(payload), "--approved-sha256", digest]
                 with patch.object(sys, "argv", arguments), patch.object(exchange, "device_command", side_effect=device_boundary):
                     exchange.main()
+
+    def test_schedule_adjust_requires_payload_and_prints_result_digest(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            payload = root / "adjust.json"
+            payload_bytes = b'{"version":1,"confirmationReference":"REF-1","reason":"swap","action":{"kind":"reschedule"}}'
+            payload.write_bytes(payload_bytes)
+            digest = exchange.hashlib.sha256(payload_bytes).hexdigest()
+            output = root / "out"
+            result_bytes = b'{"applied":true,"kind":"swap"}'
+            result_digest = exchange.hashlib.sha256(result_bytes).hexdigest()
+
+            def device_boundary(arguments, receipt):
+                if arguments[:2] == ["copy", "from"]:
+                    request = json.loads((output / "request.json").read_text())
+                    self.assertEqual(request["operation"], "adjustSchedule")
+                    self.assertEqual(request["approvedSHA256"], digest)
+                    result = output / "result"
+                    result.mkdir()
+                    (result / "schedule-adjustment-result.json").write_bytes(result_bytes)
+                    (result / "receipt.json").write_text(json.dumps({
+                        "requestID": request["id"],
+                        "status": "completed",
+                        "message": "已互换 2 项日程日期，原处方与确认记录保持不变。"
+                    }))
+                return {}
+
+            arguments = [
+                "xfit-meal-exchange.py", "schedule-adjust",
+                "--device", "isolated-device", "--output", str(output),
+                "--payload", str(payload), "--approved-sha256", digest,
+            ]
+            from io import StringIO
+            stdout = StringIO()
+            with patch.object(sys, "argv", arguments), \
+                 patch.object(exchange, "device_command", side_effect=device_boundary), \
+                 patch.object(sys, "stdout", stdout):
+                exchange.main()
+            self.assertIn(f"schedule-adjustment-result.json SHA-256: {result_digest}", stdout.getvalue())
+
+            missing_payload_output = root / "missing"
+            with patch.object(sys, "argv", ["xfit-meal-exchange.py", "schedule-adjust", "--device", "isolated-device", "--output", str(missing_payload_output)]), \
+                 patch.object(sys, "stderr", StringIO()), \
+                 self.assertRaises(SystemExit):
+                exchange.main()
 
     def test_write_requires_exact_fresh_confirmation_digest(self):
         with tempfile.TemporaryDirectory() as folder:
