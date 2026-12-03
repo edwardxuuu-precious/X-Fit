@@ -1,0 +1,93 @@
+{
+  "snapshotVersion": "COACH-ACTIVE-SNAPSHOT-20261203-01",
+  "updatedAt": "2026-12-03",
+  "runtimePreferenceRevision": "TP-20261126-11",
+  "activeCycle": {
+    "code": "CYCLE-20261123-01",
+    "startDate": "2026-11-23",
+    "endDate": "2026-12-06",
+    "reviewDate": "2026-12-06",
+    "goal": "fat_loss_maintain_primary_strength"
+  },
+  "activePreferenceVersions": {
+    "sessionVolume": "SESSION-VOLUME-PREF-20261116-02",
+    "cardioRecovery": "CARDIO-PREF-20261026-01",
+    "cardioNaming": "CARDIO-NAMING-PREF-20261201-01",
+    "repScheme": "ALTERNATING-PREF-20261030-01",
+    "recording": "TRAINING-RECORDING-20261123-01",
+    "chestCoverage": "CHEST-PREF-20261102-01",
+    "sideCore": "SIDE-CORE-PREF-20261116-01",
+    "coreOpening": "CORE-OPENING-PREF-20261123-01",
+    "lowerBody": "LOWER-BODY-PREF-20261126-01",
+    "notesPriority": "NOTE-PRIORITY-PREF-20261201-01",
+    "sequenceAndComposite": "SEQUENCE-COMPOSITE-PREF-20261203-01",
+    "upperWeekAllocation": "UPPER-SHOULDER-PREF-20261203-03",
+    "systemUpgrade": "COACH-SYSTEM-UPGRADE-20261203-01"
+  },
+  "sessionConstraints": {
+    "formalExercisesMin": 8,
+    "formalExercisesMax": 8,
+    "workingSetsPerExercise": 4,
+    "sessionWorkingSetsTarget": 32,
+    "sessionMinutesMax": 90,
+    "defaultRepPyramid": [14, 12, 10, 8],
+    "rirPolicy": "pr_test_sets_only",
+    "cardioOnlyTargetMinutes": 30,
+    "maxChestFlyPerSession": 1,
+    "minExercisesPerIncludedMuscleGroup": 2,
+    "compositePrimaryMustIncludeCompound": true,
+    "requireContiguousMuscleBlocks": true,
+    "openingCoreStabilityExemptFromSplit": true,
+    "requireFreeAxialBeforeSamePlaneSupportedCompound": true,
+    "forbidVerticalPushBeforeHorizontalPushWithoutPullBuffer": true,
+    "requirePullBufferBetweenHorizontalAndVerticalPushWhenPullPresent": true,
+    "forbidSynergistIsolationBeforeCompound": true,
+    "requireAdjacentAlternatingBlocks": true
+  },
+  "weekConstraints": {
+    "strengthDaysPerWeek": 3,
+    "cardioDaysPerWeek": 2,
+    "defaultWeekendRest": true,
+    "minDistinctCoreExercises": 4,
+    "preferredSideCoreExerciseID": "48E3C897-727D-4ACC-BE9E-FFE8F96FD5AC",
+    "upperWeekEffectiveFrom": "2026-12-14",
+    "upperWeekNoRepeatMuscleGroups": ["shoulders"],
+    "upperWeekShoulderMinSetsPerHead": 8,
+    "upperWeekDayAllocation": {
+      "day1_chest": { "sessionType": "specialty", "chest": 4, "shoulders": 2, "core": 2 },
+      "day2_back": { "sessionType": "specialty", "back": 4, "shoulders": 2, "core": 2 },
+      "day3_composite": {
+        "sessionType": "composite",
+        "primaryMuscleGroups": ["chest", "back", "shoulders"],
+        "chest": 2,
+        "back": 2,
+        "shoulders": 2,
+        "core": 2
+      }
+    },
+    "minCalendarDaysBetweenSpinalAxialSessions": 2,
+    "minCalendarDaysBetweenCalfImpactAndJumpRope": 2
+  },
+  "deloadProposalTriggers": {
+    "consecutiveHighVolumeWeeksMin": 4,
+    "consecutiveHighVolumeWeeksMax": 6,
+    "consecutiveWeeksRegressionMin": 2,
+    "regressedPrimaryLiftsMin": 2,
+    "persistentJointTightness": true,
+    "proposedVolumeReductionPercentRange": [30, 40],
+    "keepWorkingLoad": true,
+    "requiresExplicitOwnerConfirmation": true
+  },
+  "planningWorkflow": {
+    "stage1": "one_screen_skeleton_confirmation",
+    "stage1ValidatorFlags": ["--stage", "skeleton", "--require-week", "--check-catalog"],
+    "stage2": "per_set_prescription_and_validator_gate",
+    "primaryContextBundler": "scripts/xfit-coach-context.py",
+    "requiredReadOnlyScripts": [
+      "scripts/xfit-coach-context.py",
+      "scripts/xfit-read-workout-notes.py",
+      "scripts/xfit-export-active-baselines.py"
+    ],
+    "requiredValidatorFlags": ["--require-sequence", "--require-week", "--check-catalog"]
+  }
+}

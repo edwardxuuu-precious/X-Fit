@@ -24,3 +24,4 @@ __pycache__/
 *.xcresult/
 EquipmentRecognitionBackend/node_modules/
 .audit/archive/
+outputs/cache/

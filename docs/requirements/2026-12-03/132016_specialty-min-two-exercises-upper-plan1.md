@@ -11,6 +11,7 @@
 - 关联需求：
   - `REQ-20261201-204729`（[204729_upper-shoulder-r3-and-coach-skill.md](../2026-12-01/204729_upper-shoulder-r3-and-coach-skill.md)，本需求正式替代其 `UPPER-SHOULDER-PREF-20261201-01` 与 `MANUAL-METHOD-20261201-19` 中 `12/14` 上肢周周一/周三单排 1 位手臂、1 位肩或 1 位腹的旧配额；双向指针已互挂）
   - `REQ-20261116-220715`（[220715_coach-32sets-bentover-pulldown.md](../2026-11-16/220715_coach-32sets-bentover-pulldown.md)，正常 8 动作 32 组与 `SPLIT-SYNERGY-PREF-20261116-01` 配对；本需求在人工上肢周专项日以方案 1 替代单排 1 位手臂配对，8 动作 32 组与 ≤90 分钟保留）
+  - `REQ-20261203-210936`（[210936_coach-sequence-composite-rules.md](./210936_coach-sequence-composite-rules.md)，本人于 `2026-12-03 21:09` 正式替代本需求中「边界 A 仅专项课生效、周五上肢综合维持旧 `胸1+背1+肩3+二头1+三头1+腹1` 拼盘」条款，升级为综合课主力肌群 ≥ 2 复合优先＋`胸2+背2+肩2+腹2` 与课内模块顺序门禁；本需求的周一/周三配额继续有效，双向指针已互挂）
 - 目标版本/阶段：项目人工训练偏好、编排方法与本机 `xfit-training-coach` skill；不修改 App Swift 代码、不新增 App `TrainingPreferenceRevision`（保持 `TP-20261126-11`）、不改写本周已确认日程或历史实际。
 
 ## 用户原始需求
