@@ -7,11 +7,20 @@ final class MachineAssistanceTests: XCTestCase {
     func testReadingAssistanceRequiresExactIdentityAndPreservesCountVolume() {
         XCTAssertTrue(MachineAssistance.applies(
             exerciseID: MachineAssistance.exerciseID, rawName: "Assisted Pull-up", unit: .count))
+        XCTAssertTrue(MachineAssistance.applies(
+            exerciseID: MachineAssistance.assistedDipExerciseID, rawName: "辅助下压", unit: .count))
         XCTAssertFalse(MachineAssistance.applies(exerciseID: UUID(), rawName: "Assisted Pull-up", unit: .count))
+        XCTAssertFalse(MachineAssistance.applies(exerciseID: UUID(), rawName: "辅助下压", unit: .count))
         XCTAssertFalse(MachineAssistance.applies(
             exerciseID: MachineAssistance.exerciseID, rawName: "Pull-up", unit: .count))
         XCTAssertFalse(MachineAssistance.applies(
+            exerciseID: MachineAssistance.assistedDipExerciseID, rawName: "Assisted Pull-up", unit: .count))
+        XCTAssertFalse(MachineAssistance.applies(
+            exerciseID: MachineAssistance.exerciseID, rawName: "辅助下压", unit: .count))
+        XCTAssertFalse(MachineAssistance.applies(
             exerciseID: MachineAssistance.exerciseID, rawName: "Assisted Pull-up", unit: .kilogram))
+        XCTAssertFalse(MachineAssistance.applies(
+            exerciseID: MachineAssistance.assistedDipExerciseID, rawName: "辅助下压", unit: .kilogram))
 
         XCTAssertNil(MachineAssistance.recordedWeight(0))
         XCTAssertEqual(MachineAssistance.recordedWeight(40.63), 40.63)
@@ -22,6 +31,156 @@ final class MachineAssistanceTests: XCTestCase {
             ExerciseDetailValue(title: "辅助重量", value: TrainingFormatters.weight(40.63), unit: "kg"),
             ExerciseDetailValue(title: "次数", value: "15")
         ])
+    }
+
+    func testAssistedDipReconciliationConvergesIdempotentlyAndPreservesSetLogs() throws {
+        let schema = Schema([Exercise.self, WorkoutSession.self, SessionExercise.self, SetLog.self])
+        let container = try ModelContainer(for: schema,
+            configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)])
+        let context = container.mainContext
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+        let exercise = Exercise(
+            id: MachineAssistance.assistedDipExerciseID,
+            name: MachineAssistance.assistedDipRawName,
+            muscleGroup: "其他",
+            equipment: "自重",
+            isBuiltIn: false,
+            volumeUnit: .kilogram
+        )
+        let session = WorkoutSession(
+            id: ExerciseCatalogService.confirmedAssistedDipSessionID20261203,
+            templateName: "上肢综合 · 32组",
+            plannedDate: start,
+            startedAt: start,
+            completedAt: start.addingTimeInterval(4648),
+            status: .completed
+        )
+        let snapshot = SessionExercise(
+            id: ExerciseCatalogService.confirmedAssistedDipSnapshotID20261203,
+            sessionID: session.id,
+            exerciseID: exercise.id,
+            exerciseName: exercise.name,
+            order: 9,
+            targetSets: 5,
+            minReps: 8,
+            maxReps: 8,
+            targetWeight: 0,
+            restSeconds: 90,
+            muscleGroup: "其他",
+            volumeUnit: .kilogram,
+            equipmentSnapshot: "自重"
+        )
+        let recordedSets: [(Double, Int)] = [(37.5, 14), (34.38, 12), (31.25, 10), (28.13, 8), (37.5, 12)]
+        let logs = recordedSets.enumerated().map { index, pair in
+            SetLog(
+                sessionID: session.id,
+                sessionExerciseID: snapshot.id,
+                exerciseID: exercise.id,
+                setNumber: index + 1,
+                targetWeight: 0,
+                targetReps: 8,
+                actualWeight: pair.0,
+                actualReps: pair.1,
+                isCompleted: true,
+                completedAt: start.addingTimeInterval(Double((index + 1) * 90))
+            )
+        }
+        let originalLogIDs = logs.map(\.id)
+        let originalCompletedAt = logs.map(\.completedAt)
+        context.insert(exercise)
+        context.insert(session)
+        context.insert(snapshot)
+        for log in logs { context.insert(log) }
+        try context.save()
+
+        try ExerciseCatalogService.consolidateConfirmedCatalogAndCardioSplit(in: context)
+        try context.save()
+
+        XCTAssertEqual(exercise.volumeUnit, .count)
+        XCTAssertEqual(exercise.equipment, "辅助引体机")
+        XCTAssertEqual(exercise.muscleGroup, "胸部")
+        XCTAssertTrue(exercise.recordsMachineAssistance)
+        XCTAssertEqual(snapshot.volumeUnit, .count)
+        XCTAssertEqual(snapshot.equipmentSnapshot, "辅助引体机")
+        XCTAssertEqual(snapshot.muscleGroup, "胸部")
+        XCTAssertTrue(snapshot.recordsMachineAssistance)
+
+        let volumes = TrainingMetrics.volumeTotals(for: logs, sessionExercises: [snapshot])
+        XCTAssertEqual(volumes[.count], 56)
+        XCTAssertEqual(volumes[.kilogram], 0)
+        XCTAssertEqual(logs.map(\.id), originalLogIDs)
+        XCTAssertEqual(logs.map(\.actualWeight), [37.5, 34.38, 31.25, 28.13, 37.5])
+        XCTAssertEqual(logs.map(\.actualReps), [14, 12, 10, 8, 12])
+        XCTAssertEqual(logs.map(\.completedAt), originalCompletedAt)
+
+        // Second run must be a strict no-op.
+        let updatedAtAfterFirstRun = exercise.updatedAt
+        try ExerciseCatalogService.consolidateConfirmedCatalogAndCardioSplit(in: context)
+        XCTAssertFalse(context.hasChanges)
+        XCTAssertEqual(exercise.updatedAt, updatedAtAfterFirstRun)
+
+        // Historical assistance editing works on reconciled 辅助下压 snapshot.
+        try HistoricalWorkoutService.saveMachineAssistance(
+            sessionID: session.id,
+            snapshotID: snapshot.id,
+            edits: [.init(setID: logs[0].id, originalWeight: 37.5, weight: 34.38)],
+            in: context
+        )
+        XCTAssertEqual(logs[0].actualWeight, 34.38)
+    }
+
+    func testAssistedDipReconciliationDefersDuringInProgressWorkout() throws {
+        let schema = Schema([Exercise.self, WorkoutSession.self, SessionExercise.self])
+        let container = try ModelContainer(for: schema,
+            configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)])
+        let context = container.mainContext
+        let exercise = Exercise(
+            id: MachineAssistance.assistedDipExerciseID,
+            name: MachineAssistance.assistedDipRawName,
+            muscleGroup: "其他",
+            equipment: "自重",
+            isBuiltIn: false,
+            volumeUnit: .kilogram
+        )
+        let activeSession = WorkoutSession(templateName: "进行中", plannedDate: .now, startedAt: .now, status: .inProgress)
+        context.insert(exercise)
+        context.insert(activeSession)
+        try context.save()
+
+        try ExerciseCatalogService.consolidateConfirmedCatalogAndCardioSplit(in: context)
+        XCTAssertEqual(exercise.volumeUnit, .kilogram)
+        XCTAssertEqual(exercise.equipment, "自重")
+        XCTAssertEqual(exercise.muscleGroup, "其他")
+    }
+
+    func testAssistedPullUpAndAssistedDipHaveDistinctExactArtworksAndTechniqueGuides() throws {
+        let pullUpArtwork = try XCTUnwrap(
+            ExerciseArtworkView.resolvedImage(exerciseID: MachineAssistance.exerciseID, name: "Assisted Pull-up")
+        )
+        let pullUpDisplayArtwork = try XCTUnwrap(
+            ExerciseArtworkView.resolvedImage(exerciseID: MachineAssistance.exerciseID, name: "辅助引体向上")
+        )
+        let dipArtwork = try XCTUnwrap(
+            ExerciseArtworkView.resolvedImage(exerciseID: MachineAssistance.assistedDipExerciseID, name: "辅助下压")
+        )
+
+        XCTAssertEqual(pullUpArtwork.pngData(), pullUpDisplayArtwork.pngData())
+        XCTAssertNotEqual(pullUpArtwork.pngData(), dipArtwork.pngData())
+        XCTAssertNil(ExerciseArtworkView.resolvedImage(exerciseID: UUID(), name: "辅助下压"))
+        XCTAssertNil(ExerciseArtworkView.resolvedImage(exerciseID: MachineAssistance.assistedDipExerciseID, name: "辅助下压改名"))
+        XCTAssertNil(ExerciseArtworkView.resolvedImage(exerciseID: MachineAssistance.assistedDipExerciseID, name: "辅助引体向上"))
+
+        let dipGuide = try XCTUnwrap(
+            ExerciseTechniqueCatalog.bundledPersonalEntry(
+                id: MachineAssistance.assistedDipExerciseID,
+                rawName: "辅助下压",
+                equipment: "辅助引体机"
+            )?.guide
+        )
+        XCTAssertFalse(dipGuide.steps.isEmpty)
+        XCTAssertFalse(dipGuide.details.isEmpty)
+        XCTAssertFalse(dipGuide.cautions.isEmpty)
     }
 
     func testCorrectingFourSetsPersistsOnlyTheirActualWeights() throws {

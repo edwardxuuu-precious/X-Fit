@@ -151,11 +151,23 @@ enum ExerciseVolumeUnit: String, Codable, CaseIterable, Identifiable {
 }
 
 enum MachineAssistance {
+    struct Identity: Hashable {
+        let exerciseID: UUID
+        let rawName: String
+    }
+
     static let exerciseID = UUID(uuidString: "B98610F5-AEC3-4869-8164-33ED0ECB0BAE")!
     static let rawName = "Assisted Pull-up"
+    static let assistedDipExerciseID = UUID(uuidString: "927E7B38-CF55-4E10-B809-DE226D82B235")!
+    static let assistedDipRawName = "辅助下压"
+
+    static let confirmedIdentities: Set<Identity> = [
+        Identity(exerciseID: exerciseID, rawName: rawName),
+        Identity(exerciseID: assistedDipExerciseID, rawName: assistedDipRawName)
+    ]
 
     static func applies(exerciseID: UUID, rawName: String, unit: ExerciseVolumeUnit) -> Bool {
-        exerciseID == Self.exerciseID && rawName == Self.rawName && unit == .count
+        unit == .count && confirmedIdentities.contains(Identity(exerciseID: exerciseID, rawName: rawName))
     }
 
     static func recordedWeight(_ storedWeight: Double) -> Double? {

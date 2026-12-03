@@ -632,6 +632,9 @@ enum ExerciseCatalogService {
     static let indoorBikeExerciseID = UUID(uuidString: "A91B4C2E-7D6F-4E81-9A30-5C1E2B4F8D11")!
     static let indoorBikeCanonicalName = "室内单车骑行"
     static let ellipticalExerciseID = UUID(uuidString: "E42C8A9F-3B51-4D72-8E19-6A4F9C2D7B22")!
+    static let assistedDipExerciseID = MachineAssistance.assistedDipExerciseID
+    static let confirmedAssistedDipSessionID20261203 = UUID(uuidString: "9E828096-433E-4DDD-AC61-F4296A333B29")!
+    static let confirmedAssistedDipSnapshotID20261203 = UUID(uuidString: "C8096E05-2984-4348-81E4-0617B59C11EB")!
 
     private static let confirmedIndoorBikeSessionRenames: [UUID: (from: String, to: String)] = [
         UUID(uuidString: "2F285FCD-8306-4EEB-A16E-ECDC337C7357")!: ("固定单车连续骑行 · 30分钟", "室内单车骑行 · 30分钟"),
@@ -768,8 +771,32 @@ enum ExerciseCatalogService {
             existingBike.name = indoorBikeCanonicalName
             existingBike.updatedAt = .now
         }
+        // 6. Reconcile confirmed assisted dip (辅助下压, 927E7B38) to count + 辅助引体机 + 胸部 (REQ-20261203-210531)
+        if let assistedDip = byID[assistedDipExerciseID],
+           assistedDip.name == MachineAssistance.assistedDipRawName {
+            var changed = false
+            if assistedDip.volumeUnit == .kilogram {
+                assistedDip.volumeUnit = .count
+                changed = true
+            }
+            let trimmedEquipment = assistedDip.equipment.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedEquipment.isEmpty || trimmedEquipment == "自重" || trimmedEquipment == "未记录" {
+                assistedDip.equipment = "辅助引体机"
+                changed = true
+            }
+            let trimmedMuscle = assistedDip.muscleGroup.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedMuscle.isEmpty || trimmedMuscle == "其他" {
+                assistedDip.muscleGroup = "胸部"
+                changed = true
+            }
+            if changed {
+                assistedDip.updatedAt = .now
+            }
+        }
+        var completedSessionIDs: Set<UUID>?
         if entityNames.contains(String(describing: WorkoutSession.self)) {
             let sessions = try modelContext.fetch(FetchDescriptor<WorkoutSession>())
+            completedSessionIDs = Set(sessions.filter { $0.status == .completed }.map(\.id))
             for session in sessions {
                 if let rule = confirmedIndoorBikeSessionRenames[session.id], session.templateName == rule.from {
                     session.templateName = rule.to
@@ -781,6 +808,23 @@ enum ExerciseCatalogService {
             for item in sessionExercises {
                 if let rule = confirmedIndoorBikeSessionExerciseRenames[item.id], item.exerciseName == rule.from {
                     item.exerciseName = rule.to
+                }
+                if item.id == confirmedAssistedDipSnapshotID20261203,
+                   item.sessionID == confirmedAssistedDipSessionID20261203,
+                   item.exerciseID == assistedDipExerciseID,
+                   item.exerciseName == MachineAssistance.assistedDipRawName,
+                   completedSessionIDs?.contains(item.sessionID) ?? true {
+                    if item.volumeUnit == .kilogram {
+                        item.volumeUnit = .count
+                    }
+                    let trimmedEquipment = item.equipmentSnapshot?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    if trimmedEquipment.isEmpty || trimmedEquipment == "自重" || trimmedEquipment == "未记录" {
+                        item.equipmentSnapshot = "辅助引体机"
+                    }
+                    let trimmedMuscle = item.muscleGroup.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if trimmedMuscle.isEmpty || trimmedMuscle == "其他" {
+                        item.muscleGroup = "胸部"
+                    }
                 }
             }
         }
