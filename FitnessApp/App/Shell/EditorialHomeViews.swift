@@ -105,17 +105,343 @@ struct EditorialTabBar: View {
     }
 }
 
+private enum HomeCompletionVisualState {
+    case pending
+    case active
+    case completed
+    case partial
+    case skipped
+
+    var isFinished: Bool {
+        self == .completed || self == .partial
+    }
+
+    var accentColor: Color {
+        switch self {
+        case .completed: AppTheme.completedGreen
+        case .partial: AppTheme.orange
+        case .pending, .active, .skipped: AppTheme.secondaryText
+        }
+    }
+
+    var pillBackground: Color {
+        switch self {
+        case .completed: AppTheme.completedGreen.opacity(0.11)
+        case .partial: AppTheme.orange.opacity(0.12)
+        case .active: AppTheme.ink.opacity(0.08)
+        case .pending, .skipped: AppTheme.background
+        }
+    }
+
+    var pillForeground: Color {
+        switch self {
+        case .completed: AppTheme.completedGreen
+        case .partial: AppTheme.orange
+        case .active: AppTheme.ink
+        case .pending, .skipped: AppTheme.secondaryText
+        }
+    }
+}
+
+private struct HomeWorkoutBadge: View {
+    let symbol: String
+    let state: HomeCompletionVisualState
+    var size: CGFloat = 48
+
+    var body: some View {
+        let fill: Color = switch state {
+        case .pending, .active: AppTheme.accent
+        case .completed: AppTheme.completedGreen
+        case .partial: AppTheme.orange
+        case .skipped: AppTheme.elevatedSurface
+        }
+        let iconColor: Color = switch state {
+        case .pending, .active: AppTheme.ink
+        case .completed, .partial: .white
+        case .skipped: AppTheme.secondaryText
+        }
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.50, weight: .semibold))
+            .symbolRenderingMode(.monochrome)
+            .foregroundStyle(iconColor)
+            .frame(width: size, height: size)
+            .background(fill, in: RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
+            .overlay(alignment: .bottomTrailing) {
+                if state.isFinished {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(state == .completed ? AppTheme.accent : .white)
+                        .frame(width: 20, height: 20)
+                        .background(AppTheme.ink, in: Circle())
+                        .overlay(Circle().stroke(AppTheme.surface, lineWidth: 2.5))
+                        .offset(x: 4, y: 4)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+private struct HomeCompletionProgressBar: View {
+    let fraction: Double
+    let color: Color
+
+    var body: some View {
+        let clamped = min(1, max(0, fraction))
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(EditorialTheme.line)
+                if clamped > 0 {
+                    Capsule()
+                        .fill(color)
+                        .frame(width: max(6, proxy.size.width * clamped))
+                }
+            }
+        }
+        .frame(height: 6)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct EditorialCompletedAction: View {
+    let title: String
+    var state: HomeCompletionVisualState = .completed
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let iconName = state == .partial ? "circle.lefthalf.filled" : "checkmark.circle.fill"
+        let iconBg = state == .skipped ? AppTheme.surface : state.pillBackground
+        let iconFg = state == .skipped ? AppTheme.secondaryText : state.accentColor
+        HStack(spacing: 11) {
+            Image(systemName: state == .skipped ? "list.bullet" : iconName)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(iconFg)
+                .frame(width: 32, height: 32)
+                .background(iconBg, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppTheme.ink)
+            Spacer(minLength: 10)
+            Image(systemName: "arrow.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(AppTheme.secondaryText)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, minHeight: 50)
+        .background(AppTheme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .shadow(color: AppTheme.ink.opacity(0.05), radius: 2, y: 1)
+        .opacity(isEnabled ? 1 : 0.4)
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
 private struct SprintTrainingEmblem: View {
     var symbol = "figure.strengthtraining.traditional"
+    var state: HomeCompletionVisualState = .pending
+    var size: CGFloat = 120
+    var elevatedShadow: Bool = false
+
     var body: some View {
+        let scale = size / 120
+        let fill: Color = switch state {
+        case .completed: AppTheme.completedGreen
+        case .partial: AppTheme.orange
+        case .pending, .active, .skipped: AppTheme.accent
+        }
+        let iconColor: Color = state.isFinished ? .white : AppTheme.ink
+        let badgeSize = 36 * scale
         ZStack {
-            SprintIcon(systemName: symbol, size: 124, prominent: true).rotationEffect(.degrees(-8))
-            VStack(spacing: 6) {
-                Capsule().frame(width: 29, height: 5)
-                Capsule().frame(width: 21, height: 5)
-            }.rotationEffect(.degrees(-32)).offset(x: -64, y: -31)
-            Capsule().frame(width: 16, height: 4).rotationEffect(.degrees(-35)).offset(x: 64, y: 46)
-        }.foregroundStyle(EditorialTheme.ink).frame(width: 162, height: 148).accessibilityHidden(true)
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.50, weight: .semibold))
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(iconColor)
+                .frame(width: size, height: size)
+                .background(fill, in: RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
+                .shadow(
+                    color: elevatedShadow ? AppTheme.ink.opacity(0.10) : .clear,
+                    radius: elevatedShadow ? 14 : 0,
+                    y: elevatedShadow ? 8 : 0
+                )
+                .shadow(
+                    color: elevatedShadow ? fill.opacity(state.isFinished ? 0.16 : 0.28) : .clear,
+                    radius: elevatedShadow ? 6 : 0,
+                    y: elevatedShadow ? 3 : 0
+                )
+                .rotationEffect(.degrees(-8))
+                .overlay(alignment: .bottomTrailing) {
+                    if state.isFinished {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 16 * scale, weight: .bold))
+                            .foregroundStyle(state == .completed ? AppTheme.accent : .white)
+                            .frame(width: badgeSize, height: badgeSize)
+                            .background(AppTheme.ink, in: Circle())
+                            .overlay(Circle().stroke(elevatedShadow ? EditorialTheme.sage : AppTheme.background, lineWidth: 3.5 * scale))
+                            .offset(x: 6 * scale, y: 4 * scale)
+                    }
+                }
+            VStack(spacing: 5.5 * scale) {
+                Capsule().frame(width: 27 * scale, height: 4.5 * scale)
+                Capsule().frame(width: 19 * scale, height: 4.5 * scale)
+            }.rotationEffect(.degrees(-32)).offset(x: -66 * scale, y: -35 * scale)
+            if !state.isFinished {
+                Capsule()
+                    .frame(width: 16 * scale, height: 4 * scale)
+                    .rotationEffect(.degrees(-35))
+                    .offset(x: 65 * scale, y: 46 * scale)
+            }
+        }
+        .foregroundStyle(EditorialTheme.ink)
+        .frame(width: 158 * scale, height: 150 * scale)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct HomeCarbonActionLabel: View {
+    let title: String
+    var subtitle: String? = nil
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        HStack(spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                Text(title)
+                    .font(.body.weight(.bold))
+                    .tracking(-0.2)
+                    .foregroundStyle(.white)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Color(red: 0.722, green: 0.753, blue: 0.784))
+                }
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "arrow.right")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(EditorialTheme.lime)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .background(EditorialTheme.ink, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .opacity(isEnabled ? 1 : 0.4)
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+private struct HomeAddWorkoutCardLabel: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "plus")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(EditorialTheme.ink)
+                .frame(width: 36, height: 36)
+                .background(EditorialTheme.paper, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(EditorialTheme.ink)
+                Text("力量 · 有氧 · 跳绳")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(EditorialTheme.muted)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(EditorialTheme.muted)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .frame(maxWidth: .infinity, minHeight: 62)
+        .background(EditorialTheme.sage, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+private struct HomeWeeklyProgressStrip: View {
+    let progress: HomeWeeklyTrainingProgress
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private static let emptyTrack = Color(red: 0.910, green: 0.929, blue: 0.945)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    leftSummary
+                    rightSummary
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    leftSummary
+                    Spacer(minLength: 8)
+                    rightSummary
+                }
+            }
+            segmentTrack
+        }
+        .padding(.horizontal, 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("训练-本周进度")
+    }
+
+    private var leftSummary: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text("本周训练")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(EditorialTheme.ink)
+            Text("\(progress.completedCount)")
+                .font(.caption.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(EditorialTheme.ink)
+            Text("/ \(progress.totalCount) 练")
+                .font(.caption.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(EditorialTheme.muted)
+        }
+    }
+
+    private var rightSummary: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            if progress.consecutiveDays > 0 {
+                Text("已连续 \(progress.consecutiveDays) 天")
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(EditorialTheme.ink)
+                Text("·")
+                    .font(.caption)
+                    .foregroundStyle(EditorialTheme.muted)
+                    .accessibilityHidden(true)
+            }
+            Text(progress.remainingCount > 0 ? "剩 \(progress.remainingCount) 练" : "本周已练满")
+                .font(.caption.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(EditorialTheme.muted)
+        }
+    }
+
+    @ViewBuilder private var segmentTrack: some View {
+        if progress.totalCount <= 10 {
+            HStack(spacing: 6) {
+                ForEach(0..<progress.totalCount, id: \.self) { index in
+                    Capsule()
+                        .fill(index < progress.completedCount ? EditorialTheme.ink : Self.emptyTrack)
+                        .frame(height: 5)
+                }
+            }
+            .accessibilityHidden(true)
+        } else {
+            HomeCompletionProgressBar(
+                fraction: Double(progress.completedCount) / Double(max(1, progress.totalCount)),
+                color: EditorialTheme.ink
+            )
+        }
     }
 }
 
@@ -177,6 +503,7 @@ private struct TrainingDatePresentation {
     let number: String
     let isToday: Bool
     let isSelected: Bool
+    let isRestDay: Bool
     let symbolName: String?
     let showsFutureDot: Bool
     let accessibilityLabel: String
@@ -261,16 +588,26 @@ private final class TrainingDateTile: UIView {
         let fontTraits = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
             ? UITraitCollection(preferredContentSizeCategory: .extraExtraExtraLarge) : traitCollection
         let caption = UIFont.preferredFont(forTextStyle: .caption2, compatibleWith: fontTraits)
+        let restColor = UIColor(red: 0.580, green: 0.616, blue: 0.651, alpha: 1.0)
         weekday.font = day.isToday ? .systemFont(ofSize: caption.pointSize, weight: .bold) : caption
         weekday.text = day.isToday ? "今" : day.weekday
-        weekday.textColor = UIColor(day.isToday ? EditorialTheme.ink : EditorialTheme.muted)
+        weekday.textColor = day.isToday
+            ? UIColor(EditorialTheme.ink)
+            : (day.isRestDay ? restColor : UIColor(EditorialTheme.muted))
         number.font = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: fontTraits)
         number.text = day.number
-        number.textColor = UIColor(EditorialTheme.ink)
-        badge.backgroundColor = day.isSelected ? UIColor(EditorialTheme.lime) : .clear
+        number.textColor = (day.isRestDay && !day.isSelected && !day.isToday) ? restColor : UIColor(EditorialTheme.ink)
+        badge.layer.borderWidth = 0
+        if day.isSelected {
+            badge.backgroundColor = UIColor(EditorialTheme.lime)
+        } else if day.isToday {
+            badge.backgroundColor = UIColor(EditorialTheme.sage)
+        } else {
+            badge.backgroundColor = .clear
+        }
         if day.showsFutureDot {
-            feedback.image = UIImage(systemName: "circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 4))
-            feedback.tintColor = UIColor(EditorialTheme.muted)
+            feedback.image = UIImage(systemName: "circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 5))
+            feedback.tintColor = UIColor(EditorialTheme.ink)
         } else {
             feedback.image = day.symbolName.flatMap { UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: 10)) }
             feedback.tintColor = UIColor(EditorialTheme.ink)
@@ -612,9 +949,24 @@ struct EditorialTrainingHomeView: View {
         }
         let visibleCount = visibleLocalEntries.count + watch.completed.count
         let isFutureSelectedDay = selection.selectedLocalDay > selection.todayLocalDay
+        let weeklyProgress = HomeWeeklyTrainingProgress(
+            selectedLocalDay: selection.selectedLocalDay,
+            todayLocalDay: selection.todayLocalDay,
+            schedules: schedules,
+            sessions: sessions,
+            jumpRopeEntries: rope,
+            watchRideDays: Set(cycling.rides.map(\.localDay)),
+            excludedScheduleIDs: retired,
+            timeZone: selection.timeZone
+        )
         return ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                weekStrip(effectiveSchedules: currentEffectiveSchedules, progress: currentProgress, excludedIDs: retired)
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 10) {
+                    weekStrip(effectiveSchedules: currentEffectiveSchedules, progress: currentProgress, excludedIDs: retired)
+                    if weeklyProgress.isVisible {
+                        HomeWeeklyProgressStrip(progress: weeklyProgress)
+                    }
+                }
                 if !watch.completed.isEmpty || visibleCount > 1 {
                     if visibleCount > 1 {
                         HStack(alignment: .firstTextBaseline) {
@@ -630,66 +982,97 @@ struct EditorialTrainingHomeView: View {
                     ForEach(watch.completed) { entry in watchRideCard(entry) }
                 } else if let active = currentActive {
                     let cardio = CardioWorkoutPresentation.actual(active, exercises: loadedDaySessionExercises, logs: loadedDaySetLogs)
-                    hero(title: active.templateName, status: "进行中", value: "", statusIcon: "play.circle",
-                         exerciseCount: cardio == nil ? loadedDaySessionExercises.filter { $0.sessionID == active.id }.count : nil,
-                         setCount: cardio == nil ? currentProgress[active.id]?.total : nil, cardio: cardio)
-                    if let schedule = currentEffectiveSchedules.first(where: { $0.id == active.scheduledWorkoutID }) {
-                        planActions(schedule) {
-                            Button { activeID = active.id; showActive = true } label: { actionLabel("继续") }
-                                .accessibilityLabel("继续训练").accessibilityIdentifier("继续训练")
+                    let linkedSchedule = currentEffectiveSchedules.first(where: { $0.id == active.scheduledWorkoutID })
+                    let category = cardio == nil ? "力量训练" : (cardio?.symbolName == "figure.outdoor.cycle" ? "户外骑行" : "有氧运动")
+                    VStack(spacing: 14) {
+                        homeBreakoutCard(
+                            title: active.templateName,
+                            category: category,
+                            status: "进行中",
+                            statusIcon: "play.circle",
+                            exerciseCount: cardio == nil ? loadedDaySessionExercises.filter { $0.sessionID == active.id }.count : nil,
+                            setCount: cardio == nil ? currentProgress[active.id]?.total : nil,
+                            cardio: cardio,
+                            completionState: .active,
+                            planSchedule: linkedSchedule
+                        )
+                        Button { activeID = active.id; showActive = true } label: {
+                            HomeCarbonActionLabel(title: "继续训练")
                         }
-                    } else {
-                        Button { activeID = active.id; showActive = true } label: { EditorialPrimary(title: "继续", icon: "play.fill") }
-                            .accessibilityLabel("继续训练").accessibilityIdentifier("继续训练")
+                        .accessibilityLabel("继续训练").accessibilityIdentifier("继续训练")
                     }
                 } else if currentSummary.hasActualRecords {
                     actualCard(summary: currentSummary, effectiveSchedules: currentEffectiveSchedules, progress: currentProgress)
                 } else if let planned = currentPlanned {
                     let cardio = CardioWorkoutPresentation.plan(planned)
-                    hero(title: planned.templateName, status: "待练", value: "",
-                         exerciseCount: cardio == nil && !planned.planSnapshot.isEmpty ? planned.planSnapshot.count : nil,
-                         setCount: cardio == nil && !planned.planSnapshot.isEmpty ? planned.planSnapshot.reduce(0) { $0 + $1.targetSets } : nil,
-                         cardio: cardio, presentation: TrainingWorkoutPresentation.upcoming(planned))
-                    planActions(planned) {
-                    if cardio != nil {
-                        if !isFutureSelectedDay {
-                            Button { recordingCardioEarly = false; recordingCardio = planned } label: { actionLabel("记录完成") }
+                    let isRope = TrainingDateMenuService.isJumpRope(planned, links: programLinks, revisions: programRevisions, exercises: catalog)
+                    let category = cardio == nil
+                        ? (isRope ? "跳绳" : "力量训练")
+                        : (cardio?.symbolName == "figure.outdoor.cycle" ? "户外骑行" : "有氧运动")
+                    VStack(spacing: 14) {
+                        homeBreakoutCard(
+                            title: planned.templateName,
+                            category: category,
+                            status: "待练",
+                            statusIcon: "clock",
+                            exerciseCount: cardio == nil && !isRope && !planned.planSnapshot.isEmpty ? planned.planSnapshot.count : nil,
+                            setCount: cardio == nil && !isRope && !planned.planSnapshot.isEmpty ? planned.planSnapshot.reduce(0) { $0 + $1.targetSets } : nil,
+                            cardio: cardio,
+                            presentation: TrainingWorkoutPresentation.upcoming(planned),
+                            completionState: .pending,
+                            planSchedule: planned
+                        )
+                        if cardio != nil {
+                            if !isFutureSelectedDay {
+                                Button { recordingCardioEarly = false; recordingCardio = planned } label: {
+                                    HomeCarbonActionLabel(title: "记录完成")
+                                }
                                 .accessibilityIdentifier("训练-记录有氧")
-                        } else {
-                            Button { recordingCardioEarly = true; recordingCardio = planned } label: { actionLabel("提前记录") }
+                            } else {
+                                Button { recordingCardioEarly = true; recordingCardio = planned } label: {
+                                    HomeCarbonActionLabel(title: "提前记录", subtitle: "计入今天")
+                                }
                                 .accessibilityLabel("提前到今天记录")
                                 .accessibilityIdentifier("训练-提前记录有氧")
-                        }
-                    } else if TrainingDateMenuService.isJumpRope(planned, links: programLinks, revisions: programRevisions, exercises: catalog) {
-                        NavigationLink { TrainingDateMenuView(localDay: selection.selectedLocalDay) } label: {
-                            actionLabel("打开菜单")
-                        }.accessibilityIdentifier("训练-打开跳绳菜单")
-                    } else if isFutureSelectedDay {
-                        Button { prepareEarlyStart(planned) } label: { actionLabel(starting ? "准备中…" : "提前开练") }
+                            }
+                        } else if isRope {
+                            NavigationLink { TrainingDateMenuView(localDay: selection.selectedLocalDay) } label: {
+                                HomeCarbonActionLabel(title: "打开菜单")
+                            }.accessibilityIdentifier("训练-打开跳绳菜单")
+                        } else if isFutureSelectedDay {
+                            Button { prepareEarlyStart(planned) } label: {
+                                HomeCarbonActionLabel(title: starting ? "准备中…" : "提前开练", subtitle: starting ? nil : "计入今天")
+                            }
                             .disabled(starting)
                             .accessibilityLabel("提前到今天开练")
                             .accessibilityIdentifier("训练-提前开始")
-                    } else {
-                        Button { start(planned) } label: { actionLabel(starting ? "准备中…" : "开始") }.disabled(starting).accessibilityLabel("开始训练")
-                    }
-                    }
-                    if selection.selectedLocalDay < selection.todayLocalDay,
-                       manageablePastPlanIDs.contains(planned.id) {
-                        Button { reschedulingPastPlan = planned } label: {
-                            Label("调整训练日期", systemImage: "calendar.badge.clock")
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(EditorialTheme.muted)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .contentShape(Rectangle())
-                        }.accessibilityIdentifier("训练-调整过去计划日期")
+                        } else {
+                            Button { start(planned) } label: {
+                                HomeCarbonActionLabel(title: starting ? "准备中…" : "开始训练")
+                            }
+                            .disabled(starting)
+                            .accessibilityLabel("开始训练")
+                        }
+                        if selection.selectedLocalDay < selection.todayLocalDay,
+                           manageablePastPlanIDs.contains(planned.id) {
+                            Button { reschedulingPastPlan = planned } label: {
+                                Label("调整训练日期", systemImage: "calendar.badge.clock")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(EditorialTheme.muted)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }.accessibilityIdentifier("训练-调整过去计划日期")
+                        }
                     }
                 } else if let entry = localEntries.first {
                     dayEntryCard(entry, progress: currentProgress, isFutureDay: isFutureSelectedDay)
                 } else {
-                    hero(title: "准备开练", status: "暂无安排", value: "", statusIcon: "calendar")
-                    NavigationLink { TrainingDateMenuView(localDay: selection.selectedLocalDay) } label: {
-                        EditorialPrimary(title: "安排训练", icon: "plus")
-                    }.accessibilityIdentifier("安排今天训练")
+                    VStack(spacing: 14) {
+                        homeEmptyCard()
+                        NavigationLink { TrainingDateMenuView(localDay: selection.selectedLocalDay) } label: {
+                            HomeCarbonActionLabel(title: "安排训练")
+                        }.accessibilityIdentifier("安排今天训练")
+                    }
                 }
                 ForEach(watch.toReview) { entry in watchRideCard(entry) }
                 Menu {
@@ -699,9 +1082,10 @@ struct EditorialTrainingHomeView: View {
                     Button("添加有氧运动") { addingCardio = true }
                     Button("添加跳绳") { addingRope = true }
                 } label: {
-                    Label(selection.selectedLocalDay == selection.todayLocalDay ? "添加今天的运动" : "添加当天运动", systemImage: "plus")
-                        .font(.caption).foregroundStyle(EditorialTheme.muted).frame(maxWidth: .infinity, minHeight: 44)
-                }.accessibilityIdentifier("训练-添加当天运动")
+                    HomeAddWorkoutCardLabel(title: selection.selectedLocalDay == selection.todayLocalDay ? "添加今天的运动" : "添加当天运动")
+                }
+                .padding(.top, 4)
+                .accessibilityIdentifier("训练-添加当天运动")
                 ForEach(otherDayActiveSessions) { session in
                     Button { activeID = session.id; showActive = true } label: {
                         EditorialRow(title: session.templateName, subtitle: "其他日期 · 继续训练", icon: "play.circle")
@@ -716,7 +1100,7 @@ struct EditorialTrainingHomeView: View {
                 if !upcoming.isEmpty {
                     upcomingTimeline(Array(upcoming.prefix(2)))
                 }
-            }.padding(.horizontal, 23).padding(.top, 12).padding(.bottom, 18)
+            }.padding(.horizontal, AppTheme.pageMargin).padding(.top, 12).padding(.bottom, 22)
         }
 
         #if DEBUG
@@ -734,12 +1118,15 @@ struct EditorialTrainingHomeView: View {
                 NavigationLink {
                     TrainingDateMenuView(localDay: selection.selectedLocalDay)
                 } label: {
-                    HStack(spacing: 7) {
+                    HStack(spacing: 6) {
                         Text(selection.selectedDate, format: .dateTime.month().day())
-                            .font(.subheadline.weight(.semibold))
+                            .font(.headline.weight(.bold)).tracking(-0.3)
                         Text(selection.selectedDate, format: .dateTime.weekday())
-                            .font(.caption).foregroundStyle(EditorialTheme.muted)
-                        Image(systemName: "chevron.down").font(.caption2).accessibilityHidden(true)
+                            .font(.footnote.weight(.medium)).foregroundStyle(EditorialTheme.muted)
+                        Image(systemName: "chevron.down")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(EditorialTheme.muted)
+                            .accessibilityHidden(true)
                     }
                     .frame(minHeight: 44).contentShape(Rectangle())
                     .accessibilityElement(children: .combine)
@@ -747,16 +1134,28 @@ struct EditorialTrainingHomeView: View {
                 }.accessibilityIdentifier("训练-日期菜单").accessibilityHint("打开这一天的训练菜单")
                 Spacer(minLength: 0)
                 if selection.selectedLocalDay != selection.todayLocalDay || !isTodayVisible {
-                    Button("今天") { selection.refresh(reason: .explicitToday) }
-                        .font(.caption.bold()).frame(minWidth: 44, minHeight: 44)
-                        .accessibilityIdentifier("训练-回到今天")
+                    Button { selection.refresh(reason: .explicitToday) } label: {
+                        Text("回今天")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(EditorialTheme.ink)
+                            .padding(.horizontal, 13)
+                            .frame(minHeight: 32)
+                            .background(EditorialTheme.sage, in: Capsule())
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("回到今天")
+                    .accessibilityIdentifier("训练-回到今天")
                 }
                 NavigationLink { ScheduleView().legacyTrainingScreen() } label: {
-                    Text("日程").font(.caption.weight(.medium)).frame(minWidth: 44, minHeight: 44)
+                    Text("日程")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(EditorialTheme.ink)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                         .contentShape(Rectangle())
                 }.accessibilityLabel("训练日程").accessibilityIdentifier("训练-日程")
             }
-            .padding(.horizontal, 23).padding(.vertical, 6)
+            .padding(.horizontal, AppTheme.pageMargin).padding(.vertical, 6)
             .background(EditorialTheme.paper.ignoresSafeArea(edges: .top))
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }.editorialPage().buttonStyle(.plain).toolbar(.hidden, for: .navigationBar)
@@ -844,20 +1243,28 @@ struct EditorialTrainingHomeView: View {
     }
     #endif
 
-    private func entryHeader(category: String, title: String, symbol: String) -> some View {
+    private func entryHeader(category: String, title: String, symbol: String, state: HomeCompletionVisualState = .pending) -> some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(category).font(.caption).foregroundStyle(EditorialTheme.muted)
                 Text(title).font(.title.bold()).tracking(-0.7).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            SprintIcon(systemName: symbol, size: 48, prominent: true)
+            HomeWorkoutBadge(symbol: symbol, state: state)
         }
     }
 
-    @ViewBuilder private func entryStatus(_ text: String, symbol: String, schedule: ScheduledWorkout?) -> some View {
-        let status = Label(text, systemImage: symbol).font(.caption).foregroundStyle(EditorialTheme.muted)
-            .padding(.horizontal, 9).padding(.vertical, 5).background(EditorialTheme.sage, in: Capsule())
+    @ViewBuilder private func entryStatus(
+        _ text: String,
+        symbol: String,
+        state: HomeCompletionVisualState = .pending,
+        schedule: ScheduledWorkout?
+    ) -> some View {
+        let status = Label(text, systemImage: symbol)
+            .font(.caption.weight(state.isFinished ? .semibold : .medium))
+            .foregroundStyle(state.pillForeground)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(state.pillBackground, in: Capsule())
         if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 6) {
                 status
@@ -874,8 +1281,11 @@ struct EditorialTrainingHomeView: View {
 
     private func entryPlanLink(_ schedule: ScheduledWorkout) -> some View {
         NavigationLink { savedPlan(schedule) } label: {
-            Label("查看计划", systemImage: "chevron.right").labelStyle(.titleAndIcon)
-                .font(.caption).foregroundStyle(EditorialTheme.muted).frame(minHeight: 44)
+            HStack(spacing: 3) {
+                Text("查看计划")
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).accessibilityHidden(true)
+            }
+            .font(.caption).foregroundStyle(EditorialTheme.muted).frame(minHeight: 44)
         }.accessibilityIdentifier("训练-查看计划-" + schedule.id.uuidString)
     }
 
@@ -883,6 +1293,47 @@ struct EditorialTrainingHomeView: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(value).font(.title.bold().italic()).monospacedDigit()
             Text(label).font(.caption).foregroundStyle(EditorialTheme.muted)
+        }
+    }
+
+    private func entryCompletionMetric(_ count: TrainingWorkSetProgress, state: HomeCompletionVisualState) -> some View {
+        let fraction = count.completionFraction ?? 1
+        let percent = Int((fraction * 100).rounded())
+        let unitLabel = state == .partial ? "组已记录" : "组已完成"
+        return VStack(alignment: .leading, spacing: 8) {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(count.completed) / \(count.total)")
+                        .font(.title.bold().italic())
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(unitLabel).font(.caption).foregroundStyle(EditorialTheme.muted)
+                        if count.total > 0 {
+                            Text("\(percent)%")
+                                .font(.caption.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(state.accentColor)
+                        }
+                    }
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("\(count.completed) / \(count.total)").font(.title.bold().italic()).monospacedDigit()
+                    Text(unitLabel).font(.caption).foregroundStyle(EditorialTheme.muted)
+                    Spacer(minLength: 8)
+                    if count.total > 0 {
+                        Text("\(percent)%")
+                            .font(.caption.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(state.accentColor)
+                    }
+                }
+            }
+            if count.total > 0 {
+                HomeCompletionProgressBar(fraction: fraction, color: state.accentColor)
+            }
         }
     }
 
@@ -897,22 +1348,29 @@ struct EditorialTrainingHomeView: View {
                 let cardio = CardioWorkoutPresentation.plan(schedule)
                 let display = TrainingWorkoutPresentation.upcoming(schedule)
                 let isRope = TrainingDateMenuService.isJumpRope(schedule, links: programLinks, revisions: programRevisions, exercises: catalog)
+                let symbol = cardio?.symbolName ?? display.symbolName
+                let visualState: HomeCompletionVisualState = switch schedule.status {
+                case .planned: .pending
+                case .inProgress: .active
+                case .completed: .completed
+                case .skipped: .skipped
+                }
                 entryHeader(category: cardio == nil ? (isRope ? "跳绳" : "力量训练") :
                     (cardio?.symbolName == "figure.outdoor.cycle" ? "户外骑行" : "有氧运动"),
-                    title: cardio?.title ?? display.title, symbol: cardio?.symbolName ?? display.symbolName)
+                    title: cardio?.title ?? display.title, symbol: symbol, state: visualState)
                 let statusText: String = switch schedule.status {
                 case .planned: "待开始"
                 case .inProgress: "进行中"
-                case .completed: "安排已完成"
+                case .completed: "已完成"
                 case .skipped: "已跳过"
                 }
                 let statusSymbol: String = switch schedule.status {
                 case .planned: "clock"
                 case .inProgress: "play.circle"
-                case .completed: "checkmark.circle"
+                case .completed: "checkmark.circle.fill"
                 case .skipped: "forward.end.circle"
                 }
-                entryStatus(statusText, symbol: statusSymbol, schedule: schedule)
+                entryStatus(statusText, symbol: statusSymbol, state: visualState, schedule: schedule)
                 if let cardio {
                     Text(cardio.durationSeconds == nil ? "计划时长未定" : "计划 " + cardio.durationLabel)
                         .font(.caption).foregroundStyle(EditorialTheme.muted)
@@ -923,7 +1381,9 @@ struct EditorialTrainingHomeView: View {
                     }
                 }
                 if cardio != nil && schedule.status != .planned {
-                    NavigationLink { savedPlan(schedule) } label: { EditorialPrimary(title: "查看安排", icon: "list.bullet") }
+                    NavigationLink { savedPlan(schedule) } label: {
+                        EditorialCompletedAction(title: "查看安排", state: visualState)
+                    }
                 } else if cardio != nil {
                     if !isFutureDay {
                         Button { recordingCardioEarly = false; recordingCardio = schedule } label: {
@@ -934,12 +1394,12 @@ struct EditorialTrainingHomeView: View {
                                     .background(.white, in: RoundedRectangle(cornerRadius: 14))
                                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.line, lineWidth: 1))
                             } else {
-                                EditorialPrimary(title: "记录有氧", icon: "checkmark")
+                                EditorialPrimary(title: "记录有氧", icon: cardio?.symbolName ?? "figure.indoor.cycle")
                             }
                         }.accessibilityIdentifier("训练-记录有氧-" + schedule.id.uuidString)
                     } else {
                         Button { recordingCardioEarly = true; recordingCardio = schedule } label: {
-                            EditorialPrimary(title: "提前到今天记录", icon: "checkmark")
+                            EditorialPrimary(title: "提前到今天记录", icon: cardio?.symbolName ?? "figure.indoor.cycle")
                         }.accessibilityIdentifier("训练-提前记录有氧-" + schedule.id.uuidString)
                     }
                 } else if isRope {
@@ -952,7 +1412,9 @@ struct EditorialTrainingHomeView: View {
                     Button { start(schedule) } label: { EditorialPrimary(title: "开始力量训练", icon: "play.fill") }.disabled(starting)
                         .accessibilityIdentifier("训练-开始-" + schedule.id.uuidString)
                 } else {
-                    NavigationLink { savedPlan(schedule) } label: { EditorialPrimary(title: "查看安排", icon: "list.bullet") }
+                    NavigationLink { savedPlan(schedule) } label: {
+                        EditorialCompletedAction(title: "查看安排", state: visualState)
+                    }
                 }
                 if schedule.status == .planned, selection.selectedLocalDay < selection.todayLocalDay,
                    manageablePastPlanIDs.contains(schedule.id) {
@@ -968,9 +1430,21 @@ struct EditorialTrainingHomeView: View {
                 let cardio = CardioWorkoutPresentation.actual(session, exercises: loadedDaySessionExercises, logs: loadedDaySetLogs)
                 let ownExercises = loadedDaySessionExercises.filter { $0.sessionID == session.id }
                 let isActive = session.status == .inProgress
+                let setCount = progress[session.id]
+                let isPartial = !isActive && cardio == nil && (setCount.map { $0.total > 0 && $0.completed < $0.total } ?? false)
+                let visualState: HomeCompletionVisualState = isActive ? .active : (isPartial ? .partial : .completed)
+                let sportSymbol = cardio?.symbolName
+                    ?? linked.map { TrainingWorkoutPresentation.upcoming($0).symbolName }
+                    ?? TrainingWorkoutPresentation.upcoming(session.templateName).symbolName
                 entryHeader(category: cardio == nil ? "力量训练" : (cardio?.symbolName == "figure.outdoor.cycle" ? "户外骑行" : "有氧运动"),
-                    title: cardio?.title ?? TrainingWorkoutPresentation.title(session.templateName), symbol: cardio?.symbolName ?? "dumbbell")
-                entryStatus(isActive ? "进行中" : "已记录", symbol: isActive ? "play.circle" : "checkmark.circle", schedule: linked)
+                    title: cardio?.title ?? TrainingWorkoutPresentation.title(session.templateName),
+                    symbol: sportSymbol, state: visualState)
+                entryStatus(
+                    isActive ? "进行中" : (isPartial ? "已记录" : "已完成"),
+                    symbol: isActive ? "play.circle" : (isPartial ? "circle.lefthalf.filled" : "checkmark.circle.fill"),
+                    state: visualState,
+                    schedule: linked
+                )
                 if let cardio {
                     Text(cardio.label).font(.caption).foregroundStyle(EditorialTheme.muted)
                 } else if isActive {
@@ -978,32 +1452,36 @@ struct EditorialTrainingHomeView: View {
                         entryMetric(String(format: "%02d", ownExercises.count), label: "计划动作")
                         entryMetric(String(format: "%02d", progress[session.id]?.total ?? 0), label: "计划组数")
                     }
-                } else if let count = progress[session.id] {
-                    entryMetric("\(count.completed) / \(count.total)", label: "组已记录")
+                } else if let count = setCount {
+                    entryCompletionMetric(count, state: visualState)
                 }
                 if isActive {
                     Button { activeID = session.id; showActive = true } label: { EditorialPrimary(title: cardio == nil ? "继续力量训练" : "继续训练", icon: "play.fill") }
                         .accessibilityIdentifier("训练-继续-" + session.id.uuidString)
                 } else {
-                    NavigationLink { actualDestination(.session(session)) } label: { EditorialPrimary(title: "查看记录", icon: "checkmark.circle") }
-                        .accessibilityIdentifier("训练-查看记录-" + session.id.uuidString)
+                    NavigationLink { actualDestination(.session(session)) } label: {
+                        EditorialCompletedAction(title: "查看记录", state: visualState)
+                    }.accessibilityIdentifier("训练-查看记录-" + session.id.uuidString)
                 }
             case .jumpRope(let record, let linked):
-                entryHeader(category: "跳绳", title: "跳绳", symbol: "figure.jumprope")
-                entryStatus("已记录", symbol: "checkmark.circle", schedule: linked)
+                entryHeader(category: "跳绳", title: "跳绳", symbol: "figure.jumprope", state: .completed)
+                entryStatus("已完成", symbol: "checkmark.circle.fill", state: .completed, schedule: linked)
                 Text(record.displaySummary).font(.caption).foregroundStyle(EditorialTheme.muted)
-                NavigationLink { actualDestination(.rope(record)) } label: { EditorialPrimary(title: "查看记录", icon: "checkmark.circle") }
-                    .accessibilityIdentifier("训练-查看跳绳记录-" + record.id.uuidString)
+                NavigationLink { actualDestination(.rope(record)) } label: {
+                    EditorialCompletedAction(title: "查看记录", state: .completed)
+                }.accessibilityIdentifier("训练-查看跳绳记录-" + record.id.uuidString)
             }
         }.padding(20).background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
             .accessibilityElement(children: .contain).accessibilityIdentifier("训练-场次-" + entry.id)
     }
 
     private func watchRideCard(_ entry: HomeAppleWatchCycling.Entry) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            entryHeader(category: "Apple Watch", title: entry.ride.title, symbol: entry.ride.symbolName)
-            if entry.candidates.isEmpty {
-                entryStatus("已记录", symbol: "checkmark.circle", schedule: entry.linked?.schedule)
+        let isCompleted = entry.candidates.isEmpty
+        let visualState: HomeCompletionVisualState = isCompleted ? .completed : .pending
+        return VStack(alignment: .leading, spacing: 12) {
+            entryHeader(category: "Apple Watch", title: entry.ride.title, symbol: entry.ride.symbolName, state: visualState)
+            if isCompleted {
+                entryStatus("已完成", symbol: "checkmark.circle.fill", state: .completed, schedule: entry.linked?.schedule)
             } else {
                 Text("待确认是否为同一趟").font(.caption.weight(.medium)).foregroundStyle(EditorialTheme.muted)
             }
@@ -1011,8 +1489,11 @@ struct EditorialTrainingHomeView: View {
             Button {
                 selectedWatchRide = WatchRideSelection(id: entry.id, localDay: entry.ride.localDay)
             } label: {
-                EditorialPrimary(title: entry.candidates.isEmpty ? "查看骑行记录" : "核对手填记录",
-                    icon: entry.candidates.isEmpty ? "bicycle" : "arrow.triangle.merge")
+                if isCompleted {
+                    EditorialCompletedAction(title: "查看骑行记录", state: .completed)
+                } else {
+                    EditorialPrimary(title: "核对手填记录", icon: "arrow.triangle.merge")
+                }
             }.accessibilityIdentifier("训练-查看 Apple Watch 骑行-" + entry.id.uuidString)
         }
         .padding(20).background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
@@ -1126,33 +1607,6 @@ struct EditorialTrainingHomeView: View {
         } catch {
             watchRideError = error.localizedDescription
         }
-    }
-
-    private func actionLabel(_ title: String) -> some View {
-        HStack(spacing: 7) { Text(title); Image(systemName: "arrow.right").accessibilityHidden(true) }
-            .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-            .fixedSize(horizontal: true, vertical: false).padding(.horizontal, 12).padding(.vertical, 10)
-            .frame(minWidth: 90, minHeight: 56).contentShape(Rectangle())
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    }
-
-    private func planActions<Primary: View>(_ schedule: ScheduledWorkout, @ViewBuilder primary: () -> Primary) -> some View {
-        HStack(spacing: 0) {
-            NavigationLink { savedPlan(schedule) } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "list.bullet").font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(EditorialTheme.ink).frame(width: 36, height: 36)
-                        .background(EditorialTheme.lime, in: RoundedRectangle(cornerRadius: 11))
-                        .accessibilityHidden(true)
-                    Text("查看计划").foregroundStyle(.white)
-                }.font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 10).padding(.trailing, 12).padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).contentShape(Rectangle())
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            }.accessibilityIdentifier("训练-查看计划")
-            Color.white.opacity(0.3).frame(width: 1, height: 24).accessibilityHidden(true)
-            primary()
-        }.background(EditorialTheme.ink, in: RoundedRectangle(cornerRadius: 16))
     }
 
     private func savedPlan(_ schedule: ScheduledWorkout) -> some View {
@@ -1307,7 +1761,7 @@ struct EditorialTrainingHomeView: View {
             }, onTodayVisibilityChange: { isTodayVisible = $0 })
             .id(selection.timeZone.identifier)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .padding(.horizontal, -17)
+            .padding(.horizontal, -8)
     }
 
     private func weekDay(
@@ -1326,13 +1780,22 @@ struct EditorialTrainingHomeView: View {
         let statusLabel = status?.label ?? Self.emptyDayFeedback.label
         let feedbackSymbol = status?.feedbackSymbolName ?? Self.emptyDayFeedback.symbolName
         let usesRideBadge = hasWatchRide && (tone == .none || tone == .gray)
-        return TrainingDatePresentation(key: key, weekday: day.formatted(.dateTime.weekday(.narrow)),
-            number: String(dayNumber), isToday: today, isSelected: selected,
-            symbolName: usesRideBadge ? "checkmark.circle.fill" : status?.symbolName,
-            showsFutureDot: key > todayLocalDay && feedbackSymbol == "clock",
+        let resolvedSymbol = usesRideBadge ? "checkmark.circle.fill" : status?.symbolName
+        let showsDot = key > todayLocalDay && feedbackSymbol == "clock"
+        let isRestDay = resolvedSymbol == nil && !showsDot && !hasWatchRide
+        return TrainingDatePresentation(
+            key: key,
+            weekday: TrainingLocalDate.chineseNarrowWeekday(day, timeZone: calendar.timeZone),
+            number: String(dayNumber),
+            isToday: today,
+            isSelected: selected,
+            isRestDay: isRestDay,
+            symbolName: resolvedSymbol,
+            showsFutureDot: showsDot,
             accessibilityLabel: day.formatted(.dateTime.month().day().weekday()) + "，"
                 + (hasWatchRide ? (tone == .none ? "已记录骑行" : statusLabel + "，已记录骑行") : statusLabel),
-            onSelect: { selection.select(localDay: key) })
+            onSelect: { selection.select(localDay: key) }
+        )
     }
 
     private func upcomingTimeline(_ items: [ScheduledWorkout]) -> some View {
@@ -1386,77 +1849,304 @@ struct EditorialTrainingHomeView: View {
             .accessibilityHint("查看这条训练安排")
     }
 
-    private func hero(title: String, status: String, value: String, statusIcon: String = "clock", exerciseCount: Int? = nil, setCount: Int? = nil, cardio: CardioWorkoutSummary? = nil, actualMetric: HomeActualMetric? = nil, presentation display: TrainingWorkoutPresentation.Upcoming? = nil) -> some View {
-        let hasCount = value.contains("/")
+    private func homeBreakoutCard(
+        title: String,
+        category: String,
+        status: String,
+        statusIcon: String = "clock",
+        value: String = "",
+        exerciseCount: Int? = nil,
+        setCount: Int? = nil,
+        cardio: CardioWorkoutSummary? = nil,
+        actualMetric: HomeActualMetric? = nil,
+        presentation display: TrainingWorkoutPresentation.Upcoming? = nil,
+        completionState: HomeCompletionVisualState = .pending,
+        completionFraction: Double? = nil,
+        planSchedule: ScheduledWorkout? = nil,
+        actualRecord: HomeActualRecord? = nil
+    ) -> some View {
         let presentation = display ?? TrainingWorkoutPresentation.upcoming(title)
         let displayTitle = cardio?.title ?? presentation.title
-        return VStack(spacing: 18) {
-            SprintTrainingEmblem(symbol: display?.symbolName ?? cardio?.symbolName ?? presentation.symbolName)
-            VStack(spacing: 8) {
-                Text(displayTitle.isEmpty ? title : displayTitle).font(.title.bold()).tracking(-0.7).multilineTextAlignment(.center)
-                    .accessibilityIdentifier("训练-训练标题")
-                if cardio == nil, let detail = presentation.detail {
-                    Text(detail).font(.caption).foregroundStyle(EditorialTheme.muted)
-                        .multilineTextAlignment(.center)
-                        .accessibilityIdentifier("训练-训练副标题")
+        let emblemSymbol = cardio?.symbolName ?? display?.symbolName ?? presentation.symbolName
+        let upperContent = homeBreakoutUpperContent(
+            title: displayTitle.isEmpty ? title : displayTitle,
+            subtitle: cardio == nil ? presentation.detail : nil,
+            category: category,
+            status: status,
+            statusIcon: statusIcon,
+            value: value,
+            exerciseCount: exerciseCount,
+            setCount: setCount,
+            cardio: cardio,
+            actualMetric: actualMetric,
+            emblemSymbol: emblemSymbol,
+            completionState: completionState,
+            completionFraction: completionFraction
+        )
+        return VStack(alignment: .leading, spacing: 0) {
+            if let actualRecord {
+                NavigationLink { actualDestination(actualRecord) } label: {
+                    upperContent
                 }
-                HStack(spacing: 5) {
-                    Image(systemName: statusIcon).accessibilityHidden(true)
-                    Text(status).accessibilityIdentifier("训练-当天状态")
-                }.font(.caption).foregroundStyle(EditorialTheme.muted)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(EditorialTheme.sage, in: Capsule())
+            } else {
+                upperContent
             }
-            if case let .ropeCount(count)? = actualMetric {
-                VStack(spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(count.map(String.init) ?? "—")
-                            .font(.system(size: ropeCountSize, weight: .heavy, design: .rounded).italic())
-                            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
-                        if count != nil { Text("次").font(.subheadline).foregroundStyle(EditorialTheme.muted) }
+            if let planSchedule {
+                EditorialTheme.line
+                    .frame(height: 0.5)
+                    .padding(.horizontal, 20)
+                NavigationLink { savedPlan(planSchedule) } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: "list.bullet")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(EditorialTheme.ink)
+                            .accessibilityHidden(true)
+                        Text("查看计划")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(EditorialTheme.ink)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(EditorialTheme.muted)
+                            .accessibilityHidden(true)
                     }
-                    if count == nil { Text("次数未记录").font(.caption).foregroundStyle(EditorialTheme.muted) }
-                }.accessibilityElement(children: .ignore)
-                    .accessibilityLabel(count.map { "\($0) 次" } ?? "次数未记录")
-                    .accessibilityIdentifier("训练-跳绳指标")
-            } else if let cardio {
-                (dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .center, spacing: 8))
-                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 24))) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Image(systemName: "timer").font(.subheadline).foregroundStyle(EditorialTheme.muted).accessibilityHidden(true)
-                        Text(cardio.durationValue).font(.title.bold().italic()).monospacedDigit()
-                        Text(cardio.durationUnit).font(.caption).foregroundStyle(EditorialTheme.muted)
-                    }
-                    if let level = cardio.level {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text("Level").font(.caption).foregroundStyle(EditorialTheme.muted)
-                            Text(TrainingFormatters.weight(level)).font(.title.bold().italic()).monospacedDigit()
-                        }
-                    }
-                }.accessibilityElement(children: .ignore).accessibilityLabel(cardio.label)
-                    .accessibilityIdentifier("训练-有氧指标")
-            } else if hasCount {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: "checkmark.circle").font(.title3).accessibilityHidden(true)
-                    Text(value).font(.title.bold().italic()).monospacedDigit()
-                    Text("组已记录").font(.caption).foregroundStyle(EditorialTheme.muted)
+                    .padding(.horizontal, 20)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .contentShape(Rectangle())
                 }
-            } else if exerciseCount != nil || setCount != nil {
-                HStack(spacing: 24) {
-                    if let exerciseCount { heroMetric(exerciseCount, unit: "动作", icon: "dumbbell") }
-                    if let setCount { heroMetric(setCount, unit: "组", icon: "square.3.layers.3d") }
-                }
+                .accessibilityIdentifier("训练-查看计划")
             }
-        }.frame(maxWidth: .infinity).padding(.bottom, 9)
+        }
+        .background(EditorialTheme.sage, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(alignment: .topTrailing) {
+            if !dynamicTypeSize.isAccessibilitySize {
+                SprintTrainingEmblem(
+                    symbol: emblemSymbol,
+                    state: completionState,
+                    size: 118,
+                    elevatedShadow: true
+                )
+                .offset(x: 4, y: -22)
+                .allowsHitTesting(false)
+            }
+        }
+        .padding(.top, dynamicTypeSize.isAccessibilitySize ? 2 : 22)
     }
 
-    private func heroMetric(_ value: Int, unit: String, icon: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: icon).font(.subheadline).foregroundStyle(EditorialTheme.muted).accessibilityHidden(true)
-            Text(String(format: "%02d", value)).font(.title.bold().italic()).monospacedDigit()
-            Text(unit).font(.caption).foregroundStyle(EditorialTheme.muted)
+    private func homeBreakoutUpperContent(
+        title: String,
+        subtitle: String?,
+        category: String,
+        status: String,
+        statusIcon: String,
+        value: String,
+        exerciseCount: Int?,
+        setCount: Int?,
+        cardio: CardioWorkoutSummary?,
+        actualMetric: HomeActualMetric?,
+        emblemSymbol: String,
+        completionState: HomeCompletionVisualState,
+        completionFraction: Double?
+    ) -> some View {
+        let hasCount = value.contains("/")
+        return VStack(alignment: .leading, spacing: 14) {
+            if dynamicTypeSize.isAccessibilitySize {
+                HStack {
+                    statusPill(status: status, category: category, statusIcon: statusIcon, completionState: completionState)
+                    Spacer(minLength: 8)
+                    HomeWorkoutBadge(symbol: emblemSymbol, state: completionState, size: 52)
+                }
+            } else {
+                statusPill(status: status, category: category, statusIcon: statusIcon, completionState: completionState)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                    .font(.system(size: 32, weight: .bold))
+                    .tracking(-0.8)
+                    .foregroundStyle(EditorialTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("训练-训练标题")
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(EditorialTheme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("训练-训练副标题")
+                }
+            }
+
+            if case let .ropeCount(count)? = actualMetric {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(count.map(String.init) ?? "—")
+                            .font(.system(size: ropeCountSize, weight: .bold))
+                            .tracking(-1.6)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                            .foregroundStyle(EditorialTheme.ink)
+                        if count != nil {
+                            Text("次").font(.subheadline.weight(.semibold)).foregroundStyle(EditorialTheme.muted)
+                        }
+                    }
+                    if count == nil {
+                        Text("次数未记录").font(.caption).foregroundStyle(EditorialTheme.muted)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(count.map { "\($0) 次" } ?? "次数未记录")
+                .accessibilityIdentifier("训练-跳绳指标")
+            } else if let cardio {
+                (dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 18))) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(cardio.durationValue)
+                            .font(.system(size: 56, weight: .bold))
+                            .tracking(-2.0)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .foregroundStyle(EditorialTheme.ink)
+                        Text(cardio.durationUnit)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(EditorialTheme.muted)
+                    }
+                    if let level = cardio.level {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text("Level").font(.caption.weight(.medium)).foregroundStyle(EditorialTheme.muted)
+                            Text(TrainingFormatters.weight(level))
+                                .font(.title2.weight(.bold))
+                                .monospacedDigit()
+                                .foregroundStyle(EditorialTheme.ink)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(cardio.label)
+                .accessibilityIdentifier("训练-有氧指标")
+            } else if hasCount {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(value)
+                            .font(.system(size: 36, weight: .bold))
+                            .tracking(-1.0)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .foregroundStyle(EditorialTheme.ink)
+                        Text(completionState == .partial ? "组已记录" : "组已完成")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(EditorialTheme.muted)
+                        if let completionFraction, completionState.isFinished {
+                            Text("\(Int((min(1, max(0, completionFraction)) * 100).rounded()))%")
+                                .font(.caption.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(completionState.accentColor)
+                        }
+                    }
+                    if let completionFraction, completionState.isFinished {
+                        HomeCompletionProgressBar(fraction: completionFraction, color: completionState.accentColor)
+                            .frame(maxWidth: 190)
+                    }
+                }
+            } else if exerciseCount != nil || setCount != nil {
+                HStack(alignment: .firstTextBaseline, spacing: 20) {
+                    if let exerciseCount { heroMetric(exerciseCount, unit: "动作") }
+                    if let setCount { heroMetric(setCount, unit: "组") }
+                }
+            }
         }
+        .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 0 : 178, alignment: .leading)
+        .padding(.top, 22)
+        .padding(.bottom, 20)
+        .padding(.leading, 20)
+        .padding(.trailing, dynamicTypeSize.isAccessibilitySize ? 20 : 138)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private func statusPill(
+        status: String,
+        category: String,
+        statusIcon: String,
+        completionState: HomeCompletionVisualState
+    ) -> some View {
+        if completionState.isFinished {
+            HStack(spacing: 5) {
+                Image(systemName: statusIcon).accessibilityHidden(true)
+                Text(status).accessibilityIdentifier("训练-当天状态")
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(completionState.pillForeground)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5)
+            .background(completionState.pillBackground, in: Capsule())
+        } else {
+            HStack(spacing: 6) {
+                Text(status)
+                    .foregroundStyle(EditorialTheme.ink)
+                    .accessibilityIdentifier("训练-当天状态")
+                Rectangle()
+                    .fill(EditorialTheme.line)
+                    .frame(width: 0.75, height: 11)
+                    .accessibilityHidden(true)
+                Text(category)
+                    .foregroundStyle(EditorialTheme.muted)
+            }
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5)
+            .background(EditorialTheme.paper, in: Capsule())
+        }
+    }
+
+    private func heroMetric(_ value: Int, unit: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(String(format: "%02d", value))
+                .font(.system(size: 38, weight: .bold))
+                .tracking(-1.2)
+                .monospacedDigit()
+                .foregroundStyle(EditorialTheme.ink)
+            Text(unit)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(EditorialTheme.muted)
+        }
+    }
+
+    private func homeEmptyCard() -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("暂无安排")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(EditorialTheme.muted)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5)
+                    .background(EditorialTheme.paper, in: Capsule())
+                    .accessibilityIdentifier("训练-当天状态")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("准备开练")
+                        .font(.system(size: 30, weight: .bold))
+                        .tracking(-0.7)
+                        .foregroundStyle(EditorialTheme.ink)
+                        .accessibilityIdentifier("训练-训练标题")
+                    Text("今天没有已排课次，可随时安排或休息恢复")
+                        .font(.footnote)
+                        .foregroundStyle(EditorialTheme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "calendar")
+                .font(.system(size: 26, weight: .semibold))
+                .foregroundStyle(EditorialTheme.ink)
+                .frame(width: 56, height: 56)
+                .background(EditorialTheme.paper, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .accessibilityHidden(true)
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(EditorialTheme.sage, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
     private func actualCard(
@@ -1465,7 +2155,7 @@ struct EditorialTrainingHomeView: View {
         progress: [UUID: TrainingWorkSetProgress]
     ) -> some View {
         let records = HomeActualRecord.all(in: summary)
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 14) {
             if let first = records.first {
                 actualLink(first, featured: true, summary: summary, effectiveSchedules: effectiveSchedules, progress: progress)
             }
@@ -1483,39 +2173,60 @@ struct EditorialTrainingHomeView: View {
         progress: [UUID: TrainingWorkSetProgress]
     ) -> some View {
         if featured {
-            NavigationLink { actualDestination(record) } label: {
-                switch record {
-                case .session(let session):
-                    let count = progress[session.id]
-                    let cardio = CardioWorkoutPresentation.actual(session, exercises: loadedDaySessionExercises, logs: loadedDaySetLogs)
-                    hero(title: session.templateName, status: cardio == nil ? summary.feedback.label : "已完成",
-                        value: cardio == nil ? "\(count?.completed ?? 0) / \(count?.total ?? 0)" : "",
-                        statusIcon: summary.feedback.symbolName, cardio: cardio)
-                case .rope(let entry):
-                    hero(title: "跳绳", status: "已完成", value: "", statusIcon: "checkmark.circle",
-                        actualMetric: .ropeCount(entry.count))
-                }
-            }
-            if let schedule = effectiveSchedules.first(where: {
+            let linkedSchedule = effectiveSchedules.first(where: {
                 $0.id == record.scheduledWorkoutID
                     && TrainingScheduleDate.localDay($0, timeZone: selection.timeZone) == selection.selectedLocalDay
-            }) {
-                planActions(schedule) {
-                    NavigationLink { actualDestination(record) } label: { actionLabel("查看记录") }
-                        .accessibilityIdentifier(record.detailIdentifier)
-                }
-            } else {
+            })
+            switch record {
+            case .session(let session):
+                let count = progress[session.id]
+                let cardio = CardioWorkoutPresentation.actual(session, exercises: loadedDaySessionExercises, logs: loadedDaySetLogs)
+                let linked = effectiveSchedules.first(where: { $0.id == session.scheduledWorkoutID })
+                let presentation = linked.map { TrainingWorkoutPresentation.upcoming($0) }
+                    ?? TrainingWorkoutPresentation.upcoming(session.templateName)
+                let isPartial = cardio == nil && summary.feedback.isPartial
+                let visualState: HomeCompletionVisualState = isPartial ? .partial : .completed
+                let category = cardio == nil ? "力量训练" : (cardio?.symbolName == "figure.outdoor.cycle" ? "户外骑行" : "有氧运动")
+                homeBreakoutCard(
+                    title: session.templateName,
+                    category: category,
+                    status: isPartial ? summary.feedback.label : "已完成",
+                    statusIcon: isPartial ? "circle.lefthalf.filled" : "checkmark.circle.fill",
+                    value: cardio == nil ? "\(count?.completed ?? 0) / \(count?.total ?? 0)" : "",
+                    cardio: cardio,
+                    presentation: presentation,
+                    completionState: visualState,
+                    completionFraction: cardio == nil ? count?.completionFraction : nil,
+                    planSchedule: linkedSchedule,
+                    actualRecord: record
+                )
                 NavigationLink { actualDestination(record) } label: {
-                    EditorialPrimary(title: "查看记录", icon: "checkmark.circle")
-                }.accessibilityIdentifier(record.detailIdentifier)
+                    EditorialCompletedAction(title: "查看记录", state: visualState)
+                }
+                .accessibilityIdentifier(record.detailIdentifier)
+            case .rope(let entry):
+                homeBreakoutCard(
+                    title: "跳绳",
+                    category: "跳绳",
+                    status: "已完成",
+                    statusIcon: "checkmark.circle.fill",
+                    actualMetric: .ropeCount(entry.count),
+                    completionState: .completed,
+                    planSchedule: linkedSchedule,
+                    actualRecord: record
+                )
+                NavigationLink { actualDestination(record) } label: {
+                    EditorialCompletedAction(title: "查看记录", state: .completed)
+                }
+                .accessibilityIdentifier(record.detailIdentifier)
             }
         } else {
             NavigationLink { actualDestination(record) } label: {
                 switch record {
                 case .session(let session):
-                    EditorialRow(title: session.templateName, subtitle: "实际已记录", icon: "checkmark.circle")
+                    EditorialRow(title: session.templateName, subtitle: "已完成", icon: "checkmark.circle.fill")
                 case .rope(let entry):
-                    EditorialRow(title: "跳绳 · \(entry.count.map { "\($0)次" } ?? "次数未记录")", subtitle: "实际已记录", icon: "figure.jumprope")
+                    EditorialRow(title: "跳绳 · \(entry.count.map { "\($0)次" } ?? "次数未记录")", subtitle: "已完成", icon: "figure.jumprope")
                 }
             }.accessibilityIdentifier(record.detailIdentifier)
         }

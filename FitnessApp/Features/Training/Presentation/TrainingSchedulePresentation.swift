@@ -331,6 +331,143 @@ struct TrainingLocalDayEntries {
     }
 }
 
+/// Pure O(N) summary of the selected natural week's (Mon–Sun) scheduled/completed sessions
+/// and consecutive completed training days anchored at today. Rest days are excluded from segments.
+struct HomeWeeklyTrainingProgress: Equatable {
+    let completedCount: Int
+    let totalCount: Int
+    let consecutiveDays: Int
+
+    var remainingCount: Int { max(0, totalCount - completedCount) }
+    var isVisible: Bool { totalCount > 0 }
+
+    init(completedCount: Int, totalCount: Int, consecutiveDays: Int) {
+        self.completedCount = max(0, completedCount)
+        self.totalCount = max(self.completedCount, totalCount)
+        self.consecutiveDays = max(0, consecutiveDays)
+    }
+
+    init(
+        selectedLocalDay: String,
+        todayLocalDay: String,
+        schedules: [ScheduledWorkout],
+        sessions: [WorkoutSession],
+        jumpRopeEntries: [JumpRopeEntry] = [],
+        watchRideDays: Set<String> = [],
+        excludedScheduleIDs: Set<UUID> = [],
+        timeZone: TimeZone = .current
+    ) {
+        let calendar = TrainingLocalDate.gregorianCalendar(for: timeZone)
+        let weekDaySet: Set<String>
+        if let anchor = TrainingLocalDate.date(selectedLocalDay, timeZone: timeZone) {
+            let weekday = calendar.component(.weekday, from: anchor)
+            let mondayOffset = -((weekday + 5) % 7)
+            weekDaySet = Set((0..<7).compactMap { offset in
+                calendar.date(byAdding: .day, value: mondayOffset + offset, to: anchor)
+                    .map { TrainingLocalDate.key($0, timeZone: timeZone) }
+            })
+        } else {
+            weekDaySet = []
+        }
+
+        var seenSchedules = Set<UUID>()
+        var scheduleByID: [UUID: ScheduledWorkout] = [:]
+        var uniqueSchedules: [ScheduledWorkout] = []
+        uniqueSchedules.reserveCapacity(schedules.count)
+        for schedule in schedules where seenSchedules.insert(schedule.id).inserted {
+            scheduleByID[schedule.id] = schedule
+            uniqueSchedules.append(schedule)
+        }
+
+        var completed = 0
+        var total = 0
+        var weekRepresentedScheduleIDs = Set<UUID>()
+        var weekCompletedDays = Set<String>()
+        var allCompletedDays = watchRideDays
+
+        var seenSessions = Set<UUID>()
+        for session in sessions where session.status != .discarded && seenSessions.insert(session.id).inserted {
+            let linked = session.scheduledWorkoutID.flatMap { scheduleByID[$0] }
+            let day = TrainingHistoryDate.localDay(session, schedule: linked, timeZone: timeZone)
+            let isCompleted = session.status == .completed
+            if isCompleted { allCompletedDays.insert(day) }
+            if weekDaySet.contains(day) {
+                total += 1
+                if isCompleted {
+                    completed += 1
+                    weekCompletedDays.insert(day)
+                }
+                if let scheduleID = session.scheduledWorkoutID {
+                    weekRepresentedScheduleIDs.insert(scheduleID)
+                }
+            }
+        }
+
+        var seenRope = Set<UUID>()
+        for entry in jumpRopeEntries where seenRope.insert(entry.id).inserted {
+            let day: String
+            if let explicit = entry.trainingLocalDay {
+                day = explicit
+            } else if let id = entry.scheduledWorkoutID, let schedule = scheduleByID[id] {
+                day = TrainingScheduleDate.localDay(schedule, timeZone: timeZone)
+            } else {
+                day = TrainingLocalDate.key(entry.date, timeZone: timeZone)
+            }
+            allCompletedDays.insert(day)
+            if weekDaySet.contains(day) {
+                total += 1
+                completed += 1
+                weekCompletedDays.insert(day)
+                if let scheduleID = entry.scheduledWorkoutID {
+                    weekRepresentedScheduleIDs.insert(scheduleID)
+                }
+            }
+        }
+
+        for schedule in uniqueSchedules {
+            guard !excludedScheduleIDs.contains(schedule.id), schedule.status != .skipped else { continue }
+            let day = TrainingScheduleDate.localDay(schedule, timeZone: timeZone)
+            if schedule.status == .completed {
+                allCompletedDays.insert(day)
+            }
+            guard weekDaySet.contains(day), !weekRepresentedScheduleIDs.contains(schedule.id) else { continue }
+            total += 1
+            if schedule.status == .completed {
+                completed += 1
+                weekCompletedDays.insert(day)
+            }
+        }
+
+        for rideDay in watchRideDays where weekDaySet.contains(rideDay) && !weekCompletedDays.contains(rideDay) {
+            total += 1
+            completed += 1
+            weekCompletedDays.insert(rideDay)
+        }
+
+        var streak = 0
+        if let todayDate = TrainingLocalDate.date(todayLocalDay, timeZone: timeZone) {
+            let startDate: Date?
+            if allCompletedDays.contains(todayLocalDay) {
+                startDate = todayDate
+            } else if let yesterday = calendar.date(byAdding: .day, value: -1, to: todayDate),
+                      allCompletedDays.contains(TrainingLocalDate.key(yesterday, timeZone: timeZone)) {
+                startDate = yesterday
+            } else {
+                startDate = nil
+            }
+            if var cursor = startDate {
+                while streak < 3650, allCompletedDays.contains(TrainingLocalDate.key(cursor, timeZone: timeZone)) {
+                    streak += 1
+                    guard let prev = calendar.date(byAdding: .day, value: -1, to: cursor) else { break }
+                    cursor = prev
+                }
+            }
+        }
+
+        self.init(completedCount: completed, totalCount: total, consecutiveDays: streak)
+    }
+}
+
 /// Join only by explicit identity before filtering the month. A row never rewrites either entity.
 struct TrainingScheduleMonthContent {
     struct Day: Identifiable {

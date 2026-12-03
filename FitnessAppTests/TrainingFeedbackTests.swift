@@ -760,6 +760,119 @@ final class TrainingFeedbackTests: XCTestCase {
         XCTAssertEqual(schedule.plannedTimeZoneIdentifier, "Australia/Sydney")
     }
 
+    func testHomeWeeklyProgressCountsScheduledSessionsAndExcludesRestDays() {
+        let zone = TimeZone(identifier: "Asia/Shanghai")!
+        let doneDays = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"]
+        var schedules: [ScheduledWorkout] = []
+        var sessions: [WorkoutSession] = []
+        for day in doneDays {
+            let date = TrainingLocalDate.date(day, timeZone: zone)!
+            let plan = ScheduledWorkout(templateID: UUID(), templateName: "力量-\(day)", plannedDate: date, status: .completed)
+            plan.plannedLocalDay = day
+            schedules.append(plan)
+            let session = WorkoutSession(scheduledWorkoutID: plan.id, templateName: plan.templateName, plannedDate: date,
+                startedAt: date, completedAt: date.addingTimeInterval(3_600), status: .completed)
+            session.trainingLocalDay = day
+            sessions.append(session)
+        }
+        let friDate = TrainingLocalDate.date("2026-12-04", timeZone: zone)!
+        let friPlan = ScheduledWorkout(templateID: UUID(), templateName: "椭圆机", plannedDate: friDate, status: .planned)
+        friPlan.plannedLocalDay = "2026-12-04"
+        schedules.append(friPlan)
+
+        let progress = HomeWeeklyTrainingProgress(
+            selectedLocalDay: "2026-12-04",
+            todayLocalDay: "2026-12-03",
+            schedules: schedules,
+            sessions: sessions,
+            timeZone: zone
+        )
+        XCTAssertEqual(progress.completedCount, 4)
+        XCTAssertEqual(progress.totalCount, 5)
+        XCTAssertEqual(progress.remainingCount, 1)
+        XCTAssertEqual(progress.consecutiveDays, 4)
+        XCTAssertTrue(progress.isVisible)
+    }
+
+    func testHomeWeeklyProgressCrossWeekStreakAndEmptyWeekHidden() {
+        let zone = TimeZone(identifier: "Asia/Shanghai")!
+        let doneDays = ["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02"]
+        let sessions: [WorkoutSession] = doneDays.map { day in
+            let date = TrainingLocalDate.date(day, timeZone: zone)!
+            let session = WorkoutSession(templateName: "训练-\(day)", plannedDate: date,
+                startedAt: date, completedAt: date.addingTimeInterval(1_800), status: .completed)
+            session.trainingLocalDay = day
+            return session
+        }
+
+        // Today is Thu 2026-12-03 (not yet trained), streak should stay alive from Wed across Sun.
+        let currentWeek = HomeWeeklyTrainingProgress(
+            selectedLocalDay: "2026-12-03",
+            todayLocalDay: "2026-12-03",
+            schedules: [],
+            sessions: sessions,
+            timeZone: zone
+        )
+        XCTAssertEqual(currentWeek.completedCount, 3)
+        XCTAssertEqual(currentWeek.totalCount, 3)
+        XCTAssertEqual(currentWeek.remainingCount, 0)
+        XCTAssertEqual(currentWeek.consecutiveDays, 4)
+
+        // Empty next week hides progress strip while preserving streak value.
+        let emptyNextWeek = HomeWeeklyTrainingProgress(
+            selectedLocalDay: "2026-12-10",
+            todayLocalDay: "2026-12-03",
+            schedules: [],
+            sessions: sessions,
+            timeZone: zone
+        )
+        XCTAssertEqual(emptyNextWeek.totalCount, 0)
+        XCTAssertFalse(emptyNextWeek.isVisible)
+        XCTAssertEqual(emptyNextWeek.consecutiveDays, 4)
+    }
+
+    func testHomeWeeklyProgressExcludesSkippedDiscardedSupersededAndCountsRopeAndWatchRide() {
+        let zone = TimeZone(identifier: "Asia/Shanghai")!
+        let mon = TrainingLocalDate.date("2026-11-30", timeZone: zone)!
+        let tue = TrainingLocalDate.date("2026-12-01", timeZone: zone)!
+        let wed = TrainingLocalDate.date("2026-12-02", timeZone: zone)!
+        let thu = TrainingLocalDate.date("2026-12-03", timeZone: zone)!
+
+        let skipped = ScheduledWorkout(templateID: UUID(), templateName: "已跳过", plannedDate: mon, status: .skipped)
+        skipped.plannedLocalDay = "2026-11-30"
+        let retired = ScheduledWorkout(templateID: UUID(), templateName: "已取代", plannedDate: tue, status: .planned)
+        retired.plannedLocalDay = "2026-12-01"
+        let discarded = WorkoutSession(templateName: "废弃", plannedDate: tue, startedAt: tue, status: .discarded)
+        discarded.trainingLocalDay = "2026-12-01"
+        let rope = JumpRopeEntry(count: 1200, date: wed)
+        rope.trainingLocalDay = "2026-12-02"
+        let planned = ScheduledWorkout(templateID: UUID(), templateName: "待练", plannedDate: thu, status: .planned)
+        planned.plannedLocalDay = "2026-12-03"
+
+        // Watch ride on Wed duplicates rope day (should NOT double count); watch ride on Tue is independent (+1).
+        let progress = HomeWeeklyTrainingProgress(
+            selectedLocalDay: "2026-12-03",
+            todayLocalDay: "2026-12-03",
+            schedules: [skipped, retired, planned],
+            sessions: [discarded],
+            jumpRopeEntries: [rope],
+            watchRideDays: ["2026-12-01", "2026-12-02"],
+            excludedScheduleIDs: [retired.id],
+            timeZone: zone
+        )
+        XCTAssertEqual(progress.completedCount, 2)
+        XCTAssertEqual(progress.totalCount, 3)
+        XCTAssertEqual(progress.remainingCount, 1)
+        XCTAssertEqual(progress.consecutiveDays, 2)
+    }
+
+    func testChineseNarrowWeekdayCoversMondayThroughSunday() {
+        let zone = TimeZone(identifier: "Asia/Shanghai")!
+        let keys = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]
+        let labels = keys.map { TrainingLocalDate.chineseNarrowWeekday(TrainingLocalDate.date($0, timeZone: zone)!, timeZone: zone) }
+        XCTAssertEqual(labels, ["一", "二", "三", "四", "五", "六", "日"])
+    }
+
     private func row(_ sessionID: UUID, completed: Bool, warmup: Bool = false) -> SetLog {
         SetLog(sessionID: sessionID, sessionExerciseID: UUID(), exerciseID: UUID(), setNumber: 1,
             targetWeight: 25, targetReps: 12, actualWeight: 25, actualReps: 12,

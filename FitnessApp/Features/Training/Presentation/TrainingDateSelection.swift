@@ -39,6 +39,15 @@ enum TrainingLocalDate {
               Self.key(date, timeZone: timeZone) == key else { return nil }
         return date
     }
+
+    private static let chineseNarrowWeekdays = ["日", "一", "二", "三", "四", "五", "六"]
+
+    static func chineseNarrowWeekday(_ date: Date, timeZone: TimeZone = .current) -> String {
+        let calendar = gregorianCalendar(for: timeZone)
+        let index = calendar.component(.weekday, from: date) - 1
+        guard chineseNarrowWeekdays.indices.contains(index) else { return "" }
+        return chineseNarrowWeekdays[index]
+    }
 }
 
 /// Civil-day offsets keep the lazy scroll content stable while the user is moving it.

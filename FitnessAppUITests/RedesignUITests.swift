@@ -190,7 +190,7 @@ final class RedesignUITests: XCTestCase {
 
     func testIndependentActualAndOldPlanRemainDistinctAndHistoryOnlyDayIsReachable() {
         let app = launchRecordedDay()
-        XCTAssertTrue(app.otherElements["训练-场次-session:DAD00000-0000-4000-8000-000000000001"].staticTexts["已记录"].exists)
+        XCTAssertTrue(app.otherElements["训练-场次-session:DAD00000-0000-4000-8000-000000000001"].staticTexts["已完成"].exists)
         XCTAssertTrue(app.buttons["训练-其他待完成安排"].label.contains("安排待完成"))
         let actual = app.buttons["训练-查看记录-DAD00000-0000-4000-8000-000000000001"]
         XCTAssertTrue(actual.exists, app.debugDescription)
