@@ -1,0 +1,9 @@
+{
+  "retiredAt": "2026-12-03T12:58:19+08:00",
+  "requirementID": "REQ-20261203-125544",
+  "originalFile": "outputs/refactoring/20261110-project-structure/validation/unit-checks.xcresult.tar.gz",
+  "byteSize": 54097933,
+  "sha256": "c41ad0e8c3955a28fbc0993d4aa86e1c745e64ca75c056acc937822a2b6e3087",
+  "retainedSummary": "outputs/refactoring/20261110-project-structure/unit-summary.json",
+  "note": "历史 xcresult 原始归档包已退役瘦身；完整单元测试摘要与前后基线对比保留在 retainedSummary 中，不能由本指针恢复原包。"
+}

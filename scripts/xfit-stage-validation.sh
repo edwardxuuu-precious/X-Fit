@@ -29,8 +29,35 @@ artifact_dir="${XFIT_ARTIFACT_DIR:-$repo_root/artifacts/stage-validation/$run_id
 report_dir="${XFIT_REPORT_DIR:-$repo_root/outputs/stage-validation/$run_id}"
 # Keep signed build products outside Documents/iCloud/File Provider paths.
 # Extended attributes added there can make codesign reject embedded extensions.
-derived_path="${XFIT_DERIVED_PATH:-/tmp/xfit-stage-validation-$run_id}"
+custom_derived_path="${XFIT_DERIVED_PATH:-}"
+derived_path="${custom_derived_path:-/tmp/xfit-stage-validation-$run_id}"
+keep_tmp_derived="${XFIT_KEEP_TMP_DERIVED:-0}"
+prune_passing_xcresult="${XFIT_PRUNE_PASSING_XCRESULT:-0}"
+if [[ "$keep_tmp_derived" != "0" && "$keep_tmp_derived" != "1" ]]; then
+  echo "XFIT_KEEP_TMP_DERIVED must be 0 or 1." >&2
+  exit 2
+fi
+if [[ "$prune_passing_xcresult" != "0" && "$prune_passing_xcresult" != "1" ]]; then
+  echo "XFIT_PRUNE_PASSING_XCRESULT must be 0 or 1." >&2
+  exit 2
+fi
 result_rows="$artifact_dir/results.tsv"
+
+cleanup_tmp_derived() {
+  if [[ -z "$custom_derived_path" && "$keep_tmp_derived" == "0" && "$derived_path" == /tmp/xfit-stage-validation-* && -d "$derived_path" ]]; then
+    rm -rf "$derived_path"
+  fi
+}
+
+prune_passing_xcresults() {
+  if [[ "$prune_passing_xcresult" == "1" && "${overall:-1}" == "0" ]]; then
+    for bundle in "$artifact_dir"/non-device-unit.xcresult "$artifact_dir"/non-device-ui.xcresult "$artifact_dir"/device-unit.xcresult "$artifact_dir"/device-ui.xcresult; do
+      if [[ -d "$bundle" ]]; then
+        rm -rf "$bundle"
+      fi
+    done
+  fi
+}
 
 usage() {
   cat <<'USAGE'
@@ -58,6 +85,8 @@ X-Fit 阶段完整测试入口
   XFIT_SIMULATOR_NAME、XFIT_APP_GROUP、XFIT_BUNDLE_ID、XFIT_RUN_ID
   XFIT_UI_STRESS_CYCLES（默认 5；明确专项压力测试时设为 50）
   XFIT_ARTIFACT_DIR、XFIT_REPORT_DIR、XFIT_DERIVED_PATH、XFIT_XCODE_PROJECT
+  XFIT_KEEP_TMP_DERIVED=1      保留默认 /tmp 临时 DerivedData（默认 0，脚本退出时自动清理防占满空间）
+  XFIT_PRUNE_PASSING_XCRESULT=1 全部 Gate 通过且摘要/日志落盘后清理大体积 .xcresult（失败时绝不清理）
 USAGE
 }
 
@@ -119,80 +148,50 @@ copy_device_store() {
 audit_device_store() {
   label="$1"
   source_dir="$artifact_dir/device-data/$label"
-  store_file="$(find "$source_dir" -type f -name '*.store' -print | head -n 1)"
-  if [[ -z "$store_file" ]]; then
-    echo "未找到 SwiftData .store：$source_dir" >&2
-    return 1
-  fi
-
   audit_dir="$artifact_dir/device-audit/$label"
-  mkdir -p "$audit_dir"
-  sqlite3 "$store_file" 'PRAGMA quick_check;' > "$audit_dir/quick-check.txt"
-  if [[ "$(tr -d '\r\n' < "$audit_dir/quick-check.txt")" != "ok" ]]; then
-    echo "SQLite quick_check 未通过" >&2
-    return 1
-  fi
-
-  : > "$audit_dir/files.sha256"
-  find "$source_dir" -type f -print \
-    | LC_ALL=C sort \
-    | while IFS= read -r source_file; do
-        shasum -a 256 "$source_file" >> "$audit_dir/files.sha256"
-      done
-
-  : > "$audit_dir/core-counts.tsv"
-  sqlite3 "$store_file" \
-    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('ZWORKOUTSESSION','ZSESSIONEXERCISE','ZSETLOG','ZMEALENTRY','ZBODYMEASUREMENT','ZSCHEDULEDWORKOUT','ZTRAININGPREFERENCEREVISION','ZTRAININGPROGRAMREVISION','ZJUMPROPEENTRY') ORDER BY name;" \
-    | while IFS= read -r table_name; do
-        count="$(sqlite3 "$store_file" "SELECT COUNT(*) FROM \"$table_name\";")"
-        printf '%s\t%s\n' "$table_name" "$count" >> "$audit_dir/core-counts.tsv"
-        sqlite3 "$store_file" "SELECT hex(ZID) FROM \"$table_name\" ORDER BY hex(ZID);" > "$audit_dir/${table_name}-ids.txt"
-      done
-
-  core_table_count="$(wc -l < "$audit_dir/core-counts.tsv" | tr -d ' ')"
-  if [[ "$core_table_count" != "9" ]]; then
-    echo "核心数据表不完整：期望 9 个，实际 $core_table_count 个" >&2
-    return 1
-  fi
+  python3 "$script_dir/xfit-audit-store.py" audit "$source_dir" "$audit_dir"
 }
 
 compare_device_counts() {
   before_label="$1"
   after_label="$2"
-  before_file="$artifact_dir/device-audit/$before_label/core-counts.tsv"
-  after_file="$artifact_dir/device-audit/$after_label/core-counts.tsv"
-  comparison="$artifact_dir/device-audit/${before_label}-to-${after_label}.txt"
-  : > "$comparison"
+  before_dir="$artifact_dir/device-audit/$before_label"
+  after_dir="$artifact_dir/device-audit/$after_label"
+  comparison_txt="$artifact_dir/device-audit/${before_label}-to-${after_label}.txt"
+  comparison_json="$artifact_dir/device-audit/${before_label}-to-${after_label}.json"
+  python3 "$script_dir/xfit-audit-store.py" compare "$before_dir" "$after_dir" "$comparison_txt" "$comparison_json"
+}
 
-  while IFS=$'\t' read -r table_name before_count; do
-    after_count="$(awk -F '\t' -v table="$table_name" '$1 == table { print $2 }' "$after_file")"
-    if [[ -z "$after_count" ]]; then
-      echo "$table_name missing after $after_label" | tee -a "$comparison" >&2
-      return 1
-    fi
-    printf '%s\t%s\t%s\n' "$table_name" "$before_count" "$after_count" >> "$comparison"
-    if (( after_count < before_count )); then
-      echo "$table_name decreased: $before_count -> $after_count" | tee -a "$comparison" >&2
-      return 1
-    fi
-    missing_ids="$(LC_ALL=C comm -23 "$artifact_dir/device-audit/$before_label/${table_name}-ids.txt" "$artifact_dir/device-audit/$after_label/${table_name}-ids.txt")"
-    if [[ -n "$missing_ids" ]]; then
-      echo "$table_name has missing original identifiers after $after_label" | tee -a "$comparison" >&2
-      return 1
-    fi
-  done < "$before_file"
+readback_device_app() {
+  readback_json="$1"
+  xcrun devicectl device info apps \
+    --device "$device_id" \
+    --bundle-id "$bundle_id" \
+    --timeout 60 \
+    --json-output "$readback_json" || return 1
+  jq -e --arg bid "$bundle_id" '.result.apps[] | select(.bundleIdentifier == $bid) | {name, bundleIdentifier, version, bundleVersion}' "$readback_json"
+}
 
-  # Photo files are durable user records, not a disposable image cache.
-  before_photos="$artifact_dir/device-data/$before_label/MealPhotos"
-  after_photos="$artifact_dir/device-data/$after_label/MealPhotos"
-  if [[ -d "$before_photos" ]]; then
-    while IFS= read -r photo_path; do
-      photo_relative="${photo_path#"$before_photos"/}"
-      if [[ ! -f "$after_photos/$photo_relative" ]] || ! cmp -s "$photo_path" "$after_photos/$photo_relative"; then
-        echo "Meal photo missing or changed after $after_label: $photo_relative" | tee -a "$comparison" >&2
-        return 1
+launch_device_app_with_lock_triage() {
+  step_id="$1"
+  label="$2"
+  launch_json="$3"
+  lock_json="$4"
+  log_file="$artifact_dir/${step_id}.log"
+  echo "[$step_id] $label"
+  if xcrun devicectl device process launch --device "$device_id" --terminate-existing --timeout 60 --json-output "$launch_json" "$bundle_id" >"$log_file" 2>&1; then
+    record_result "$step_id" "PASS" "$label" "$log_file"
+    return 0
+  else
+    launch_exit=$?
+    if xcrun devicectl device info lockState --device "$device_id" --timeout 30 --json-output "$lock_json" >>"$log_file" 2>&1; then
+      if [[ "$(jq -r '.result.passcodeRequired // false' "$lock_json")" == "true" ]]; then
+        record_result "$step_id" "BLOCKED_ENV" "$label" "$log_file (Locked: passcodeRequired=true; 安装与版本回读已完成，待本人解锁打开)"
+        return 0
       fi
-    done < <(find "$before_photos" -type f -name '*.jpg' -print)
+    fi
+    record_result "$step_id" "FAIL" "$label" "$log_file (exit=$launch_exit)"
+    return "$launch_exit"
   fi
 }
 
@@ -292,7 +291,7 @@ device_suite() {
     return 1
   fi
   run_step D01 "安装前活动 App Group 只读备份" copy_device_store pre-install || local_failed=1
-  run_step D02 "安装前 SQLite 完整性与核心计数" audit_device_store pre-install || local_failed=1
+  run_step D02 "安装前全库 25 表 WAL 完整性与计数" audit_device_store pre-install || local_failed=1
 
   if (( local_failed != 0 )); then
     record_not_run D03 NOT_RUN "设备或活动数据预检失败，停止后续真机步骤" "-"
@@ -320,17 +319,29 @@ device_suite() {
   fi
 
   if [[ "$allow_device_install" != "1" ]]; then
-    record_not_run D05 NOT_RUN "未授权覆盖安装" "设置 XFIT_ALLOW_DEVICE_INSTALL=1"
-    record_not_run D06 NOT_RUN "安装后活动数据回读" "依赖 D05"
+    record_not_run D05A NOT_RUN "未授权覆盖安装" "设置 XFIT_ALLOW_DEVICE_INSTALL=1"
+    record_not_run D05B NOT_RUN "已装版本与显示名回读" "依赖 D05A"
+    record_not_run D05C NOT_RUN "真机启动与锁屏分诊" "依赖 D05A"
+    record_not_run D06 NOT_RUN "安装后活动数据回读" "依赖 D05A"
   elif (( local_failed == 0 )); then
-    run_step D05 "真机覆盖安装、启动与版本回读（不卸载、不清容器）" /bin/bash -c \
-      "xcrun devicectl device install app --device '$device_id' '$signed_app' --timeout 120 --json-output '$artifact_dir/device-install.json' && xcrun devicectl device process launch --device '$device_id' --terminate-existing --timeout 60 --json-output '$artifact_dir/device-launch.json' '$bundle_id' && xcrun devicectl device info apps --device '$device_id' --bundle-id '$bundle_id' --timeout 60 --json-output '$artifact_dir/device-app-readback.json'" || local_failed=1
-    run_step D06A "安装后活动 App Group 只读备份" copy_device_store post-install || local_failed=1
-    run_step D06B "安装后 SQLite 完整性与核心计数" audit_device_store post-install || local_failed=1
-    run_step D06C "安装前后核心记录不减少" compare_device_counts pre-install post-install || local_failed=1
+    run_step D05A "真机覆盖安装（不卸载、不清容器）" \
+      xcrun devicectl device install app --device "$device_id" "$signed_app" --timeout 120 --json-output "$artifact_dir/device-install.json" || local_failed=1
+    if (( local_failed == 0 )); then
+      run_step D05B "已装版本与显示名回读" readback_device_app "$artifact_dir/device-app-readback.json" || local_failed=1
+      launch_device_app_with_lock_triage D05C "真机启动与锁屏分诊" "$artifact_dir/device-launch.json" "$artifact_dir/device-launch-lock-state.json" || local_failed=1
+      run_step D06A "安装后活动 App Group 只读备份" copy_device_store post-install || local_failed=1
+      run_step D06B "安装后全库 25 表 WAL 完整性与计数" audit_device_store post-install || local_failed=1
+      run_step D06C "安装前后全库 25 表与原图守恒" compare_device_counts pre-install post-install || local_failed=1
+    else
+      record_not_run D05B NOT_RUN "覆盖安装失败，未回读版本" "依赖 D05A"
+      record_not_run D05C NOT_RUN "覆盖安装失败，未尝试启动" "依赖 D05A"
+      record_not_run D06 NOT_RUN "覆盖安装失败，未执行安装后数据回读" "依赖 D05A"
+    fi
   else
-    record_not_run D05 NOT_RUN "构建或签名门未通过，未安装" "依赖 D03/D04"
-    record_not_run D06 NOT_RUN "未安装，未执行安装后数据回读" "依赖 D05"
+    record_not_run D05A NOT_RUN "构建或签名门未通过，未安装" "依赖 D03/D04"
+    record_not_run D05B NOT_RUN "未安装，未回读版本" "依赖 D05A"
+    record_not_run D05C NOT_RUN "未安装，未尝试启动" "依赖 D05A"
+    record_not_run D06 NOT_RUN "未安装，未执行安装后数据回读" "依赖 D05A"
   fi
 
   if [[ "$allow_device_tests" != "1" ]]; then
@@ -369,11 +380,13 @@ device_suite() {
       record_not_run D07B BLOCKED_ENV "按已确认停止规则暂缓真机 UI" "XFIT_ALLOW_DEVICE_UI_TESTS=0; 不计为通过"
     fi
 
-    run_step D07C "真机测试后恢复本次签名 Release 并启动回读" /bin/bash -c \
-      "xcrun devicectl device install app --device '$device_id' '$signed_app' --timeout 120 --json-output '$artifact_dir/device-final-install.json' && xcrun devicectl device process launch --device '$device_id' --terminate-existing --timeout 60 --json-output '$artifact_dir/device-final-launch.json' '$bundle_id' && xcrun devicectl device info apps --device '$device_id' --bundle-id '$bundle_id' --timeout 60 --json-output '$artifact_dir/device-final-app-readback.json'" || local_failed=1
+    run_step D07C "真机测试后恢复本次签名 Release 覆盖安装" \
+      xcrun devicectl device install app --device "$device_id" "$signed_app" --timeout 120 --json-output "$artifact_dir/device-final-install.json" || local_failed=1
+    run_step D07D "真机测试后恢复版本回读" readback_device_app "$artifact_dir/device-final-app-readback.json" || local_failed=1
+    launch_device_app_with_lock_triage D07E "真机测试后恢复启动与锁屏分诊" "$artifact_dir/device-final-launch.json" "$artifact_dir/device-final-launch-lock-state.json" || local_failed=1
     run_step D08A "真机测试后活动 App Group 只读备份" copy_device_store post-tests || local_failed=1
-    run_step D08B "真机测试后 SQLite 完整性与核心计数" audit_device_store post-tests || local_failed=1
-    run_step D08C "安装前到测试后核心记录不减少" compare_device_counts pre-install post-tests || local_failed=1
+    run_step D08B "真机测试后全库 25 表 WAL 完整性与计数" audit_device_store post-tests || local_failed=1
+    run_step D08C "安装前到测试后全库 25 表与原图守恒" compare_device_counts pre-install post-tests || local_failed=1
   else
     record_not_run D07 NOT_RUN "安装前置门未通过，未运行真机 XCTest" "依赖 D03–D06"
     record_not_run D08 NOT_RUN "真机 XCTest 未执行" "依赖 D07"
@@ -388,7 +401,9 @@ device_suite() {
 record_unreached_device_steps() {
   local reason="$1"
   record_not_run D04 NOT_RUN "签名、entitlements 与版本回读" "$reason"
-  record_not_run D05 NOT_RUN "覆盖安装、启动与版本回读" "$reason"
+  record_not_run D05A NOT_RUN "覆盖安装" "$reason"
+  record_not_run D05B NOT_RUN "已装版本与显示名回读" "$reason"
+  record_not_run D05C NOT_RUN "真机启动与锁屏分诊" "$reason"
   record_not_run D06 NOT_RUN "安装后活动数据与守恒" "$reason"
   record_not_run D07 NOT_RUN "真机全量单元/UI 测试" "$reason"
   record_not_run D08 NOT_RUN "真机测试后活动数据与守恒" "$reason"
@@ -433,10 +448,11 @@ N05 Simulator 全量单元测试
 N06 Simulator 全量 UI 测试
 N07 通用 iPhoneOS Release 无签名构建
 D00 真机在线门
-D01-D02 安装前活动 App Group 备份、quick_check、核心计数
+D01-D02 安装前活动 App Group 备份、quick_check、全库 25 表 WAL 计数
 D03-D04 签名 Release 构建、entitlements 与版本
-D05-D06 显式授权后覆盖安装、启动、安装后数据守恒
-D07-D08 显式授权后真机单元/UI、测试后数据守恒
+D05A/D05B/D05C 显式授权后覆盖安装、已装版本回读、启动与锁屏分诊
+D06A-D06C 安装后备份与安装前后全库 25 表及餐食原图守恒
+D07-D08 显式授权后真机单元/UI、恢复正式包与测试后全库 25 表守恒
 D09 真人体验、权限、锁屏、真实键盘、动态字体、VoiceOver 清单
 PLAN
 }
@@ -459,6 +475,7 @@ case "$mode" in
 esac
 
 mkdir -p "$artifact_dir" "$report_dir" "$derived_path"
+trap cleanup_tmp_derived EXIT
 : > "$result_rows"
 cd "$repo_root"
 
@@ -478,4 +495,5 @@ elif [[ "$mode" == "all" ]]; then
 fi
 
 write_summary
+prune_passing_xcresults
 exit "$overall"

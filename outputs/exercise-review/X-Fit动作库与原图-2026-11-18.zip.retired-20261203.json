@@ -1,0 +1,9 @@
+{
+  "retiredAt": "2026-12-03T12:58:19+08:00",
+  "requirementID": "REQ-20261203-125544",
+  "originalFile": "outputs/exercise-review/X-Fit动作库与原图-2026-11-18.zip",
+  "byteSize": 14313757,
+  "sha256": "ecd3bd416e5e7f752fb5121df60f2b4ef87c68ae409147fdd1fb6666197bfcf8",
+  "retainedDirectory": "outputs/exercise-review/2026-11-18",
+  "note": "该压缩包为 2026-11-18 目录的重复打包副本，已移除瘦身，完整展开内容保留在 retainedDirectory。"
+}

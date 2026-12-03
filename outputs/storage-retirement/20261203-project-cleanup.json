@@ -1,0 +1,1336 @@
+{
+  "requirementID": "REQ-20261203-125544",
+  "executedAt": "2026-12-03T12:58:19+08:00",
+  "before": {
+    "workspace_kb": 3877688,
+    "workspace_artifacts_kb": 2009968,
+    "workspace_git_kb": 1528996,
+    "workspace_outputs_kb": 306080,
+    "tmp_xfit_count": 121,
+    "tmp_xfit_kb": 15277040,
+    "app_support_device_backups_kb": 5837740,
+    "app_support_release_candidates_kb": 2635552,
+    "app_support_simulator_backups_kb": 234644,
+    "app_support_device_builds_kb": 48780,
+    "codex_worktrees_xfit_kb": 204000
+  },
+  "after": {
+    "workspace_kb": 563560,
+    "workspace_artifacts_kb": 203388,
+    "workspace_git_kb": 135332,
+    "workspace_outputs_kb": 192196,
+    "tmp_xfit_count": 1,
+    "tmp_xfit_kb": 120732,
+    "app_support_device_backups_kb": 543928,
+    "app_support_release_candidates_kb": 0,
+    "app_support_simulator_backups_kb": 0,
+    "app_support_device_builds_kb": 0,
+    "codex_worktrees_xfit_kb": 0
+  },
+  "summary": {
+    "beforeTotalGB": 26.81,
+    "afterTotalGB": 1.17,
+    "freedTotalGB": 25.64,
+    "removedItemCount": 248,
+    "retiredPointerCount": 3
+  },
+  "protectedPathsVerified": [
+    "/private/tmp/xfit-plan-first-defaults-20261201",
+    "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/simulator-real-data/20261201-114203/phone-source/phone-application-support",
+    "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/simulator-real-data/20261203-124218/phone-source",
+    "/Users/edward/Documents/ChatGPT/Fitness App/outputs/stage-validation/20260902-template-bilingual-volume-device/agent-acceptance/device-data/pre-test/default.store",
+    "/Users/edward/Documents/ChatGPT/Fitness App/outputs/notes-import/20260831/notes-workouts-2026-08.csv",
+    "/Users/edward/Documents/ChatGPT/Fitness App/outputs/notes-import/20260909/confirmed-notes-sync.json",
+    "/Users/edward/Documents/ChatGPT/Fitness App/outputs/notes-import/20260914/confirmed-notes-increment-v2.json",
+    "/Users/edward/Documents/ChatGPT/Fitness App/outputs/training-plan/2026-11-16-remaining-r3",
+    "/Users/edward/Library/Application Support/XFit/DeviceBackups/legacy-documents",
+    "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261203-1238-notes-dec2"
+  ],
+  "gitActions": [
+    {
+      "action": "remove_broken_ref",
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/.git/refs/heads/main 2",
+      "freedKB": 4
+    },
+    {
+      "action": "remove_broken_ref",
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/.git/refs/remotes/origin/main 2",
+      "freedKB": 4
+    },
+    {
+      "action": "remove_broken_ref",
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/.git/refs/codex/turn-diffs/checkpoints 2",
+      "freedKB": 0
+    },
+    {
+      "action": "remove_broken_ref",
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/.git/codex-ref-quarantine",
+      "freedKB": 80
+    },
+    {
+      "action": "delete_stale_codex_refs",
+      "count": 38
+    },
+    {
+      "action": "worktree_remove",
+      "path": "/Users/edward/.codex/worktrees/xfit-workout-glass/Fitness App",
+      "exit": 0
+    },
+    {
+      "action": "worktree_remove",
+      "path": "/Users/edward/.codex/worktrees/xfit-completion-glass/Fitness App",
+      "exit": 0
+    },
+    {
+      "action": "git_gc_prune_now",
+      "status": "completed"
+    }
+  ],
+  "retiredPointers": [
+    "outputs/refactoring/20261110-project-structure/validation/unit-checks.xcresult.tar.gz.retired-20261203.json",
+    "outputs/refactoring/20261110-project-structure/validation/unit-baseline.xcresult.tar.gz.retired-20261203.json",
+    "outputs/exercise-review/X-Fit动作库与原图-2026-11-18.zip.retired-20261203.json"
+  ],
+  "removed": [
+    {
+      "path": "/private/tmp/xfit-artwork-red.log",
+      "freedKB": 132,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-artwork-rel.log",
+      "freedKB": 96,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-artwork-sim-build.log",
+      "freedKB": 20,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-artwork-ui-green.log",
+      "freedKB": 228,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-artwork-unit-green.log",
+      "freedKB": 252,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-b102-capture.xcresult",
+      "freedKB": 62048,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-b102-exported",
+      "freedKB": 6748,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-b102-regression.xcresult",
+      "freedKB": 120584,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-batch1-test-52639.log",
+      "freedKB": 112,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-build-check",
+      "freedKB": 416536,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-c05-build",
+      "freedKB": 363276,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-c05-capture.xcresult",
+      "freedKB": 80940,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-c05-capture04.xcresult",
+      "freedKB": 65820,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-c05-exported",
+      "freedKB": 22008,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-c05-exported-final2",
+      "freedKB": 3632,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-c05-exported04",
+      "freedKB": 1316,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-c05-final2.xcresult",
+      "freedKB": 4744,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-c05-recheck.xcresult",
+      "freedKB": 67268,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-c05-regression.xcresult",
+      "freedKB": 145124,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-capture-shots.log",
+      "freedKB": 68,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-capture-shots2.log",
+      "freedKB": 84,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-cardio-icon-rel-52056",
+      "freedKB": 114636,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-cardio-icon-rel-r2.log",
+      "freedKB": 96,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-cardio-icon-rel.log",
+      "freedKB": 72,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-cardio-icon-test.log",
+      "freedKB": 396,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-dev-apps.json",
+      "freedKB": 4,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-dev-details.json",
+      "freedKB": 16,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-dev-lock.json",
+      "freedKB": 4,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-early-shift-dd",
+      "freedKB": 639280,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-early-shift-ui-rerun.log",
+      "freedKB": 140,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-early-shift-ui.log",
+      "freedKB": 592,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-early-shift-unit-final.log",
+      "freedKB": 248,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-early-shift-unit.log",
+      "freedKB": 172,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-final-check.log",
+      "freedKB": 132,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-main-push-w4rdzr29",
+      "freedKB": 236,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-main-push-w9emfucr",
+      "freedKB": 1583196,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-native-shots",
+      "freedKB": 0,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-nov27-cap.log",
+      "freedKB": 232,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-nov27-cap2.log",
+      "freedKB": 248,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-nov27-cap3.log",
+      "freedKB": 224,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-nov27-home.png",
+      "freedKB": 216,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-nov27-summary.png",
+      "freedKB": 160,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-phone105-unit.log",
+      "freedKB": 388,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-phone97-resign-20261130",
+      "freedKB": 470460,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-phone98-device-derived",
+      "freedKB": 470416,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-phone98-sim-derived",
+      "freedKB": 582420,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-plan-first-dd",
+      "freedKB": 626024,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-preview-sim-dd",
+      "freedKB": 277928,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-release-build.log",
+      "freedKB": 64,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-rename-rel.log",
+      "freedKB": 96,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-rename-unit.log",
+      "freedKB": 112,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-rename-unit2.log",
+      "freedKB": 48,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-rename-unit3.log",
+      "freedKB": 352,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-rename-unit4.log",
+      "freedKB": 32,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-rename-unit5.log",
+      "freedKB": 264,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-renamed-cap.log",
+      "freedKB": 60,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-renamed-nov27-home.png",
+      "freedKB": 212,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-renamed-nov27-summary.png",
+      "freedKB": 156,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-reschedule-cal-full-unit.log",
+      "freedKB": 188,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-reschedule-cal-rel.log",
+      "freedKB": 100,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-reschedule-cal-release",
+      "freedKB": 271828,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-reschedule-cal-sim-signed",
+      "freedKB": 359636,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-reschedule-cal-test",
+      "freedKB": 497088,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-reschedule-cal-tests.log",
+      "freedKB": 668,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-reschedule-cal-verify",
+      "freedKB": 479264,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-reschedule-cal-verify-rel",
+      "freedKB": 262476,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-reschedule-capture-v2.xcresult",
+      "freedKB": 1684,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-reschedule-d3-v2.xcresult",
+      "freedKB": 2676,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-reschedule-visuals.xcresult",
+      "freedKB": 1672,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-retest",
+      "freedKB": 581656,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-sim-build101-post-counts.tsv",
+      "freedKB": 4,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-sim-build101-post-hashes.txt",
+      "freedKB": 4,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-sim-home-after.png",
+      "freedKB": 192,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-sim-home-now.png",
+      "freedKB": 192,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-sim-home-restored.png",
+      "freedKB": 236,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-sim-post-counts.tsv",
+      "freedKB": 0,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-sim-post-photos.sha256",
+      "freedKB": 0,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-sim-pre-counts.tsv",
+      "freedKB": 4,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-sim-pre-hashes.txt",
+      "freedKB": 4,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-sim-pre-photos.sha256",
+      "freedKB": 4,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-sim-preview.log",
+      "freedKB": 108,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-sim-signed",
+      "freedKB": 282456,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-sim-signed-build.log",
+      "freedKB": 132,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-sim-signed.log",
+      "freedKB": 116,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-stage-validation-20261201-build101-device",
+      "freedKB": 246448,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-stage-validation-20261201-build101-phone",
+      "freedKB": 246440,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-stage-validation-20261201-build103-phone",
+      "freedKB": 248340,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-stage-validation-20261201-plan-first-phone104",
+      "freedKB": 248576,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-stage-validation-20261202-unified-phone106",
+      "freedKB": 630440,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-stage-validation-20261203-123825",
+      "freedKB": 277584,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-stage-validation-20261203-upcrest-phone107",
+      "freedKB": 85132,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-stage-validation-20261203-upcrest-phone107-r2",
+      "freedKB": 249072,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-stage-validation-build101-nondevice",
+      "freedKB": 605420,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-stage-validation-build101-nondevice-final",
+      "freedKB": 682276,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-stage-validation-build101-nondevice-green",
+      "freedKB": 605644,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-stage-validation-build101-nondevice-green2",
+      "freedKB": 605716,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-stage-validation-build102-training-ui",
+      "freedKB": 0,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-stage-validation-build102-training-ui-install",
+      "freedKB": 247832,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-training-28-capture.log",
+      "freedKB": 112,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-training-28-capture.xcresult",
+      "freedKB": 62844,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-training-28-capture02.log",
+      "freedKB": 164,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-training-28-capture02.xcresult",
+      "freedKB": 2512,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-training-28-exported",
+      "freedKB": 11696,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-training-28-exported02",
+      "freedKB": 1668,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-ui-audit-build",
+      "freedKB": 429960,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-ui-audit-build.log",
+      "freedKB": 212,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-ui-audit-regression.log",
+      "freedKB": 208,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-ui-audit-regression.xcresult",
+      "freedKB": 74916,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-ui-batch1.log",
+      "freedKB": 644,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-ui-batch2.log",
+      "freedKB": 452,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-ui-training-build",
+      "freedKB": 4708,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-ui-training-build.log",
+      "freedKB": 40,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-unified-105-dd",
+      "freedKB": 362832,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-unified-105-release-dd",
+      "freedKB": 260896,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-unified-105-release.log",
+      "freedKB": 96,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-unified-105-ui.log",
+      "freedKB": 292,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-unified-105-ui.xcresult",
+      "freedKB": 84144,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-unified-105-unit.log",
+      "freedKB": 260,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-unified-105-unit.xcresult",
+      "freedKB": 5644,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/private/tmp/xfit-unit-test.log",
+      "freedKB": 332,
+      "reason": "T1_tmp_xfit_build_cache"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261120-personal-catalog-81",
+      "freedKB": 529644,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261120-week-exception-82",
+      "freedKB": 549460,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261121-personal-catalog-83",
+      "freedKB": 545672,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261123-core-opening-band-84",
+      "freedKB": 44412,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261123-home-band-note-86",
+      "freedKB": 71348,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261123-home-date-marker-84",
+      "freedKB": 38128,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261123-pr-after-installed-87",
+      "freedKB": 38260,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261123-pr-only-84",
+      "freedKB": 316328,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261123-saved-plan-rows-90.gxmc_x8m",
+      "freedKB": 38552,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261123-weekly-overview-provisional-89",
+      "freedKB": 38656,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261123-weighted-situp-after-installed-88",
+      "freedKB": 38400,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261123-weighted-situp-phone-85",
+      "freedKB": 38636,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261124-half-squat-artwork-91.qou6uln_",
+      "freedKB": 38544,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261124-hip-thrust-92.8d20xjzb",
+      "freedKB": 38732,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261124-ui-phone93.bqq_unna",
+      "freedKB": 38464,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261126-exercise-artwork-phone94.f9fmg1y_",
+      "freedKB": 38476,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261127-exercise-order-phone97.awxct13e",
+      "freedKB": 76912,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261127-plan-editor-phone96.KZ5DxEJQ",
+      "freedKB": 38500,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261127-saved-plan-reschedule-phone95.yRM6wN9Z",
+      "freedKB": 38480,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/ReleaseCandidates/20261130-cardio-natural-naming-phone98",
+      "freedKB": 39948,
+      "reason": "T1_app_support_ReleaseCandidates"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBuilds/20261101-1051-resigned",
+      "freedKB": 48780,
+      "reason": "T1_app_support_DeviceBuilds"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/SimulatorBackups/20261102-220948-chest44-preview",
+      "freedKB": 142560,
+      "reason": "T1_app_support_SimulatorBackups"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/SimulatorBackups/20261102-glass-preview",
+      "freedKB": 92084,
+      "reason": "T1_app_support_SimulatorBackups"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261130-app-full-slimming/non-device-ui.xcresult",
+      "freedKB": 256632,
+      "reason": "T1_artifacts_stage_validation_xcresult"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261130-app-full-slimming/non-device-unit.xcresult",
+      "freedKB": 5132,
+      "reason": "T1_artifacts_stage_validation_xcresult"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261130-app-full-slimming-r2/non-device-ui.xcresult",
+      "freedKB": 192220,
+      "reason": "T1_artifacts_stage_validation_xcresult"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261130-app-full-slimming-r2/non-device-unit.xcresult",
+      "freedKB": 5132,
+      "reason": "T1_artifacts_stage_validation_xcresult"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261201-early-shift-nondevice/non-device-ui.xcresult",
+      "freedKB": 190908,
+      "reason": "T1_artifacts_stage_validation_xcresult"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261201-early-shift-nondevice/non-device-unit.xcresult",
+      "freedKB": 5576,
+      "reason": "T1_artifacts_stage_validation_xcresult"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261202-unified-phone106/device-unit.xcresult",
+      "freedKB": 5656,
+      "reason": "T1_artifacts_stage_validation_xcresult"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/build101-nondevice/non-device-ui.xcresult",
+      "freedKB": 191360,
+      "reason": "T1_artifacts_stage_validation_xcresult"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/build101-nondevice/non-device-unit.xcresult",
+      "freedKB": 5336,
+      "reason": "T1_artifacts_stage_validation_xcresult"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/build101-nondevice-final/non-device-ui.xcresult",
+      "freedKB": 199964,
+      "reason": "T1_artifacts_stage_validation_xcresult"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/build101-nondevice-final/non-device-unit.xcresult",
+      "freedKB": 5324,
+      "reason": "T1_artifacts_stage_validation_xcresult"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/build101-nondevice-green/non-device-ui.xcresult",
+      "freedKB": 120,
+      "reason": "T1_artifacts_stage_validation_xcresult"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/build101-nondevice-green/non-device-unit.xcresult",
+      "freedKB": 5324,
+      "reason": "T1_artifacts_stage_validation_xcresult"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/build101-nondevice-green2/non-device-ui.xcresult",
+      "freedKB": 192952,
+      "reason": "T1_artifacts_stage_validation_xcresult"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/build101-nondevice-green2/non-device-unit.xcresult",
+      "freedKB": 5328,
+      "reason": "T1_artifacts_stage_validation_xcresult"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261130-app-full-slimming-device100/device-data",
+      "freedKB": 37912,
+      "reason": "T1_artifacts_stage_validation_old_device_data"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261130-app-full-slimming-device99/device-data",
+      "freedKB": 37912,
+      "reason": "T1_artifacts_stage_validation_old_device_data"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261201-build101-device/device-data",
+      "freedKB": 38000,
+      "reason": "T1_artifacts_stage_validation_old_device_data"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261201-build101-phone/device-data",
+      "freedKB": 38000,
+      "reason": "T1_artifacts_stage_validation_old_device_data"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261201-build103-phone/device-data",
+      "freedKB": 38000,
+      "reason": "T1_artifacts_stage_validation_old_device_data"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261201-early-shift-phone105/device-data",
+      "freedKB": 38048,
+      "reason": "T1_artifacts_stage_validation_old_device_data"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261201-plan-first-phone104/device-data",
+      "freedKB": 57076,
+      "reason": "T1_artifacts_stage_validation_old_device_data"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261202-unified-phone106/device-data",
+      "freedKB": 57568,
+      "reason": "T1_artifacts_stage_validation_old_device_data"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261203-123825/device-data",
+      "freedKB": 39528,
+      "reason": "T1_artifacts_stage_validation_old_device_data"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261203-upcrest-phone107/device-data",
+      "freedKB": 19260,
+      "reason": "T1_artifacts_stage_validation_old_device_data"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/20261203-upcrest-phone107-r2/device-data",
+      "freedKB": 38520,
+      "reason": "T1_artifacts_stage_validation_old_device_data"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/stage-validation/build102-training-ui-install/device-data",
+      "freedKB": 38000,
+      "reason": "T1_artifacts_stage_validation_old_device_data"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/simulator-real-data/20261130-122250",
+      "freedKB": 21952,
+      "reason": "T1_artifacts_old_simulator_snapshot"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/simulator-real-data/20261130-214116",
+      "freedKB": 28,
+      "reason": "T1_artifacts_old_simulator_snapshot"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/simulator-real-data/20261202-080032",
+      "freedKB": 304,
+      "reason": "T1_artifacts_old_simulator_snapshot"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/simulator-real-data/20261202-080102",
+      "freedKB": 39480,
+      "reason": "T1_artifacts_old_simulator_snapshot"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/artifacts/simulator-real-data/20261202-080145",
+      "freedKB": 28,
+      "reason": "T1_artifacts_old_simulator_snapshot"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/.git/refs/heads/main 2",
+      "freedKB": 4,
+      "reason": "T1_git_broken_icloud_ref"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/.git/refs/remotes/origin/main 2",
+      "freedKB": 4,
+      "reason": "T1_git_broken_icloud_ref"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/.git/refs/codex/turn-diffs/checkpoints 2",
+      "freedKB": 0,
+      "reason": "T1_git_broken_icloud_ref"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/.git/codex-ref-quarantine",
+      "freedKB": 80,
+      "reason": "T1_git_broken_icloud_ref"
+    },
+    {
+      "path": "/Users/edward/.codex/worktrees/xfit-workout-glass",
+      "freedKB": 0,
+      "reason": "T2_codex_old_nov2_worktree"
+    },
+    {
+      "path": "/Users/edward/.codex/worktrees/xfit-completion-glass",
+      "freedKB": 0,
+      "reason": "T2_codex_old_nov2_worktree"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261101-1156-before-resigned39",
+      "freedKB": 16720,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261101-180116-before-home40",
+      "freedKB": 16840,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261101-180259-before-home40",
+      "freedKB": 17336,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261101-200413-before-plan41",
+      "freedKB": 17496,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261101-215130-before-plan-colors42",
+      "freedKB": 17660,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261101-before-build39",
+      "freedKB": 16492,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261102-114857-before-workout-light-glass43",
+      "freedKB": 19824,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261102-190952-before-chest44",
+      "freedKB": 32,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261102-213049-before-chest44",
+      "freedKB": 19824,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261102-214435-before-chest44-continuous",
+      "freedKB": 32,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261102-220329-after-chest44-correction",
+      "freedKB": 20220,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261102-220329-after-chest44-install",
+      "freedKB": 19984,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261102-220329-after-chest44-repeat",
+      "freedKB": 20404,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261102-220329-before-chest44-final",
+      "freedKB": 19824,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261102-221908-recording45-before",
+      "freedKB": 8,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261103-090215-recording45-after",
+      "freedKB": 35492,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261103-090215-recording45-before",
+      "freedKB": 35332,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261103-090215-recording45-stage",
+      "freedKB": 9740,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261103-155424-rope46",
+      "freedKB": 89272,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261107-artwork59",
+      "freedKB": 117896,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261107-artwork59-renewal",
+      "freedKB": 108416,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261107-automatic-history58",
+      "freedKB": 87240,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261108-lower-week-r1",
+      "freedKB": 100808,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261109-exercise-detail63",
+      "freedKB": 121128,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261109-home61",
+      "freedKB": 120120,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261109-jianqiang62",
+      "freedKB": 84112,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261113-icons-keyboard64",
+      "freedKB": 245660,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261113-meal-recording65",
+      "freedKB": 274760,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261113-training66",
+      "freedKB": 394808,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261116-exercise-catalog-audit",
+      "freedKB": 11292,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261116-progress69",
+      "freedKB": 270528,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261116-r4-artwork70",
+      "freedKB": 210572,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261116-same-day68",
+      "freedKB": 174916,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261116-target-compound67",
+      "freedKB": 298216,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261116-training-review",
+      "freedKB": 41304,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261116-travel-cardio40-req140957",
+      "freedKB": 77924,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261116-upper-travel-r2",
+      "freedKB": 72124,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261117-progress71",
+      "freedKB": 372200,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261117-single-session72",
+      "freedKB": 518892,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261118-active-adjust76",
+      "freedKB": 22476,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261118-assisted-pullup74",
+      "freedKB": 78500,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261118-dual-pulldown75",
+      "freedKB": 67276,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261118-editable-plans73",
+      "freedKB": 33876,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261119-apple-watch-cycling79",
+      "freedKB": 22736,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261119-assisted-pullup78",
+      "freedKB": 89964,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261119-dual-pulldown77",
+      "freedKB": 101376,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261119-exercise-instructions77",
+      "freedKB": 8,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261119-exercise-instructions80",
+      "freedKB": 46044,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261120-week-exception82",
+      "freedKB": 92152,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261121-personal-catalog83",
+      "freedKB": 22932,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261123-core-opening-plan87.ehZG4E",
+      "freedKB": 27820,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261123-home-band-note86.39Tl8A",
+      "freedKB": 37332,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261123-home-date-marker84",
+      "freedKB": 137360,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261123-pr-only-phone87.uY8rBP",
+      "freedKB": 55652,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261123-saved-plan-rows-phone90.NWl7tV",
+      "freedKB": 37360,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261123-weekly-overview-phone89.EttqWzef",
+      "freedKB": 57024,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261123-weekly-overview-phone89.iE9pI6Ov",
+      "freedKB": 56,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261123-weighted-situp-phone88.dkT9CQhJ",
+      "freedKB": 37356,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261124-half-squat-artwork-baseline92.Y7Yzep",
+      "freedKB": 18852,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261124-hip-thrust-combined-phone92.b73h6u85",
+      "freedKB": 56716,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261126-exercise-artwork-phone94.10_4awcb",
+      "freedKB": 38088,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261127-plan-editor-phone96-wifi-retry.PM6ZPrNZ",
+      "freedKB": 58276,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261127-plan-editor-phone96.V1sDyxLR",
+      "freedKB": 21040,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Library/Application Support/XFit/DeviceBackups/20261127-saved-plan-reschedule-phone95.yDmjSZBI",
+      "freedKB": 38092,
+      "reason": "T2_device_backups_pre_20261130_redundant"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/outputs/refactoring/20261110-project-structure/validation/unit-checks.xcresult.tar.gz",
+      "freedKB": 52832,
+      "reason": "T2_outputs_refactoring_xcresult_tar_gz"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/outputs/refactoring/20261110-project-structure/validation/unit-baseline.xcresult.tar.gz",
+      "freedKB": 47084,
+      "reason": "T2_outputs_refactoring_xcresult_tar_gz"
+    },
+    {
+      "path": "/Users/edward/Documents/ChatGPT/Fitness App/outputs/exercise-review/X-Fit动作库与原图-2026-11-18.zip",
+      "freedKB": 13980,
+      "reason": "T2_outputs_duplicate_zip"
+    }
+  ]
+}

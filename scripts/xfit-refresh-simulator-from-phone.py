@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -17,6 +18,32 @@ BUNDLE = 'com.edward.FitnessApp'
 GROUP = 'group.com.edward.FitnessApp'
 PHONE = '00008150-001E49912122401C'
 SIMULATOR = 'E4ECE7C1-87AA-4A9D-AA8E-147CA4DE3E29'
+# Snapshot folders referenced directly by Swift unit tests (RegressionFixTests.swift).
+PINNED_SNAPSHOTS = frozenset({'20261201-114203'})
+STAMP_PATTERN = re.compile(r'^\d{8}-\d{6}$')
+
+
+def prune_old_snapshots(sim_root: Path, *, keep: int = 2, pinned=PINNED_SNAPSHOTS, protected_names=()):
+    """Remove older timestamped simulator-real-data runs while preserving newest N and pinned fixtures."""
+    if keep < 1 or not sim_root.exists():
+        return []
+    keep_names = set(pinned) | set(protected_names)
+    candidates = sorted(
+        (p for p in sim_root.iterdir() if p.is_dir() and STAMP_PATTERN.fullmatch(p.name)),
+        key=lambda p: p.name,
+        reverse=True,
+    )
+    retained_non_pinned = 0
+    pruned = []
+    for folder in candidates:
+        if folder.name in keep_names:
+            continue
+        if retained_non_pinned < keep:
+            retained_non_pinned += 1
+            continue
+        shutil.rmtree(folder)
+        pruned.append(folder.name)
+    return pruned
 
 
 def save(path, value):
@@ -211,6 +238,13 @@ def refresh(args):
                 run / 'rollback-preferences.log')
         save(run / 'result.json', {'status': 'FAIL_ROLLED_BACK', 'phone_writes': 0, 'backup': str(backup)})
         raise
+    pruned = []
+    if not getattr(args, 'no_prune', False):
+        pruned = prune_old_snapshots(
+            ROOT / 'artifacts/simulator-real-data',
+            keep=getattr(args, 'keep_snapshots', 2),
+            protected_names={stamp},
+        )
     record = {'status': 'PASS', 'captured_source': str(source), 'simulator': args.simulator,
               'phone_writes': 0, 'cloud_sync_enabled': False, 'launch_arguments': [],
               'model_tables': len(expected), 'records': sum(len(t['records']) for t in expected.values()),
@@ -218,6 +252,7 @@ def refresh(args):
               'assets': len(expected_assets), 'simulator_backup': str(backup),
               'target_store': str(store_in(target)), 'preferences_copied': preferences.exists(),
               'storage_scope': 'App Group', 'active_store_verified_by_process': True,
+              'pruned_old_snapshots': pruned,
               'freshness': 'One-way phone snapshot; explicitly refresh again after new phone records.'}
     save(run / 'result.json', record)
     # Only aggregate metadata is copied into user-facing reports.
@@ -230,4 +265,6 @@ if __name__ == '__main__':
     parser.add_argument('--device', default=PHONE)
     parser.add_argument('--simulator', default=SIMULATOR)
     parser.add_argument('--snapshot', type=Path, help='Reuse a just-captured phone snapshot with successful copy receipts')
+    parser.add_argument('--keep-snapshots', type=int, default=2, help='Number of newest non-pinned snapshots to retain (default: 2)')
+    parser.add_argument('--no-prune', action='store_true', help='Skip pruning older artifacts/simulator-real-data snapshots')
     refresh(parser.parse_args())

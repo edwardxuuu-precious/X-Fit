@@ -1,19 +1,15 @@
-# 渐强
+# PeakEra
 
-渐强（原 X-Fit）是一款面向 iPhone 的中文力量训练计划与记录 App，使用 SwiftUI、SwiftData 和 Swift Charts，最低支持 iOS 17。显示更名与前倾 JR 图标见[品牌更新需求](docs/requirements/2026-11-09/161853_jianqiang-jr-brand.md)；工程、Bundle ID、App Group 及数据兼容标识保持原样。
+PeakEra（曾用名：Upcrest / 渐强 / X-Fit）是一款面向 iPhone 的中文力量训练计划与记录 App，使用 SwiftUI、SwiftData 和 Swift Charts，最低支持 iOS 17。英文更名与 Carbon & Volt Kinetic Stack 品牌图标见[PeakEra 品牌更新需求](docs/requirements/2026-12-02/081524_upcrest-kinetic-stack-brand.md)（替代原[渐强 JR 品牌需求](docs/requirements/2026-11-09/161853_jianqiang-jr-brand.md)的显示名与图标条款）；工程、Bundle ID、App Group 及数据兼容标识保持原样。
 
-## 当前交付与入口
+## 当前交付与常用入口
 
-- 当前整体规划：[R4业务任务树（已整体确认）](outputs/planning/xfit-business-task-tree-r4.md)；固定展示沿用[原Notion工作台](https://app.notion.com/p/3f84c857b834810bb182e00e55dc82b1)。首轮[已有训练复盘](outputs/training-review/2026-10-25-r4-training-review.md)与[下一腿＋核心C1候选](outputs/training-plan/2026-10-25-next-lower-candidate.md)已形成，具体方案待确认、未写App。业务指标与本地、手机、人工、效果进度分别展示，不合成总完成率。
-- 最近有回执的手机交付为 **0.5.0 Build64**，依据 2026-11-13 13:43 的[覆盖安装回执](artifacts/exercise-icons-keyboard/20261113-113148/phone64-install/result.json)及16:17的[完整数据核对](artifacts/exercise-icons-keyboard/20261113-113148/phone64-install/conservation.json)。仅包含两项动作图示及键盘导航修复，排除7项训练教练改动。覆盖后无参数正常启动；无线完整双容器回读确认25表3142条原记录全部业务字段和关系、3张原图、708份持久文件及32份偏好文件相等，App主偏好10键保持。完整安装前后备份均保留，未卸载或清容器；签名至11/14 19:30:50 +0800。本人关键体验待验，阶段非GO。
-- 下列R3/C10–13描述的是已关闭历史阶段：原五处Notion最终同步已回读、当时必办项0；Build18为该阶段设备证据。原7/8台账保留，不作为当前全项目进度或重开授权。
-- 餐食原图保存/导出/恢复验收，等本人开始实际拍照并明确要求后再集中执行；真实指定周的评估与一次确认回写另由真实资料触发。
-- 完整真机 UI 自动化保留未通过证据，暂不推进，只有本人明确要求恢复才继续；严格物理 P95 测试已取消。
-- Notion 采用既有连接的普通协同写入，不配置新凭证、不移动旧训练档案、不实时上传手机。
-- 正文入口：[项目循环手册](docs/operations/项目循环手册.md) · [当前事实索引](docs/operations/事实与内容索引.md) · [R3 正式收尾](outputs/planning/xfit-business-task-tree-r3.md#124-本阶段正式收尾调整后范围)。
-- 原验收与未验项：[收尾需求 C-10–13](docs/requirements/2026-10-13/131921_remaining-business-convergence.md) · [阶段测试计划](docs/releases/0.5.0/goal-stage-closeout/阶段固化测试计划.md)。任务交付、本地通过、设备/人工验收和长期效果不互相替代。
-
-本次目录、追加清理和手机测试程序处理见[结构迁移需求](docs/requirements/2026-11-10/112544_project-structure-cleanup.md)及[唯一结果](outputs/refactoring/20261110-project-structure/result.json)。11/10 已只卸载测试 Runner；当日主App仍为63，训练容器元数据回读保持，未重装主App。11/13的64覆盖回执见上。
+- **需求总索引**：[`docs/requirements/INDEX.md`](docs/requirements/INDEX.md)（按日期与状态自动汇总全部正式需求；单条需求与最新验收状态以原文为准）
+- **脚本与工具速查**：[`scripts/README.md`](scripts/README.md)（训练编排、备注提取、手机受控同步、阶段验证与数据审计一键命令）
+- **训练真源与周期**：[`docs/training/用户训练偏好.md`](docs/training/用户训练偏好.md) · [`docs/training/训练目标与周期.md`](docs/training/训练目标与周期.md) · [`docs/training/力量表现档案.md`](docs/training/力量表现档案.md) · [`docs/training/训练档案工作流.md`](docs/training/训练档案工作流.md)
+- **存储减负与目录治理**：[`REQ-20261203-125544`](docs/requirements/2026-12-03/125544_project-cleanup-structure-slimming.md) · [`20261203-project-cleanup.json`](outputs/storage-retirement/20261203-project-cleanup.json) · [`本地存储与历史测试载荷.md`](docs/operations/本地存储与历史测试载荷.md)（2026-12-03 全量清理释放 `25.64 GB`，项目与周边从 `26.81 GB` 降至 `1.17 GB`，同时修复 `.git` 损坏冲突引用并加入脚本自动防复发机制）
+- **历史阶段与现状索引**：[当前事实索引](docs/operations/事实与内容索引.md) · [项目循环手册](docs/operations/项目循环手册.md) · [R4业务任务树（已整体确认）](outputs/planning/xfit-business-task-tree-r4.md) · [正式交付与历史报告](outputs/README.md)
+- **历史说明保留**：早期 Build 63/64（11/09–11/13）及已关闭 R3/C10–13 阶段证据、11/10 结构迁移结果（[结构迁移需求](docs/requirements/2026-11-10/112544_project-structure-cleanup.md) · [唯一结果](outputs/refactoring/20261110-project-structure/result.json)）保留在原档案与 [历史区](docs/archive/README.md)，不作为当前手机版本或全项目完成率声明。任务交付、本地通过、设备/人工验收和长期效果不互相替代。
 
 ## 文件架构与资料归属
 
