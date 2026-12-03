@@ -96,6 +96,40 @@ struct ScheduleSwapPreview: Equatable {
     fileprivate let weeklySources: [UUID: String]
 }
 
+struct EarlyExecutionShiftItem: Equatable, Identifiable {
+    let scheduleID: UUID
+    let title: String
+    let fromLocalDay: String
+    let toLocalDay: String
+
+    var id: UUID { scheduleID }
+}
+
+struct EarlyExecutionShiftPlan: Equatable {
+    let targetScheduleID: UUID?
+    let targetTitle: String
+    let originalLocalDay: String
+    let targetLocalDay: String
+    let shiftedItems: [EarlyExecutionShiftItem]
+
+    var hasChanges: Bool { originalLocalDay > targetLocalDay }
+}
+
+struct StagedEarlyExecutionShift {
+    let plan: EarlyExecutionShiftPlan
+    fileprivate let scheduleSnapshots: [(schedule: ScheduledWorkout, before: ScheduleManagementState)]
+    fileprivate let revisionSnapshots: [(revision: TrainingProgramRevision, snapshotJSON: String)]
+
+    @MainActor func restore() {
+        for (schedule, before) in scheduleSnapshots {
+            before.restore(schedule)
+        }
+        for (revision, json) in revisionSnapshots {
+            revision.snapshotJSON = json
+        }
+    }
+}
+
 fileprivate struct ScheduleSwapDay: Equatable {
     let localDay: String
     let date: Date
@@ -753,6 +787,310 @@ enum ScheduleService {
             throw error
         }
         syncNotifications(in: context)
+    }
+
+    static func refreshReminders(in context: ModelContext) {
+        syncNotifications(in: context)
+    }
+
+    private struct EarlyExecutionShiftMove {
+        let schedule: ScheduledWorkout
+        let fromLocalDay: String
+        let toDate: Date
+        let toLocalDay: String
+        let timeZone: TimeZone
+    }
+
+    private static func shiftedLocalDay(_ day: String, byDays offset: Int,
+                                        timeZone: TimeZone) -> (date: Date, localDay: String)? {
+        guard let anchor = MealLocalDay.date(day, timeZone: timeZone) else { return nil }
+        let calendar = TrainingLocalDate.gregorianCalendar(for: timeZone)
+        guard let shiftedDate = calendar.date(byAdding: .day, value: offset, to: anchor) else { return nil }
+        let key = TrainingLocalDate.key(shiftedDate, timeZone: timeZone)
+        guard let targetAnchor = MealLocalDay.date(key, timeZone: timeZone) else { return nil }
+        return (targetAnchor, key)
+    }
+
+    private static func eligibleEarlyShiftMoves(
+        excluding targetScheduleID: UUID?,
+        from startDay: String,
+        before endDay: String,
+        restrictTo allowedIDs: Set<UUID>?,
+        timeZone: TimeZone,
+        schedules: [ScheduledWorkout],
+        in context: ModelContext
+    ) throws -> [EarlyExecutionShiftMove] {
+        let superseded = ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: schedules)
+        let recordedSessionScheduleIDs: Set<UUID>
+        if FatLossBackupService.isRegistered(WorkoutSession.self, in: context) {
+            let discardedRaw = WorkoutSessionStatus.discarded.rawValue
+            let sessions = try context.fetch(FetchDescriptor<WorkoutSession>(predicate: #Predicate {
+                $0.statusRaw != discardedRaw
+            }))
+            recordedSessionScheduleIDs = Set(sessions.compactMap(\.scheduledWorkoutID))
+        } else {
+            recordedSessionScheduleIDs = []
+        }
+        let recordedRopeScheduleIDs: Set<UUID>
+        if FatLossBackupService.isRegistered(JumpRopeEntry.self, in: context) {
+            let entries = try context.fetch(FetchDescriptor<JumpRopeEntry>())
+            recordedRopeScheduleIDs = Set(entries.compactMap(\.scheduledWorkoutID))
+        } else {
+            recordedRopeScheduleIDs = []
+        }
+
+        let candidates = schedules.compactMap { row -> (schedule: ScheduledWorkout, fromDay: String)? in
+            guard row.id != targetScheduleID,
+                  allowedIDs.map({ $0.contains(row.id) }) ?? true,
+                  !superseded.contains(row.id),
+                  row.status == .planned,
+                  !row.skipReason.hasPrefix("已由确认修订 "),
+                  !recordedSessionScheduleIDs.contains(row.id),
+                  !recordedRopeScheduleIDs.contains(row.id) else {
+                return nil
+            }
+            let day = TrainingScheduleDate.localDay(row, timeZone: timeZone)
+            guard day >= startDay && day < endDay else { return nil }
+            return (row, day)
+        }.sorted { lhs, rhs in
+            if lhs.fromDay != rhs.fromDay { return lhs.fromDay < rhs.fromDay }
+            if lhs.schedule.plannedDate != rhs.schedule.plannedDate {
+                return lhs.schedule.plannedDate < rhs.schedule.plannedDate
+            }
+            return lhs.schedule.id.uuidString < rhs.schedule.id.uuidString
+        }
+
+        return try candidates.map { candidate in
+            let rowZone = candidate.schedule.plannedTimeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? timeZone
+            guard let shifted = shiftedLocalDay(candidate.fromDay, byDays: 1, timeZone: rowZone) else {
+                throw ConfirmedTrainingPlanError.conflict("顺延日期与时区不一致")
+            }
+            return EarlyExecutionShiftMove(
+                schedule: candidate.schedule,
+                fromLocalDay: candidate.fromDay,
+                toDate: shifted.date,
+                toLocalDay: shifted.localDay,
+                timeZone: rowZone
+            )
+        }
+    }
+
+    static func previewEarlyExecutionShift(
+        for schedule: ScheduledWorkout,
+        toToday now: Date = .now,
+        timeZone: TimeZone = .current,
+        in context: ModelContext
+    ) throws -> EarlyExecutionShiftPlan? {
+        let todayDay = TrainingLocalDate.key(now, timeZone: timeZone)
+        let originalDay = TrainingScheduleDate.localDay(schedule, timeZone: timeZone)
+        guard originalDay > todayDay else { return nil }
+        let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
+        let moves = try eligibleEarlyShiftMoves(
+            excluding: schedule.id,
+            from: todayDay,
+            before: originalDay,
+            restrictTo: nil,
+            timeZone: timeZone,
+            schedules: schedules,
+            in: context
+        )
+        return EarlyExecutionShiftPlan(
+            targetScheduleID: schedule.id,
+            targetTitle: TrainingWorkoutPresentation.upcoming(schedule).title,
+            originalLocalDay: originalDay,
+            targetLocalDay: todayDay,
+            shiftedItems: moves.map {
+                EarlyExecutionShiftItem(
+                    scheduleID: $0.schedule.id,
+                    title: TrainingWorkoutPresentation.upcoming($0.schedule).title,
+                    fromLocalDay: $0.fromLocalDay,
+                    toLocalDay: $0.toLocalDay
+                )
+            }
+        )
+    }
+
+    static func previewEarlyExecutionShift(
+        fromFutureLocalDay originalDay: String,
+        title: String,
+        toToday now: Date = .now,
+        timeZone: TimeZone = .current,
+        in context: ModelContext
+    ) throws -> EarlyExecutionShiftPlan? {
+        let todayDay = TrainingLocalDate.key(now, timeZone: timeZone)
+        guard originalDay > todayDay else { return nil }
+        let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
+        let moves = try eligibleEarlyShiftMoves(
+            excluding: nil,
+            from: todayDay,
+            before: originalDay,
+            restrictTo: nil,
+            timeZone: timeZone,
+            schedules: schedules,
+            in: context
+        )
+        return EarlyExecutionShiftPlan(
+            targetScheduleID: nil,
+            targetTitle: TrainingWorkoutPresentation.upcoming(title).title,
+            originalLocalDay: originalDay,
+            targetLocalDay: todayDay,
+            shiftedItems: moves.map {
+                EarlyExecutionShiftItem(
+                    scheduleID: $0.schedule.id,
+                    title: TrainingWorkoutPresentation.upcoming($0.schedule).title,
+                    fromLocalDay: $0.fromLocalDay,
+                    toLocalDay: $0.toLocalDay
+                )
+            }
+        )
+    }
+
+    static func stageEarlyExecutionShift(
+        for schedule: ScheduledWorkout,
+        toToday now: Date = .now,
+        timeZone: TimeZone = .current,
+        allowCompletedTarget: Bool = false,
+        restrictShiftedIDsTo allowedIDs: Set<UUID>? = nil,
+        in context: ModelContext
+    ) throws -> StagedEarlyExecutionShift? {
+        let todayTarget = try rescheduleTarget(now, timeZone: timeZone)
+        let originalDay = TrainingScheduleDate.localDay(schedule, timeZone: timeZone)
+        guard originalDay > todayTarget.localDay else { return nil }
+
+        let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
+        let superseded = ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: schedules)
+        let validStatus = schedule.status == .planned
+            || schedule.status == .inProgress
+            || (allowCompletedTarget && schedule.status == .completed)
+        guard validStatus,
+              !superseded.contains(schedule.id),
+              !schedule.skipReason.hasPrefix("已由确认修订 ") else {
+            throw ScheduleServiceError.immutableSchedule
+        }
+
+        let shiftedMoves = try eligibleEarlyShiftMoves(
+            excluding: schedule.id,
+            from: todayTarget.localDay,
+            before: originalDay,
+            restrictTo: allowedIDs,
+            timeZone: timeZone,
+            schedules: schedules,
+            in: context
+        )
+
+        let targetMove = EarlyExecutionShiftMove(
+            schedule: schedule,
+            fromLocalDay: originalDay,
+            toDate: todayTarget.date,
+            toLocalDay: todayTarget.localDay,
+            timeZone: timeZone
+        )
+        let allMoves = [targetMove] + shiftedMoves
+
+        let scheduleSnapshots = allMoves.map { ($0.schedule, ScheduleManagementState($0.schedule)) }
+        var captures: [ConfirmedScheduleAdjustmentCapture] = []
+        captures.reserveCapacity(allMoves.count)
+        var revisionSnapshots: [(revision: TrainingProgramRevision, snapshotJSON: String)] = []
+        var seenRevisions = Set<UUID>()
+        for move in allMoves {
+            let capture = try ConfirmedTrainingPlanService.captureScheduleAdjustment(move.schedule, in: context)
+            captures.append(capture)
+            for entry in capture.weekly where seenRevisions.insert(entry.revision.id).inserted {
+                revisionSnapshots.append((entry.revision, entry.revision.snapshotJSON))
+            }
+        }
+
+        let plan = EarlyExecutionShiftPlan(
+            targetScheduleID: schedule.id,
+            targetTitle: TrainingWorkoutPresentation.upcoming(schedule).title,
+            originalLocalDay: originalDay,
+            targetLocalDay: todayTarget.localDay,
+            shiftedItems: shiftedMoves.map {
+                EarlyExecutionShiftItem(
+                    scheduleID: $0.schedule.id,
+                    title: TrainingWorkoutPresentation.upcoming($0.schedule).title,
+                    fromLocalDay: $0.fromLocalDay,
+                    toLocalDay: $0.toLocalDay
+                )
+            }
+        )
+        let staged = StagedEarlyExecutionShift(
+            plan: plan,
+            scheduleSnapshots: scheduleSnapshots,
+            revisionSnapshots: revisionSnapshots
+        )
+
+        do {
+            let timestamp = Date.now
+            for move in allMoves {
+                moveSchedule(move.schedule, to: move.toDate, localDay: move.toLocalDay, timeZone: move.timeZone)
+                move.schedule.updatedAt = timestamp
+            }
+            for (move, capture) in zip(allMoves, captures) {
+                try ConfirmedTrainingPlanService.appendScheduleAdjustment(
+                    move.schedule,
+                    capture: capture,
+                    kind: "reschedule",
+                    in: context
+                )
+            }
+            for move in allMoves {
+                _ = try ConfirmedTrainingPlanService.captureScheduleAdjustment(move.schedule, in: context)
+            }
+            return staged
+        } catch {
+            staged.restore()
+            throw error
+        }
+    }
+
+    private static let confirmedEarlyBackSessionID20261201 = UUID(uuidString: "521ADDE4-A333-4582-9600-F07F90D065D0")!
+    private static let confirmedEarlyBackScheduleID20261201 = UUID(uuidString: "6ACCA7D9-6D3A-52B8-A2F5-E098750269CA")!
+    private static let confirmedShiftedCyclingScheduleID20261201 = UUID(uuidString: "AE8A04C4-7897-5F86-B8DE-C33F27AA0B53")!
+
+    /// One-time idempotent correction for the owner's 2026-12-01 early back workout
+    /// recorded on Build 100 under 2026-12-02, shifting unstarted 2026-12-01 cycling to 2026-12-02.
+    static func reconcileConfirmedEarlyBackSession20261201(in context: ModelContext) throws {
+        guard FatLossBackupService.isRegistered(ScheduledWorkout.self, in: context),
+              FatLossBackupService.isRegistered(WorkoutSession.self, in: context) else {
+            return
+        }
+        if try WorkoutService.activeSession(in: context) != nil {
+            return
+        }
+        let sessionID = confirmedEarlyBackSessionID20261201
+        let scheduleID = confirmedEarlyBackScheduleID20261201
+        var sessionRequest = FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.id == sessionID })
+        sessionRequest.fetchLimit = 1
+        var scheduleRequest = FetchDescriptor<ScheduledWorkout>(predicate: #Predicate { $0.id == scheduleID })
+        scheduleRequest.fetchLimit = 1
+        guard let backSession = try context.fetch(sessionRequest).first,
+              let backSchedule = try context.fetch(scheduleRequest).first,
+              backSession.scheduledWorkoutID == scheduleID,
+              backSession.status == .completed,
+              backSchedule.status == .completed,
+              let shanghai = TimeZone(identifier: "Asia/Shanghai"),
+              TrainingLocalDate.key(backSession.startedAt, timeZone: shanghai) == "2026-12-01",
+              let dec1Noon = MealLocalDay.date("2026-12-01", timeZone: shanghai) else {
+            return
+        }
+        let scheduleOnDec2 = TrainingScheduleDate.localDay(backSchedule, timeZone: shanghai) == "2026-12-02"
+        let sessionOnDec2 = TrainingHistoryDate.localDay(backSession, schedule: backSchedule, timeZone: shanghai) == "2026-12-02"
+        guard scheduleOnDec2 || sessionOnDec2 else { return }
+
+        if scheduleOnDec2 {
+            _ = try stageEarlyExecutionShift(
+                for: backSchedule,
+                toToday: dec1Noon,
+                timeZone: shanghai,
+                allowCompletedTarget: true,
+                restrictShiftedIDsTo: [confirmedShiftedCyclingScheduleID20261201],
+                in: context
+            )
+        }
+        backSession.plannedDate = dec1Noon
+        backSession.trainingLocalDay = "2026-12-01"
+        backSession.trainingTimeZoneIdentifier = shanghai.identifier
     }
 
     private static func syncNotifications(in context: ModelContext) {

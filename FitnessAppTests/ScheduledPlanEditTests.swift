@@ -132,7 +132,7 @@ final class ScheduledPlanEditTests: XCTestCase {
         let baseline = try ScheduledPlanEditService.begin(scheduleID: packet.id, in: context)
         guard case .cardio(var cardio)? = baseline.draft else { return XCTFail("原有氧计划无法编辑") }
         let choices = ScheduledPlanEditService.cardioChoices(from: [fixture.cardio])
-        XCTAssertEqual(Set(choices.map(\.exerciseName)), ["单车有氧", "椭圆机"])
+        XCTAssertEqual(Set(choices.map(\.exerciseName)), ["室内单车骑行", "椭圆机"])
         XCTAssertEqual(Set(choices.map(\.exerciseID)), [fixture.cardio.id])
         cardio.exerciseName = "椭圆机"
         let current = try ScheduledPlanEditService.save(.cardio(cardio), expected: baseline, in: context)
@@ -233,10 +233,15 @@ final class ScheduledPlanEditTests: XCTestCase {
         let treadmill = Exercise(id: treadmillID, name: "跑步机坡度走", muscleGroup: "心肺",
             equipment: "跑步机", volumeUnit: .second)
         let choices = ScheduledPlanEditService.cardioChoices(from: [bikeElliptical, treadmill])
-        XCTAssertEqual(Set(choices.map(\.exerciseName)), ["单车有氧", "椭圆机", "跑步机爬坡"])
+        XCTAssertEqual(Set(choices.map(\.exerciseName)), ["室内单车骑行", "椭圆机", "跑步机爬坡"])
         XCTAssertEqual(choices.first(where: { $0.exerciseName == "跑步机爬坡" })?.exerciseID, treadmillID)
 
         for (id, name, equipment) in [
+            (ExerciseCatalogService.indoorBikeExerciseID, "室内单车骑行", "固定单车"),
+            (ExerciseCatalogService.indoorBikeExerciseID, "单车有氧", "固定单车"),
+            (ExerciseCatalogService.indoorBikeExerciseID, "固定单车连续骑行", "固定单车"),
+            (bikeEllipticalID, "室内单车骑行", "单车或椭圆机"),
+            (bikeEllipticalID, "室内单车骑行 · 稳定有氧35分钟", "单车或椭圆机"),
             (bikeEllipticalID, "单车有氧", "单车或椭圆机"),
             (bikeEllipticalID, "椭圆机", "单车或椭圆机"),
             (bikeEllipticalID, "固定单车连续骑行", "单车或椭圆机"),
@@ -248,5 +253,10 @@ final class ScheduledPlanEditTests: XCTestCase {
             XCTAssertNotNil(ExerciseTechniqueCatalog.bundled.personalEntry(id: id, rawName: name, equipment: equipment),
                 "Missing technique guide for \(name)")
         }
+
+        XCTAssertEqual(ScheduledPlanEditor.cardioSymbol(for: "室内单车骑行"), "figure.indoor.cycle")
+        XCTAssertEqual(ScheduledPlanEditor.cardioSubtitle(for: "室内单车骑行"), "室内固定单车 · 稳定心率与阻力控制")
+        XCTAssertEqual(ScheduledPlanEditor.cardioSymbol(for: "户外骑行"), "figure.outdoor.cycle")
+        XCTAssertEqual(ScheduledPlanEditor.cardioSubtitle(for: "户外骑行"), "户外耐力骑行 · 同步心率与距离")
     }
 }

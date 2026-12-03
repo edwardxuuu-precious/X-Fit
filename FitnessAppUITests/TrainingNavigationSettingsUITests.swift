@@ -43,20 +43,20 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
         XCTAssertFalse(app.navigationBars["添加有氧"].exists)
     }
 
-    func testJianqiangBrandKeepsFivePagesNutritionDateAndAboutReachable() {
-        jianqiangBrandWorkflow(large: false)
+    func testPeakEraBrandKeepsFourPagesNutritionDateAndAboutReachable() {
+        peakEraBrandWorkflow(large: false)
     }
 
-    func testJianqiangBrandKeepsFivePagesNutritionDateAndAboutReachableAtLargestType() {
-        jianqiangBrandWorkflow(large: true)
+    func testPeakEraBrandKeepsFourPagesNutritionDateAndAboutReachableAtLargestType() {
+        peakEraBrandWorkflow(large: true)
     }
 
-    func testJianqiangHomeScreenShowsInstalledBrand() {
+    func testPeakEraHomeScreenShowsInstalledBrand() {
         let app = launch()
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         springboard.activate()
-        let icon = springboard.icons["渐强"].firstMatch
+        let icon = springboard.icons["PeakEra"].firstMatch
         func visibleIcon() -> Bool {
             guard icon.exists, icon.frame.width >= 44, icon.frame.height >= 44,
                   springboard.windows.firstMatch.frame.contains(icon.frame) else { return false }
@@ -68,19 +68,21 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
             springboard.swipeLeft()
         }
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = "jianqiang-installed-home-icon"
+        attachment.name = "peakera-installed-home-icon"
         attachment.lifetime = .keepAlways
         add(attachment)
         let hierarchy = XCTAttachment(string: springboard.debugDescription)
-        hierarchy.name = "jianqiang-home-hierarchy"
+        hierarchy.name = "peakera-home-hierarchy"
         hierarchy.lifetime = .keepAlways
         add(hierarchy)
-        XCTAssertTrue(visibleIcon(), "系统主屏必须显示完整可点的已安装渐强图标")
+        XCTAssertTrue(visibleIcon(), "系统主屏必须显示完整可点的已安装 PeakEra 图标")
+        XCTAssertFalse(springboard.icons["渐强"].firstMatch.exists, "系统主屏不应残留旧显示名渐强")
+        XCTAssertFalse(springboard.icons["Upcrest"].firstMatch.exists, "系统主屏不应残留旧显示名 Upcrest")
         app.activate()
         XCTAssertTrue(app.buttons["主导航-训练"].waitForExistence(timeout: 5))
     }
 
-    private func jianqiangBrandWorkflow(large: Bool) {
+    private func peakEraBrandWorkflow(large: Bool) {
         let app = launch(large: large)
         let size = large ? "largest-type" : "normal-type"
         XCTAssertEqual(app.xfitTabButtons.count, 4)
@@ -89,7 +91,7 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
         XCTAssertTrue(schedule.isHittable)
         XCTAssertGreaterThanOrEqual(schedule.frame.height, 44)
         assertNoTopBrand(app)
-        capture("jianqiang-training-" + size, app)
+        capture("peakera-training-" + size, app)
 
         app.buttons["主导航-饮食"].tap()
         let range = app.staticTexts["饮食-浏览范围"]
@@ -100,7 +102,7 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
         XCTAssertTrue(recordMeal.exists)
         XCTAssertTrue(recordMeal.isEnabled)
         assertNoTopBrand(app)
-        capture("jianqiang-nutrition-" + size, app)
+        capture("peakera-nutrition-" + size, app)
 
         let today = Date()
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today)!
@@ -110,7 +112,7 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
         reveal(future, app, requiresTap: false)
         XCTAssertTrue(future.exists)
         XCTAssertFalse(recordMeal.isEnabled, "未来日期仍不能记录餐食")
-        capture("jianqiang-nutrition-future-" + size, app)
+        capture("peakera-nutrition-future-" + size, app)
         selectNutritionDate(today, displayedDate: tomorrow, app)
         XCTAssertFalse(app.staticTexts["未来日期"].exists)
         XCTAssertTrue(recordMeal.isEnabled)
@@ -136,7 +138,7 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
         XCTAssertTrue(body.isSelected)
         XCTAssertTrue(app.buttons["记录与查看身体数据"].exists)
         assertNoTopBrand(app)
-        capture("jianqiang-progress-" + size, app)
+        capture("peakera-progress-" + size, app)
 
         app.buttons["主导航-我的"].tap()
         XCTAssertTrue(app.staticTexts["训练档案"].waitForExistence(timeout: 5))
@@ -144,19 +146,21 @@ final class TrainingNavigationSettingsUITests: XCTestCase {
         reveal(settings, app)
         XCTAssertGreaterThanOrEqual(settings.frame.height, 44)
         assertNoTopBrand(app)
-        capture("jianqiang-profile-" + size, app)
+        capture("peakera-profile-" + size, app)
         settings.tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
         let about = app.buttons["设置-关于"].firstMatch
         reveal(about, app)
-        XCTAssertTrue(about.label.contains("关于渐强"))
+        XCTAssertTrue(about.label.contains("关于 PeakEra"))
         XCTAssertGreaterThanOrEqual(about.frame.height, 44)
         about.tap()
-        let version = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "渐强 ")).firstMatch
+        let version = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "PeakEra ")).firstMatch
         XCTAssertTrue(version.waitForExistence(timeout: 5))
         reveal(version, app, requiresTap: false)
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "X-Fit")).firstMatch.exists)
-        capture("jianqiang-about-" + size, app)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "渐强")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Upcrest")).firstMatch.exists)
+        capture("peakera-about-" + size, app)
         app.navigationBars["设置"].buttons.firstMatch.tap()
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
         app.buttons["主导航-训练"].tap()

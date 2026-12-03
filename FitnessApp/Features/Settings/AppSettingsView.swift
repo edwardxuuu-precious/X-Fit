@@ -52,9 +52,9 @@ struct AppSettingsView: View {
 
     private var dataStorageDescription: String {
         if !CloudSyncRuntime.isDisabled {
-            return "训练、营养和身体数据保存在本机，并通过你的私人 iCloud 自动同步。你仍可随时导出完整 JSON 备份或 CSV 训练记录。"
+            return "数据保存在本机并通过私人 iCloud 同步，支持导出 JSON / CSV。"
         }
-        return "训练、营养和身体数据保存在本机。你仍可随时导出完整 JSON 备份或 CSV 训练记录。"
+        return "数据保存在本机，支持导出 JSON / CSV。"
     }
 
     var body: some View {
@@ -69,13 +69,25 @@ struct AppSettingsView: View {
                         SprintPageHeader(title: "设置", icon: "slider.horizontal.3")
                         reminderCard
                         healthCard
+                        #if DEBUG
+                        NavigationLink {
+                            DesignSystemGalleryView()
+                        } label: {
+                            settingsAction("UI 组件图鉴", detail: "色彩、6 级字阶与公共组件", icon: "swatchpalette.fill")
+                        }
+                        .buttonStyle(.plain)
+                        .cardSurface(padding: 0)
+                        .accessibilityIdentifier("设置-UI组件图鉴")
+                        #endif
                     } else {
                         dataCard
                     }
                     DisclosureGroup {
                         VStack(alignment: .leading, spacing: 8) {
                             Image("BrandMark").resizable().scaledToFit()
-                                .frame(width: 56, height: 56).accessibilityHidden(true)
+                                .frame(width: 56, height: 56)
+                                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                .accessibilityHidden(true)
                             Text(appVersionText).font(.subheadline.weight(.semibold))
                             Text(dataStorageDescription)
                                 .font(.caption).foregroundStyle(AppTheme.secondaryText)
@@ -93,7 +105,7 @@ struct AppSettingsView: View {
                             .tint(AppTheme.secondaryText)
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
                     } label: {
-                        Text("关于渐强")
+                        Text("关于 PeakEra")
                             .frame(minHeight: AppTheme.minimumTouchTarget, alignment: .leading)
                             .contentShape(Rectangle())
                     }
@@ -124,7 +136,7 @@ struct AppSettingsView: View {
             handleImportSelection(result)
         }
         .confirmationDialog(
-            "导入渐强备份？",
+            "导入 PeakEra 备份？",
             isPresented: $showImportConfirmation,
             titleVisibility: .visible
         ) {
@@ -135,7 +147,7 @@ struct AppSettingsView: View {
             }
         } message: {
             if let preview = backupPreview {
-                Text("将检查 \(preview.total) 条主要记录；相同 UUID 的现有数据会跳过，不会静默覆盖。")
+                Text("将检查 \(preview.total) 条记录，已有数据自动跳过。")
             }
         }
         .alert("完成", isPresented: Binding(
@@ -190,7 +202,7 @@ struct AppSettingsView: View {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "未知"
         let build = info?["CFBundleVersion"] as? String ?? "未知"
-        return "渐强 \(version) (\(build))"
+        return "PeakEra \(version) (\(build))"
     }
 
     private var reminderCard: some View {
@@ -230,12 +242,12 @@ struct AppSettingsView: View {
                 HStack(spacing: 10) { healthActions }
                 VStack(alignment: .leading, spacing: 10) { healthActions }
             }
-            DisclosureGroup("连接后会使用哪些数据") {
-                Text("只写入已完成的传统力量训练；不会伪造心率或消耗热量。身体数据仅在你主动点击时读取。")
-                    .font(.caption).foregroundStyle(AppTheme.secondaryText)
+            DisclosureGroup("数据同步范围") {
+                Text("写入已完成力量训练；身体数据仅主动导入时读取。")
+                    .font(AppTheme.Typography.caption).foregroundStyle(AppTheme.secondaryText)
                     .padding(.top, 8)
             }
-            .font(.caption).tint(AppTheme.secondaryText)
+            .font(AppTheme.Typography.caption).tint(AppTheme.secondaryText)
             .accessibilityIdentifier("设置-健康数据说明")
             Divider()
             VStack(alignment: .leading, spacing: 6) {
@@ -250,8 +262,8 @@ struct AppSettingsView: View {
                 .tint(AppTheme.ink)
                 .disabled(cycling.isRequestingAuthorization)
                 .accessibilityIdentifier("设置-同步 Apple Watch 骑行")
-                Text("开启后，打开渐强时读取新完成的骑行摘要。已读取的摘要仅保存在这台设备。")
-                    .font(.caption).foregroundStyle(AppTheme.secondaryText)
+                Text("打开 App 时同步新完成的骑行摘要。")
+                    .font(AppTheme.Typography.caption).foregroundStyle(AppTheme.secondaryText)
                 if cycling.isEnabled || cycling.status == .storageUnavailable || cycling.isRequestingAuthorization {
                     Text(cycling.isRequestingAuthorization ? "正在请求读取权限" : cycling.status.label)
                         .font(.caption).foregroundStyle(AppTheme.secondaryText)
@@ -315,11 +327,11 @@ struct AppSettingsView: View {
                 }
             }.buttonStyle(.plain).cardSurface(padding: 0)
 
-            DisclosureGroup("备份与恢复说明") {
-                Text("完整 JSON 用于恢复本地数据；训练 CSV 用于查看逐组记录。导入前会先预检，相同 UUID 的现有记录会跳过。")
-                    .font(.caption).foregroundStyle(AppTheme.secondaryText).padding(.top, 8)
+            DisclosureGroup("备份格式说明") {
+                Text("JSON 用于备份恢复；CSV 用于查看逐组记录。")
+                    .font(AppTheme.Typography.caption).foregroundStyle(AppTheme.secondaryText).padding(.top, 8)
             }
-            .font(.subheadline).tint(AppTheme.secondaryText)
+            .font(AppTheme.Typography.bodyRegular).tint(AppTheme.secondaryText)
             .accessibilityIdentifier("设置-备份说明")
         }
     }
@@ -328,7 +340,7 @@ struct AppSettingsView: View {
         HStack(spacing: 12) {
             settingsLabel(title, detail: detail, icon: icon)
             Image(systemName: "chevron.right")
-                .font(dynamicTypeSize.isAccessibilitySize ? .system(size: 16, weight: .bold) : .caption2.weight(.bold))
+                .font(dynamicTypeSize.isAccessibilitySize ? .system(size: 16, weight: .bold) : AppTheme.Typography.caption.weight(.bold))
                 .foregroundStyle(AppTheme.secondaryText).accessibilityHidden(true)
         }.padding(16).frame(minHeight: 64).contentShape(Rectangle())
     }
@@ -337,18 +349,18 @@ struct AppSettingsView: View {
     private func settingsLabel(_ title: String, detail: String, icon: String) -> some View {
         if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.subheadline.bold()).foregroundStyle(AppTheme.ink)
-                Text(detail).font(.caption2).foregroundStyle(AppTheme.secondaryText)
+                Text(title).font(AppTheme.Typography.body).foregroundStyle(AppTheme.ink)
+                Text(detail).font(AppTheme.Typography.caption).foregroundStyle(AppTheme.secondaryText)
             }.frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
         } else {
         HStack(spacing: 12) {
             SprintIcon(systemName: icon, size: 40)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.subheadline.bold())
+                    .font(AppTheme.Typography.body)
                     .foregroundStyle(AppTheme.ink)
                 Text(detail)
-                    .font(.caption2)
+                    .font(AppTheme.Typography.caption)
                     .foregroundStyle(AppTheme.secondaryText)
             }
             Spacer()

@@ -46,18 +46,16 @@ struct MealWeekReviewView: View {
                         .font(.title3.bold()).accessibilityIdentifier("餐食周回顾-记录数")
                     Text("待评估 / 重评 \(currentPendingCount) 餐")
                         .font(.subheadline).foregroundStyle(AppTheme.ink)
-                    Text("未记录、未评估均不按 0 kcal 计算。")
-                        .font(.caption).foregroundStyle(AppTheme.secondaryText)
+                    Text("未记录或未评估的餐次不计入估算。")
+                        .font(AppTheme.Typography.caption).foregroundStyle(AppTheme.secondaryText)
                         .accessibilityIdentifier("餐食周回顾-覆盖说明")
                 }.cardSurface()
 
                 VStack(alignment: .leading, spacing: 14) {
                     SprintSectionHeading(title: "整周评估", icon: "sparkles")
-                    DisclosureGroup("连接与评估方式") {
-                        Text("连接并解锁手机后，让 Codex 读取这个日期范围。评估先交给你确认一次，再由 App 回写。没有连接时保持待处理。")
-                            .font(.subheadline).foregroundStyle(AppTheme.secondaryText)
-                        Text("也可以导出这一周的照片与记录，或导入 Codex 返回的评估文件。不会自动上传，也不会修改个人营养目标。")
-                            .font(.caption).foregroundStyle(AppTheme.secondaryText)
+                    DisclosureGroup("评估方式") {
+                        Text("可导出本周照片与记录，或导入评估文件确认后回写。")
+                            .font(AppTheme.Typography.bodyRegular).foregroundStyle(AppTheme.secondaryText)
                     }
                     Button(action: exportWeek) {
                         Label(isExporting ? "正在打包资料…" : "导出照片与记录", systemImage: "square.and.arrow.up")
@@ -136,13 +134,11 @@ struct MealWeekReviewView: View {
                 HStack {
                     weekStep(-1, icon: "chevron.left", label: "上一周")
                     Spacer()
-                    Text("\(firstDay) — \(lastDay)").font(.subheadline.bold()).multilineTextAlignment(.center)
+                    Text("\(firstDay) — \(lastDay)").font(AppTheme.Typography.body).multilineTextAlignment(.center)
                     Spacer()
                     weekStep(1, icon: "chevron.right", label: "下一周")
                 }
             }
-            Text("按每餐记录时的当地日期归档")
-                .font(.caption).foregroundStyle(AppTheme.secondaryText)
         }
     }
 
@@ -263,8 +259,8 @@ private struct MealWeekAssessmentPreview: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     SprintPageHeader(title: "\(batch.assessments.count) 餐待确认", icon: "checkmark.shield")
-                    Text("这是一份待确认的照片估算。请核对菜式、共餐份额和不确定项；确认后一次写入整批，不覆盖本人记录或调整营养目标。")
-                        .font(.subheadline).foregroundStyle(AppTheme.secondaryText)
+                    Text("核对菜式与份量后确认写入。")
+                        .font(AppTheme.Typography.bodyRegular).foregroundStyle(AppTheme.secondaryText)
                     ForEach(batch.assessments) { assessment in
                         VStack(alignment: .leading, spacing: 8) {
                             if let meal = meals.first(where: { $0.id == assessment.mealID }) {

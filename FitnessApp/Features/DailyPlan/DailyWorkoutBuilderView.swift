@@ -12,6 +12,11 @@ struct DailyWorkoutBuilderView: View {
         var id: UUID { exerciseID }
     }
 
+    private struct EarlyStartPreview: Identifiable {
+        let id = UUID()
+        let plan: EarlyExecutionShiftPlan
+    }
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Exercise.createdAt) private var exercises: [Exercise]
@@ -30,6 +35,7 @@ struct DailyWorkoutBuilderView: View {
     @State private var editingItemID: UUID?
     @State private var activeSessionID: UUID?
     @State private var showActiveWorkout = false
+    @State private var pendingEarlyStart: EarlyStartPreview?
     @State private var isSaving = false
     @State private var savedMessage: String?
     @State private var errorMessage: String?
@@ -107,9 +113,22 @@ struct DailyWorkoutBuilderView: View {
             }
             .sheet(isPresented: $showPicker) { pickerSheet }
             .sheet(item: editingExerciseBinding) { exercise in setupSheet(for: exercise) }
+            .sheet(item: $pendingEarlyStart) { preview in
+                EarlyExecutionStartSheet(plan: preview.plan) {
+                    savePlan(andStart: true, allowFutureStart: true)
+                }
+            }
             .navigationDestination(isPresented: $showActiveWorkout) {
                 if let activeSessionID {
                     ActiveWorkoutView(sessionID: activeSessionID).legacyTrainingScreen()
+                }
+            }
+            .onChange(of: showActiveWorkout) { _, active in
+                if !active, let loadedScheduleID,
+                   let updated = schedules.first(where: { $0.id == loadedScheduleID }),
+                   updated.status == .completed {
+                    selectedDate = TrainingScheduleDate.displayDate(updated).startOfDay
+                    if !isEmbedded { dismiss() }
                 }
             }
             .alert("已保存", isPresented: savedAlertBinding) {
@@ -238,11 +257,22 @@ struct DailyWorkoutBuilderView: View {
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 6, trailing: 0))
 
                 if isFutureDate {
-                    Text("未来日期仅可先保存计划，到达训练日后再开始记录。")
+                    Button {
+                        prepareEarlyStart()
+                    } label: {
+                        Text(isSaving ? "准备中…" : "保存并提前到今天开练")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(SprintOutlineButtonStyle())
+                    .disabled(items.isEmpty || isSaving)
+                    .accessibilityIdentifier("今日编排-提前开始训练")
+                    .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 4, trailing: 0))
+
+                    Text("提前开练将在完成训练时把日期移至今天，并顺延中间待练计划。")
                         .font(.caption)
                         .foregroundStyle(AppTheme.secondaryText)
                         .frame(maxWidth: .infinity, alignment: .center)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                        .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 4, trailing: 0))
                 } else {
                     Button {
                         savePlan(andStart: true)
@@ -400,10 +430,35 @@ struct DailyWorkoutBuilderView: View {
         )
     }
 
-    private func savePlan(andStart: Bool) {
+    private func prepareEarlyStart() {
+        guard !isSaving, !items.isEmpty else { return }
+        do {
+            let plan: EarlyExecutionShiftPlan?
+            if let loadedScheduleID,
+               let schedule = schedules.first(where: { $0.id == loadedScheduleID }) {
+                plan = try ScheduleService.previewEarlyExecutionShift(for: schedule, in: modelContext)
+            } else {
+                let title = loadedScheduleTitle ?? (inferredMuscleGroups(using: exerciseByID).joined(separator: "＋") + "训练")
+                plan = try ScheduleService.previewEarlyExecutionShift(
+                    fromFutureLocalDay: TrainingLocalDate.key(selectedDate),
+                    title: title,
+                    in: modelContext
+                )
+            }
+            if let plan {
+                pendingEarlyStart = EarlyStartPreview(plan: plan)
+            } else {
+                savePlan(andStart: true, allowFutureStart: true)
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func savePlan(andStart: Bool, allowFutureStart: Bool = false) {
         guard !isSaving else { return }
-        if andStart && isFutureDate {
-            errorMessage = "未来日期仅可先保存计划，到达训练日后再开始记录。"
+        if andStart && isFutureDate && !allowFutureStart {
+            errorMessage = "请先确认提前到今天开练的顺延预览。"
             return
         }
         isSaving = true

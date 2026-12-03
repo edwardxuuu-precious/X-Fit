@@ -11,6 +11,7 @@
 - 关联需求：
   - `REQ-20261130-160655`（[160655_post-slimming-core-bug-fixes.md](file:///Users/edward/Documents/ChatGPT/Fitness%20App/docs/requirements/2026-11-30/160655_post-slimming-core-bug-fixes.md)，C-02 明确将常用缺图/重名收敛拆为本独立需求）
   - `REQ-20261130-071853`（[071853_ui-standards-training-batch1.md](file:///Users/edward/Documents/ChatGPT/Fitness%20App/docs/requirements/2026-11-30/071853_ui-standards-training-batch1.md)，同包整合发布 `0.5.0 (103)`）
+  - `REQ-20261201-214621`（[214621_requirement.md](file:///Users/edward/Documents/ChatGPT/Fitness%20App/docs/requirements/2026-12-01/214621_requirement.md)，后续经用户明确确认取代本需求中独立室内单车名称 `单车有氧` → `室内单车骑行`，并授权白名单迁移明确室内单车的历史标题）
 - 目标版本/阶段：`0.5.0 (103)`（已合并提交并完成真机覆盖安装）
 
 ## 用户原始需求

@@ -285,17 +285,21 @@ final class TrainingCoachUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["下周保存计划"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["训练日期-" + dateKey(Calendar.current.date(byAdding: .day, value: 7, to: Date())!)].isSelected)
         let view = app.buttons["训练-查看计划"]
-        let futureMenu = app.buttons["训练-打开未来菜单"]
+        let earlyStart = app.buttons["训练-提前开始"]
         reveal(view, app: app, fullyVisible: true)
         XCTAssertTrue(view.isHittable)
-        XCTAssertFalse(app.buttons["开始训练"].exists, "未来力量计划不得直接开练（C-02）")
-        XCTAssertTrue(futureMenu.exists)
+        XCTAssertFalse(app.buttons["开始训练"].exists, "未来力量计划应走提前开练预览而非无提示直接开练")
+        XCTAssertTrue(earlyStart.exists)
         XCTAssertGreaterThanOrEqual(view.frame.height, 44)
-        XCTAssertGreaterThanOrEqual(futureMenu.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(earlyStart.frame.height, 44)
         XCTAssertGreaterThanOrEqual(view.frame.width, 44)
-        XCTAssertGreaterThanOrEqual(futureMenu.frame.width, 44)
-        XCTAssertLessThanOrEqual(view.frame.maxX, futureMenu.frame.minX)
+        XCTAssertGreaterThanOrEqual(earlyStart.frame.width, 44)
+        XCTAssertLessThanOrEqual(view.frame.maxX, earlyStart.frame.minX)
         capture(large ? "home-plan-large" : "home-plan-normal", app: app)
+        earlyStart.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["提前训练-顺延预览"].waitForExistence(timeout: 5))
+        app.buttons["提前训练-取消"].tap()
+        XCTAssertEqual(probe.value as? String, before, "取消提前开练预览不得改写任何数据")
         view.tap()
         let savedAction = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "计划-动作-", "保存的计划动作")).firstMatch
         XCTAssertTrue(savedAction.waitForExistence(timeout: 5))
@@ -921,6 +925,88 @@ final class TrainingCoachUITests: XCTestCase {
         XCTAssertTrue(app.buttons["第 1 组已完成"].exists)
         XCTAssertEqual(app.buttons["完成第 2 组"].firstMatch.value as? String, "未完成")
         capture("24-workout-only-one-completed", app: app)
+    }
+
+    func testEarlyFutureStrengthCompletionMovesToTodayAndShiftsPendingPlan() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-early-shift"]
+        app.launch()
+        let week = app.scrollViews["训练日期滚动"]
+        XCTAssertTrue(week.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["单车有氧"].waitForExistence(timeout: 5))
+
+        // Select tomorrow (背部专项＋二头) and preview early start.
+        selectDay(1, app: app)
+        XCTAssertTrue(app.staticTexts["背部专项＋二头"].waitForExistence(timeout: 5))
+        let earlyStart = app.buttons["训练-提前开始"]
+        XCTAssertTrue(earlyStart.waitForExistence(timeout: 5))
+        reveal(earlyStart, app: app, fullyVisible: true)
+        earlyStart.tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["提前训练-顺延预览"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["提前训练-顺延项-E0120100-2026-4121-8000-000000000001"].exists)
+        app.buttons["提前训练-确认开始"].tap()
+
+        let completeSet = app.buttons["完成第 1 组"].firstMatch
+        XCTAssertTrue(completeSet.waitForExistence(timeout: 10))
+        reveal(completeSet, app: app, fullyVisible: true)
+        completeSet.tap()
+
+        let finish = app.buttons["active-workout-finish"]
+        reveal(finish, app: app, fullyVisible: true)
+        finish.tap()
+        let confirmFinish = app.buttons["完成训练"]
+        if confirmFinish.waitForExistence(timeout: 3) { confirmFinish.tap() }
+
+        let done = app.buttons["训练完成-完成按钮"]
+        if done.waitForExistence(timeout: 8) { done.tap() }
+
+        // Home returns to today showing 背部专项＋二头 completed; tomorrow now has shifted 单车有氧; day+2 stays 椭圆机.
+        XCTAssertTrue(app.buttons["训练日期-" + dateKey(Date())].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["训练日期-" + dateKey(Date())].isSelected)
+        XCTAssertTrue(app.staticTexts["背部专项＋二头"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["训练-当天实际"].waitForExistence(timeout: 5))
+
+        selectDay(1, app: app)
+        XCTAssertTrue(app.staticTexts["单车有氧"].waitForExistence(timeout: 5))
+        selectDay(2, app: app)
+        XCTAssertTrue(app.staticTexts["椭圆机"].waitForExistence(timeout: 5))
+    }
+
+    func testEarlyFutureCardioCompletionMovesToTodayAndShiftsPendingPlan() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-early-shift"]
+        app.launch()
+        let week = app.scrollViews["训练日期滚动"]
+        XCTAssertTrue(week.waitForExistence(timeout: 20))
+
+        // Select day+2 (椭圆机 · 30分钟) and record early to today.
+        selectDay(2, app: app)
+        XCTAssertTrue(app.staticTexts["椭圆机"].waitForExistence(timeout: 5))
+        let earlyCardio = app.buttons["训练-提前记录有氧"]
+        XCTAssertTrue(earlyCardio.waitForExistence(timeout: 5))
+        reveal(earlyCardio, app: app, fullyVisible: true)
+        earlyCardio.tap()
+
+        XCTAssertTrue(app.navigationBars["提前记录有氧"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["提前训练-顺延预览"].waitForExistence(timeout: 5))
+        let mins = app.textFields["有氧-实际分钟"]
+        XCTAssertTrue(mins.waitForExistence(timeout: 5))
+        mins.tap()
+        mins.typeText("30")
+        app.buttons["有氧-收起键盘"].tap()
+        app.buttons["有氧-保存实际"].tap()
+
+        // Home switches to today with completed 椭圆机; tomorrow has shifted 单车有氧; day+2 has shifted 背部专项＋二头.
+        XCTAssertTrue(app.buttons["训练日期-" + dateKey(Date())].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["训练日期-" + dateKey(Date())].isSelected)
+        XCTAssertTrue(app.staticTexts["椭圆机"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["训练-当天实际"].waitForExistence(timeout: 5))
+
+        selectDay(1, app: app)
+        XCTAssertTrue(app.staticTexts["单车有氧"].waitForExistence(timeout: 5))
+        selectDay(2, app: app)
+        XCTAssertTrue(app.staticTexts["背部专项＋二头"].waitForExistence(timeout: 5))
     }
 
     private func enableSwitch(_ control: XCUIElement, app: XCUIApplication) {

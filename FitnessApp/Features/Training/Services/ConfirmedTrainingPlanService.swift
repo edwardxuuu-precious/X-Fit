@@ -439,6 +439,19 @@ enum ConfirmedTrainingPlanService {
         case "edit":
             permitted.templateID = after.templateID
             permitted.exercises = after.exercises
+        case "rename":
+            guard before.exercises.count == after.exercises.count else {
+                throw ConfirmedTrainingPlanError.conflict("改名不能增删动作")
+            }
+            for (oldItem, newItem) in zip(before.exercises, after.exercises) {
+                var expected = oldItem
+                expected.exerciseName = newItem.exerciseName
+                guard expected == newItem else {
+                    throw ConfirmedTrainingPlanError.conflict("改名只能修改标题与动作名称")
+                }
+            }
+            permitted.title = after.title
+            permitted.exercises = after.exercises
         default:
             throw ConfirmedTrainingPlanError.conflict("未知计划调整类型")
         }

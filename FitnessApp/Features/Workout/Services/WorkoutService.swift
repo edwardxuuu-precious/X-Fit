@@ -750,7 +750,9 @@ enum WorkoutService {
                     let initial = WorkoutInitialActual.resolve(fallback: .planFallback(setPlan, unit: exercise.volumeUnit,
                         forceWeightBlank: keepsBlank,
                         bodyWeightKg: bodyWeight?.weightKg), unit: exercise.volumeUnit,
-                        selection: .automatic(reference: reference, setIndex: index))
+                        selection: .planFirst(reference: reference, setIndex: index,
+                            allowsHistoryFallback: WorkoutInitialActual.allowsHistoryFallback(
+                                for: setPlan, unit: exercise.volumeUnit, forceWeightBlank: keepsBlank)))
                     context.insert(
                         SetLog(
                             sessionID: session.id,
@@ -875,7 +877,65 @@ enum WorkoutService {
                 let initial = WorkoutInitialActual.resolve(fallback: .planFallback(plan, unit: exercise.volumeUnit,
                     forceWeightBlank: keepsBlank,
                     bodyWeightKg: exercise.bodyWeightKgSnapshot), unit: exercise.volumeUnit,
-                    selection: .automatic(reference: reference, setIndex: index))
+                    selection: .planFirst(reference: reference, setIndex: index,
+                        allowsHistoryFallback: WorkoutInitialActual.allowsHistoryFallback(
+                            for: plan, unit: exercise.volumeUnit, forceWeightBlank: keepsBlank)))
+                patches.append(InitialActualPatch(log: log, value: initial))
+            }
+        }
+        guard !patches.isEmpty else { return 0 }
+        for patch in patches { patch.apply() }
+        do {
+            try context.save()
+        } catch {
+            for patch in patches { patch.restore() }
+            throw error
+        }
+        return patches.count
+    }
+
+    @discardableResult
+    static func alignUntouchedHistoryActualsToPlan(sessionID: UUID, in context: ModelContext) throws -> Int {
+        let historySource = WorkoutActualEntrySource.history.rawValue
+        let historyCount = try context.fetchCount(FetchDescriptor<SetLog>(predicate: #Predicate {
+            $0.sessionID == sessionID && $0.actualEntrySourceRaw == historySource && !$0.isCompleted && !$0.isWarmup
+        }))
+        guard historyCount > 0 else { return 0 }
+        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.id == sessionID }))
+        guard let session = sessions.first,
+              session.statusRaw == WorkoutSessionStatus.inProgress.rawValue else { return 0 }
+        let snapshots = try context.fetch(FetchDescriptor<SessionExercise>(predicate: #Predicate { $0.sessionID == sessionID }))
+        let logs = try context.fetch(FetchDescriptor<SetLog>(predicate: #Predicate { $0.sessionID == sessionID }))
+        var patches: [InitialActualPatch] = []
+
+        for exercise in snapshots where exercise.sessionID == sessionID && exercise.hasManuallyReducedSets != true {
+            guard let rawPlans = exercise.plannedSetsJSON, let data = rawPlans.data(using: .utf8),
+                  let plans = try? JSONDecoder().decode([WorkoutSetPlan].self, from: data),
+                  !plans.isEmpty, plans.count == exercise.targetSets,
+                  plans.allSatisfy({ $0.weight.isFinite && $0.weight >= 0 && $0.reps > 0 }) else { continue }
+            let exerciseLogs = logs.filter { $0.sessionExerciseID == exercise.id }
+            let rowsByNumber = Dictionary(grouping: exerciseLogs.filter { !$0.isWarmup && $0.reductionOrder == nil }, by: \.setNumber)
+            let keepsBlank = exercise.exerciseNotes.contains("重量待当天热身确定") || exercise.exerciseNotes.contains("重量留空")
+
+            for log in exerciseLogs {
+                guard log.sessionID == sessionID, log.exerciseID == exercise.exerciseID,
+                      log.actualEntrySourceRaw == WorkoutActualEntrySource.history.rawValue,
+                      log.sourceHistorySetID != nil,
+                      !log.hasManualActualInput, log.actualBandResistance == nil,
+                      !log.isWarmup, !log.isCompleted, log.reductionOrder == nil,
+                      log.startedAt == nil, log.completedAt == nil, log.restStartedAt == nil,
+                      log.restEndedAt == nil, log.restDurationSeconds == nil,
+                      log.rir == nil, log.isPRTest != true,
+                      log.setNumber > 0, log.setNumber <= plans.count,
+                      rowsByNumber[log.setNumber]?.count == 1 else { continue }
+                let plan = plans[log.setNumber - 1]
+                guard log.targetWeight == plan.weight, log.targetReps == plan.reps,
+                      log.targetWeightSideRaw == plan.weightSide.rawValue,
+                      log.targetRepsSideRaw == plan.repsSide.rawValue,
+                      !WorkoutInitialActual.allowsHistoryFallback(for: plan, unit: exercise.volumeUnit, forceWeightBlank: keepsBlank)
+                else { continue }
+                let initial = WorkoutInitialActual.planFallback(plan, unit: exercise.volumeUnit,
+                    forceWeightBlank: keepsBlank, bodyWeightKg: exercise.bodyWeightKgSnapshot)
                 patches.append(InitialActualPatch(log: log, value: initial))
             }
         }
@@ -989,10 +1049,17 @@ enum WorkoutService {
             schedules: try context.fetch(FetchDescriptor<ScheduledWorkout>()), identityIDs: exercise.historyIdentityIDs) : nil
         context.insert(snapshot)
         for (index, setPlan) in plannedSets.enumerated() {
+            let selection: WorkoutInitialActual.Selection
+            if configuration == nil {
+                selection = .historyFirst(reference: reference, setIndex: index)
+            } else if asRemainingPlan {
+                selection = .planFirst(reference: nil, setIndex: index, allowsHistoryFallback: false)
+            } else {
+                selection = .confirmedSetup
+            }
             let initial = WorkoutInitialActual.resolve(fallback: .planFallback(setPlan, unit: exercise.volumeUnit,
                 forceWeightBlank: false, bodyWeightKg: bodyWeightKg), unit: exercise.volumeUnit,
-                selection: configuration == nil || asRemainingPlan
-                    ? .automatic(reference: reference, setIndex: index) : .confirmedSetup)
+                selection: selection)
             context.insert(
                 SetLog(
                     sessionID: session.id,
@@ -1509,7 +1576,9 @@ enum WorkoutService {
                     let initial = WorkoutInitialActual.resolve(fallback: .planFallback(plan, unit: snapshot.volumeUnit,
                         forceWeightBlank: forceWeightBlank,
                         bodyWeightKg: snapshot.bodyWeightKgSnapshot ?? availableBodyWeight), unit: snapshot.volumeUnit,
-                        selection: .automatic(reference: reference, setIndex: index))
+                        selection: .planFirst(reference: reference, setIndex: index,
+                            allowsHistoryFallback: WorkoutInitialActual.allowsHistoryFallback(
+                                for: plan, unit: snapshot.volumeUnit, forceWeightBlank: forceWeightBlank)))
                     let log = SetLog(
                         sessionID: session.id,
                         sessionExerciseID: snapshot.id,
@@ -1690,13 +1759,17 @@ enum WorkoutService {
         defer { context.autosaveEnabled = autosave }
         for row in rows where row.reductionOrder == nil && !row.isCompleted && row.startedAt == nil && !row.isWarmup {
             let index = row.setNumber - 1
-            let blank = legacyBlank || (plans.indices.contains(index) && plans[index].actualDefaultPolicy == .blank && plans[index].weight == 0)
-            row.actualWeight = exercise.volumeUnit == .bodyweight ? (exercise.bodyWeightKgSnapshot ?? 0) : (blank ? 0 : row.targetWeight)
-            row.actualReps = row.targetReps
-            row.actualWeightSide = row.targetWeightSide
-            row.actualRepsSide = row.targetRepsSide
-            row.actualEntrySource = blank ? .blank : .plan
-            row.actualWeightIsBlank = blank
+            let policy = plans.indices.contains(index) ? plans[index].actualDefaultPolicy : nil
+            let plan = WorkoutSetPlan(weight: row.targetWeight, reps: row.targetReps,
+                weightSide: row.targetWeightSide, repsSide: row.targetRepsSide, actualDefaultPolicy: policy)
+            let initial = WorkoutInitialActual.planFallback(plan, unit: exercise.volumeUnit,
+                forceWeightBlank: legacyBlank, bodyWeightKg: exercise.bodyWeightKgSnapshot)
+            row.actualWeight = initial.weight
+            row.actualReps = initial.reps
+            row.actualWeightSide = initial.weightSide
+            row.actualRepsSide = initial.repsSide
+            row.actualEntrySource = initial.source
+            row.actualWeightIsBlank = initial.weightIsBlank
             row.actualBandResistance = nil
             row.rir = nil
             row.sourceHistorySetID = nil
@@ -1861,15 +1934,20 @@ enum WorkoutService {
         return try context.fetch(descriptor).first
     }
 
+    @discardableResult
     static func finish(
         session: WorkoutSession,
         schedules: [ScheduledWorkout],
-        in context: ModelContext
-    ) throws {
+        at completedAt: Date = .now,
+        timeZone: TimeZone = .current,
+        in context: ModelContext,
+        commit: (ModelContext) throws -> Void = { try $0.save() }
+    ) throws -> EarlyExecutionShiftPlan? {
         let templatePlanUpdates = try persistentTemplatePlanUpdates(
             for: session,
             in: context
         )
+        let hadChanges = context.hasChanges
         let autosave = context.autosaveEnabled
         context.autosaveEnabled = false
         defer { context.autosaveEnabled = autosave }
@@ -1877,29 +1955,80 @@ enum WorkoutService {
         let previousStatus = session.status
         let previousCompletedAt = session.completedAt
         let previousRestEndDate = session.restEndDate
-        let targetSchedule = session.scheduledWorkoutID.flatMap { scheduledID in
-            schedules.first(where: { $0.id == scheduledID })
+        let previousSessionPlannedDate = session.plannedDate
+        let previousTrainingLocalDay = session.trainingLocalDay
+        let previousTrainingTimeZone = session.trainingTimeZoneIdentifier
+
+        let targetSchedule: ScheduledWorkout?
+        if let scheduledID = session.scheduledWorkoutID {
+            if let matched = schedules.first(where: { $0.id == scheduledID }) {
+                targetSchedule = matched
+            } else if FatLossBackupService.isRegistered(ScheduledWorkout.self, in: context) {
+                var request = FetchDescriptor<ScheduledWorkout>(predicate: #Predicate { $0.id == scheduledID })
+                request.fetchLimit = 1
+                targetSchedule = try context.fetch(request).first
+            } else {
+                targetSchedule = nil
+            }
+        } else {
+            targetSchedule = nil
         }
         let previousScheduleStatus = targetSchedule?.status
+        let previousScheduleUpdatedAt = targetSchedule?.updatedAt
         let previousTemplatePlans = templatePlanUpdates.map { ($0.item, $0.item.plannedSetsJSON, $0.item.targetSets, $0.item.minReps, $0.item.maxReps, $0.item.targetWeight) }
 
-        session.status = .completed
-        session.completedAt = .now
-        session.restEndDate = nil
-        targetSchedule?.status = .completed
-
-        templatePlanUpdates.forEach { update in
-            update.item.plannedSets = update.plans
-        }
+        var stagedShift: StagedEarlyExecutionShift?
+        let todayDay = TrainingLocalDate.key(completedAt, timeZone: timeZone)
 
         do {
-            try context.save()
+            if let targetSchedule,
+               TrainingScheduleDate.localDay(targetSchedule, timeZone: timeZone) > todayDay {
+                stagedShift = try ScheduleService.stageEarlyExecutionShift(
+                    for: targetSchedule,
+                    toToday: completedAt,
+                    timeZone: timeZone,
+                    in: context
+                )
+                session.plannedDate = targetSchedule.plannedDate
+                session.trainingLocalDay = todayDay
+                session.trainingTimeZoneIdentifier = timeZone.identifier
+            } else if targetSchedule == nil,
+                      TrainingHistoryDate.localDay(session, schedule: nil, timeZone: timeZone) > todayDay {
+                session.plannedDate = MealLocalDay.date(todayDay, timeZone: timeZone) ?? completedAt.startOfDay
+                session.trainingLocalDay = todayDay
+                session.trainingTimeZoneIdentifier = timeZone.identifier
+            }
+
+            session.status = .completed
+            session.completedAt = completedAt
+            session.restEndDate = nil
+            targetSchedule?.status = .completed
+            targetSchedule?.updatedAt = completedAt
+
+            templatePlanUpdates.forEach { update in
+                update.item.plannedSets = update.plans
+            }
+
+            try commit(context)
+            if stagedShift != nil {
+                ScheduleService.refreshReminders(in: context)
+            }
+            return stagedShift?.plan
         } catch {
+            stagedShift?.restore()
             session.status = previousStatus
             session.completedAt = previousCompletedAt
             session.restEndDate = previousRestEndDate
-            if let targetSchedule, let previousScheduleStatus {
-                targetSchedule.status = previousScheduleStatus
+            session.plannedDate = previousSessionPlannedDate
+            session.trainingLocalDay = previousTrainingLocalDay
+            session.trainingTimeZoneIdentifier = previousTrainingTimeZone
+            if let targetSchedule {
+                if let previousScheduleStatus {
+                    targetSchedule.status = previousScheduleStatus
+                }
+                if let previousScheduleUpdatedAt {
+                    targetSchedule.updatedAt = previousScheduleUpdatedAt
+                }
             }
             for (item, json, targetSets, minReps, maxReps, targetWeight) in previousTemplatePlans {
                 item.plannedSetsJSON = json
@@ -1908,7 +2037,7 @@ enum WorkoutService {
                 item.maxReps = maxReps
                 item.targetWeight = targetWeight
             }
-            context.rollback()
+            if !hadChanges { context.rollback() }
             throw error
         }
     }

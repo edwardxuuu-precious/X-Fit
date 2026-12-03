@@ -129,10 +129,10 @@ struct HistoricalWorkoutImportView: View {
     private func previewMetric(_ value: String, label: String) -> some View {
         VStack(spacing: 3) {
             Text(value)
-                .font(.title3.weight(.black).monospacedDigit())
+                .font(AppTheme.Typography.metric(.title3, weight: .bold))
                 .foregroundStyle(AppTheme.ink)
             Text(label)
-                .font(.caption2)
+                .font(AppTheme.Typography.caption)
                 .foregroundStyle(AppTheme.secondaryText)
         }
         .frame(maxWidth: .infinity)

@@ -77,8 +77,14 @@ struct ExercisePickerSheet: View {
                         .listRowBackground(Color.clear)
                 }
                 Section {
-                    BufferedExerciseSearchField(text: $searchText, isEditing: $searchPresented)
-                        .frame(height: 44)
+                    SprintBufferedSearchBar(
+                        placeholder: "搜索全部动作",
+                        text: $searchText,
+                        isEditing: $searchPresented,
+                        accessibilityIdentifier: "exercise-search-field"
+                    )
+                    .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                    .listRowBackground(Color.clear)
                     if searchPresented {
                         Button {
                             KeyboardDismissal.dismiss()
@@ -91,10 +97,10 @@ struct ExercisePickerSheet: View {
                         ExerciseMuscleFilterScreen(selectedGroups: $selectedGroups)
                     } label: {
                         Label(selectedGroups.isEmpty ? "按肌群选择" : selectedGroups.sorted().joined(separator: " · "), systemImage: "figure.stand")
-                            .font(.subheadline)
+                            .font(AppTheme.Typography.bodyRegular)
                     }.accessibilityIdentifier("打开肌群图筛选")
                     if !selectedGroups.isEmpty {
-                        Button("清除肌群筛选") { selectedGroups.removeAll() }.font(.caption)
+                        Button("清除肌群筛选") { selectedGroups.removeAll() }.font(AppTheme.Typography.caption)
                     }
                 }
                 if visibleExercises.isEmpty {
@@ -104,10 +110,6 @@ struct ExercisePickerSheet: View {
                     Section {
                         ForEach(visibleExercises) { exercise in
                             exerciseButton(exercise)
-                        }
-                    } footer: {
-                        if !searchText.isEmpty {
-                            Text("支持中文、英文双向模糊搜索，也会匹配肌群、器械、备注和参考链接。")
                         }
                     }
                 }
@@ -351,8 +353,8 @@ struct ExercisePickerSheet: View {
                                 .accessibilityIdentifier("exercise-picker-distinction-\(exercise.id.uuidString)")
                         }
                         if let mergedPrimary {
-                            Text("已合并至\(mergedPrimary.displayName)，保留历史记录")
-                                .font(.caption2).foregroundStyle(.secondary)
+                            Text("已合并至\(mergedPrimary.displayName)")
+                                .font(AppTheme.Typography.caption).foregroundStyle(.secondary)
                         }
                     }
 
@@ -449,80 +451,6 @@ private struct ExerciseSearchRevision: Equatable {
             exercise.terminologyStandardNameZH ?? "", exercise.terminologyStandardNameEN ?? "",
             exercise.terminologyDecisionRaw ?? "", exercise.volumeUnit.rawValue]
         archived = exercise.isArchived
-    }
-}
-
-/// UISearchBar preserves the native search-field accessibility and Chinese IME.
-/// Intermediate marked text never invalidates the SwiftUI list or catalog search.
-struct BufferedExerciseSearchField: UIViewRepresentable {
-    @Binding var text: String
-    @Binding var isEditing: Bool
-
-    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
-
-    func makeUIView(context: Context) -> UISearchBar {
-        let bar = UISearchBar()
-        bar.searchBarStyle = .minimal
-        bar.placeholder = "搜索全部动作"
-        bar.searchTextField.accessibilityLabel = "搜索全部动作"
-        bar.searchTextField.accessibilityIdentifier = "exercise-search-field"
-        bar.autocapitalizationType = .none
-        bar.text = text
-        bar.delegate = context.coordinator
-        return bar
-    }
-
-    func updateUIView(_ bar: UISearchBar, context: Context) {
-        context.coordinator.parent = self
-        guard !bar.searchTextField.isFirstResponder, bar.searchTextField.markedTextRange == nil,
-              bar.text != text else { return }
-        bar.text = text
-        context.coordinator.input = ExerciseSearchInputState(initialQuery: text)
-    }
-
-    static func dismantleUIView(_ bar: UISearchBar, coordinator: Coordinator) {
-        coordinator.pending?.cancel()
-        bar.delegate = nil
-    }
-
-    final class Coordinator: NSObject, UISearchBarDelegate {
-        var parent: BufferedExerciseSearchField
-        var input: ExerciseSearchInputState
-        var pending: DispatchWorkItem?
-
-        init(parent: BufferedExerciseSearchField) {
-            self.parent = parent
-            input = ExerciseSearchInputState(initialQuery: parent.text)
-        }
-
-        func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
-            WorkoutInputProfiler.shared.inputReceived()
-            pending?.cancel()
-            let composing = searchBar.searchTextField.markedTextRange != nil
-            input.receive(searchText, isComposing: composing, at: ProcessInfo.processInfo.systemUptime)
-            guard !composing else { return }
-            let work = DispatchWorkItem { [weak self] in self?.publish(force: false) }
-            pending = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(300), execute: work)
-        }
-
-        func searchBarTextDidBeginEditing(_ searchBar: UISearchBar) { parent.isEditing = true }
-
-        func searchBarTextDidEndEditing(_ searchBar: UISearchBar) {
-            pending?.cancel()
-            input.receive(searchBar.text ?? "", isComposing: searchBar.searchTextField.markedTextRange != nil,
-                at: ProcessInfo.processInfo.systemUptime)
-            publish(force: true)
-            parent.isEditing = false
-        }
-
-        func searchBarSearchButtonClicked(_ searchBar: UISearchBar) { searchBar.searchTextField.resignFirstResponder() }
-
-        private func publish(force: Bool) {
-            if let value = input.publishIfReady(at: ProcessInfo.processInfo.systemUptime, force: force) {
-                parent.text = value
-            }
-        }
     }
 }
 

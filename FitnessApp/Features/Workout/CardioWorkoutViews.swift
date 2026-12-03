@@ -4,11 +4,14 @@ import SwiftUI
 struct CardioWorkoutRecordSheet: View {
     let schedule: ScheduledWorkout
     var editingSessionID: UUID? = nil
+    var allowEarlyCompletionToToday: Bool = false
+    var onEarlyCompleted: (() -> Void)? = nil
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var minutes = ""
     @State private var level = ""
     @State private var error: String?
+    @State private var earlyShiftPlan: EarlyExecutionShiftPlan?
     private enum Field: Hashable { case minutes, level }
     @FocusState private var focused: Field?
 
@@ -29,8 +32,12 @@ struct CardioWorkoutRecordSheet: View {
         let name = schedule.planSnapshot.first?.displayName
             ?? TrainingWorkoutPresentation.upcoming(schedule.templateName).title
         NavigationStack {
-            TrainingRecordLayout(name: name, date: TrainingScheduleDate.displayDate(schedule),
+            TrainingRecordLayout(name: name,
+                date: earlyShiftPlan != nil ? .now : TrainingScheduleDate.displayDate(schedule),
                 symbol: summary?.symbolName ?? "figure.indoor.cycle") {
+                if let earlyShiftPlan {
+                    EarlyExecutionShiftBanner(plan: earlyShiftPlan)
+                }
                 TextField("输入分钟数", text: $minutes).keyboardType(.decimalPad)
                     .focused($focused, equals: .minutes).accessibilityIdentifier("有氧-实际分钟")
                     .accessibilityLabel("实际时长（分钟）")
@@ -43,11 +50,11 @@ struct CardioWorkoutRecordSheet: View {
                 }
             } footer: {
                 if let error { Text(error).foregroundStyle(.red).accessibilityIdentifier("有氧-错误") }
-                Button("保存记录") { save() }
+                Button(earlyShiftPlan != nil ? "改到今天并保存记录" : "保存记录") { save() }
                     .buttonStyle(SprintPrimaryButtonStyle())
                     .disabled(!valid).accessibilityIdentifier("有氧-保存实际")
             }
-                .navigationTitle(editingSessionID == nil ? "记录有氧" : "修改有氧记录")
+                .navigationTitle(editingSessionID == nil ? (earlyShiftPlan != nil ? "提前记录有氧" : "记录有氧") : "修改有氧记录")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -55,8 +62,22 @@ struct CardioWorkoutRecordSheet: View {
                         Spacer(); Button("完成") { focused = nil }.accessibilityIdentifier("有氧-收起键盘")
                     }
                 }
-                .onAppear { loadActual() }
+                .onAppear {
+                    loadActual()
+                    loadEarlyShiftPreview()
+                }
         }.tint(AppTheme.ink)
+    }
+    private func loadEarlyShiftPreview() {
+        guard allowEarlyCompletionToToday, editingSessionID == nil else {
+            earlyShiftPlan = nil
+            return
+        }
+        do {
+            earlyShiftPlan = try ScheduleService.previewEarlyExecutionShift(for: schedule, in: context)
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
     private func loadActual() {
         guard let id = editingSessionID else { return }
@@ -77,7 +98,10 @@ struct CardioWorkoutRecordSheet: View {
         guard valid, let seconds else { return }
         do {
             try CardioWorkoutService.record(schedule: schedule, seconds: seconds, level: parsedLevel,
-                editingSessionID: editingSessionID, in: context)
+                editingSessionID: editingSessionID, allowEarlyCompletionToToday: allowEarlyCompletionToToday, in: context)
+            if earlyShiftPlan != nil {
+                onEarlyCompleted?()
+            }
             dismiss()
         } catch { self.error = error.localizedDescription }
     }

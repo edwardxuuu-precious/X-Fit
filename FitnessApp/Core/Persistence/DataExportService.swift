@@ -1181,7 +1181,7 @@ enum DataExportService {
         }
         guard (1...22).contains(version) else {
             throw CocoaError(.fileReadCorruptFile, userInfo: [
-                NSLocalizedDescriptionKey: "这个备份来自更高版本或不受支持的渐强格式，当前版本无法安全导入。"
+                NSLocalizedDescriptionKey: "这个备份来自更高版本或不受支持的 PeakEra 格式，当前版本无法安全导入。"
             ])
         }
         decoder.dateDecodingStrategy = version >= 21 ? BackupDateCoding.decoding : .iso8601

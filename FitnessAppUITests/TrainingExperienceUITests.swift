@@ -918,14 +918,74 @@ final class TrainingExperienceUITests: XCTestCase {
         XCTAssertTrue(side.buttons["双边"].isSelected)
         let restore = app.buttons["恢复计划默认值"].firstMatch
         reveal(restore, in: app); restore.tap()
-        XCTAssertTrue(app.staticTexts["实际记录与原计划分别保留"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["历史预填，非本次负重建议 · 可修改"].waitForNonExistence(timeout: 5))
         closeExerciseDetails(in: app)
         for number in 1...3 {
-            XCTAssertEqual(app.textFields["actual-weight-杠铃卧推-\(number)"].value as? String, "40")
+            let weightValue = app.textFields["actual-weight-杠铃卧推-\(number)"].value as? String ?? ""
+            XCTAssertTrue(weightValue.isEmpty || weightValue == "重量", "无负重计划恢复默认后应保持留空，实际：\(weightValue)")
             XCTAssertEqual(app.textFields["actual-reps-杠铃卧推-\(number)"].value as? String, "8")
             XCTAssertEqual(app.buttons["完成第 \(number) 组"].firstMatch.value as? String, "未完成")
         }
         XCTAssertFalse(app.buttons["关闭训练完成反馈"].exists)
+    }
+
+    func testPlanFirstStartUsesPlanOverHistoryPreservesManualEditAndShowsPerSideHeader() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-history-prefill", "--ui-testing-plan-first"]
+        app.launch()
+        let start = app.buttons["开始训练"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        start.tap()
+
+        let firstWeight = app.textFields["actual-weight-杠铃卧推-1"]
+        XCTAssertTrue(firstWeight.waitForExistence(timeout: 10))
+        for number in 1...3 {
+            XCTAssertEqual(app.textFields["actual-weight-杠铃卧推-\(number)"].value as? String, "40", "明确计划负重应优先于历史 25")
+            XCTAssertEqual(app.textFields["actual-reps-杠铃卧推-\(number)"].value as? String, "8", "明确计划次数应优先于历史 12")
+            XCTAssertEqual(app.buttons["完成第 \(number) 组"].firstMatch.value as? String, "未完成")
+        }
+
+        let detail = app.buttons["active-exercise-details-杠铃卧推"]
+        reveal(detail, in: app); detail.tap()
+        XCTAssertTrue(app.staticTexts["上次实际日期-杠铃卧推"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["上次实际组数-杠铃卧推"].label, "4 组")
+        XCTAssertFalse(app.staticTexts["历史预填，非本次负重建议 · 可修改"].exists)
+        closeExerciseDetails(in: app)
+
+        // Manual edit survives exit + re-entry, and restore plan defaults resets to 40.
+        firstWeight.tap()
+        let old = (firstWeight.value as? String) ?? ""
+        firstWeight.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + "42.5")
+        let keyboardDone = app.buttons["完成"].firstMatch
+        if keyboardDone.exists { keyboardDone.tap() }
+        app.navigationBars.buttons.firstMatch.tap()
+        let resume = app.buttons["继续训练"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5)); resume.tap()
+        XCTAssertTrue(firstWeight.waitForExistence(timeout: 5))
+        XCTAssertEqual(firstWeight.value as? String, "42.5")
+        XCTAssertEqual(app.textFields["actual-weight-杠铃卧推-2"].value as? String, "40")
+
+        reveal(detail, in: app); detail.tap()
+        let restore = app.buttons["恢复计划默认值"].firstMatch
+        reveal(restore, in: app); restore.tap()
+        closeExerciseDetails(in: app)
+        XCTAssertEqual(firstWeight.value as? String, "40")
+
+        // Unilateral .count exercise (死虫式): plan-first 10 (not history 16) + per-side column header.
+        let deadBugToggle = app.buttons["切换动作-死虫式"]
+        reveal(deadBugToggle, in: app)
+        deadBugToggle.tap()
+        let deadBugFirst = app.textFields["actual-reps-死虫式-1"]
+        XCTAssertTrue(deadBugFirst.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["每侧数量 个"].exists, "全组单侧 .count 动作列头应显示每侧数量 个")
+        for number in 1...4 {
+            XCTAssertEqual(app.textFields["actual-reps-死虫式-\(number)"].value as? String, "10", "死虫式计划 10 不得被历史 16 覆盖")
+        }
+        let completeDeadBug = app.buttons["完成第 1 组"].firstMatch
+        reveal(completeDeadBug, in: app); completeDeadBug.tap()
+        let completedDeadBug = app.buttons["第 1 组已完成"].firstMatch
+        XCTAssertTrue(completedDeadBug.waitForExistence(timeout: 5))
+        XCTAssertTrue(completedDeadBug.label.contains("每侧 10 个"), "完成摘要应体现每侧：\(completedDeadBug.label)")
     }
 
     func testLatestUnknownRecordPrefillsFirstRowAndMissingRowsUsePlan() {
@@ -1379,7 +1439,7 @@ final class TrainingExperienceUITests: XCTestCase {
         reveal(finish, in: app); finish.tap()
         let confirmation = app.buttons["完成训练"].firstMatch
         XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "未勾选的组不会计入训练容量")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "仅已勾选组计入本次记录")).firstMatch.exists)
         let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["继续记录", "取消", "Cancel"])).firstMatch
         if cancel.exists {
             cancel.tap()
@@ -1439,7 +1499,7 @@ final class TrainingExperienceUITests: XCTestCase {
         let discard = app.buttons["放弃本次训练"]
         XCTAssertTrue(discard.waitForExistence(timeout: 3)); discard.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@",
-            "本次训练不会计入历史和统计，原训练日程会恢复为等待开始")).firstMatch.waitForExistence(timeout: 3))
+            "放弃后将返回原训练日程")).firstMatch.waitForExistence(timeout: 3))
         let cancel = app.buttons["继续训练"].firstMatch
         if cancel.exists { cancel.tap() }
         else {

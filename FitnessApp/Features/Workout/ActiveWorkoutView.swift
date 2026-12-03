@@ -44,6 +44,67 @@ final class ActiveWorkoutData {
     }
 }
 
+struct ActiveWorkoutSetColumns: Equatable {
+    struct RowSide: Equatable {
+        let setNumber: Int
+        let repsSide: MeasurementSide
+    }
+
+    let loadTitle: String?
+    let amountTitle: String
+    let mixedRepetitionSide: String?
+
+    init(
+        unit: ExerciseVolumeUnit,
+        recordsBandResistance: Bool = false,
+        recordsMachineAssistance: Bool = false,
+        rows: [RowSide]
+    ) {
+        let unilateralGroups = rows.compactMap { $0.repsSide == .single ? String($0.setNumber) : nil }
+        let everyRepsPerSide = !rows.isEmpty && unilateralGroups.count == rows.count
+        mixedRepetitionSide = everyRepsPerSide || unilateralGroups.isEmpty
+            ? nil
+            : "第 \(unilateralGroups.joined(separator: "、")) 组按每侧\(unit == .second ? "计时" : "计次")"
+
+        if recordsBandResistance {
+            loadTitle = "阻力"
+        } else if recordsMachineAssistance {
+            loadTitle = "辅助重量 kg"
+        } else if unit.recordsSingleAmount || unit == .bodyweight {
+            loadTitle = nil
+        } else {
+            loadTitle = "\(unit.inputTitle) \(unit.symbol)"
+        }
+
+        let baseAmountTitle: String
+        if recordsBandResistance {
+            baseAmountTitle = "数量 个"
+        } else if recordsMachineAssistance {
+            baseAmountTitle = "次数"
+        } else if unit.recordsSingleAmount {
+            baseAmountTitle = "\(unit.inputTitle) \(unit.symbol)"
+        } else if unit == .bodyweight {
+            baseAmountTitle = "次数"
+        } else {
+            baseAmountTitle = unit.repetitionTitle
+        }
+
+        amountTitle = everyRepsPerSide ? "每侧\(baseAmountTitle)" : baseAmountTitle
+    }
+
+    init(exercise: SessionExercise, logs: [SetLog]) {
+        self.init(
+            unit: exercise.volumeUnit,
+            recordsBandResistance: exercise.recordsBandResistance,
+            recordsMachineAssistance: exercise.recordsMachineAssistance,
+            rows: logs.map { log in
+                let side = log.actualRepsSideRaw.flatMap(MeasurementSide.init(rawValue:)) ?? log.targetRepsSide
+                return RowSide(setNumber: log.setNumber, repsSide: side)
+            }
+        )
+    }
+}
+
 struct ActiveWorkoutView: View {
     private struct ExerciseNoteScrollID: Hashable {
         let sessionExerciseID: UUID
@@ -112,8 +173,8 @@ struct ActiveWorkoutView: View {
         } message: {
             if case let .confirming(review)? = replacementPresentation {
                 Text(review.sets.contains(where: \.isCompleted)
-                    ? "已完成组保持原样。替换后，剩余组输入会保留为已减组记录，不会带给新动作。使用新动作设置后才会替换，取消保持原记录。"
-                    : "使用新动作设置后，原动作及未完成输入会移除，不会带给新动作。选择或取消不会立即替换。")
+                    ? "已完成组保持原样，未完成组将替换为新动作。"
+                    : "确认新动作后将替换原未完成动作。")
             }
         }
         .sheet(item: replacementPickerPresented) { presentation in
@@ -215,7 +276,7 @@ struct ActiveWorkoutView: View {
             Button("完成训练") { finishWorkout() }
             Button("继续记录", role: .cancel) {}
         } message: {
-            Text(completedCount < logs.count ? "还有 \(logs.count - completedCount) 组未完成，未勾选的组不会计入训练容量。" : "所有工作组都已完成。")
+            Text(completedCount < logs.count ? "还有 \(logs.count - completedCount) 组未完成，仅已勾选组计入本次记录。" : "所有工作组都已完成。")
         }
         .confirmationDialog(
             "放弃本次训练？",
@@ -225,7 +286,7 @@ struct ActiveWorkoutView: View {
             Button("放弃并退出", role: .destructive) { discardWorkout() }
             Button("继续训练", role: .cancel) {}
         } message: {
-            Text("本次训练不会计入历史和统计，原训练日程会恢复为等待开始。")
+            Text("放弃后将返回原训练日程。")
         }
         .alert("这组已有输入", isPresented: $showReductionConfirmation) {
             Button("确认减组", role: .destructive) {
@@ -240,7 +301,7 @@ struct ActiveWorkoutView: View {
             }
             Button("取消", role: .cancel) { pendingReduction = nil }
         } message: {
-            Text("减组后内容会保留，结束训练前可撤销减组恢复。")
+            Text("结束训练前可撤销恢复。")
         }
         .alert("操作失败", isPresented: Binding(
             get: { detailExercise == nil && errorMessage != nil },
@@ -404,11 +465,10 @@ struct ActiveWorkoutView: View {
                 if !dynamicTypeSize.isAccessibilitySize { Spacer() }
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text("\(completedCount)")
-                        .font(.title2.weight(.black).monospacedDigit())
-                        .fontWidth(.condensed)
+                        .font(AppTheme.Typography.pageTitle.monospacedDigit())
                         .foregroundStyle(AppTheme.ink)
                     Text("/ \(logs.count) 组")
-                        .font(.subheadline.monospacedDigit())
+                        .font(AppTheme.Typography.bodyRegular.monospacedDigit())
                         .foregroundStyle(AppTheme.secondaryText)
                 }
                 .accessibilityElement(children: .ignore)
@@ -457,27 +517,22 @@ struct ActiveWorkoutView: View {
                 }.fixedSize(horizontal: true, vertical: false)
             }
 
+            let columns = ActiveWorkoutSetColumns(exercise: exercise, logs: exerciseLogs)
             if exercise.volumeUnit.usesMeasurementSide && !exerciseLogs.isEmpty {
                 Text(actualMeasurementBasis(exerciseLogs))
                     .font(.caption2).foregroundStyle(AppTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("实际口径-\(exercise.exerciseName)")
             }
+            if let mixedBasis = columns.mixedRepetitionSide {
+                Text(mixedBasis)
+                    .font(.caption2).foregroundStyle(AppTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("每侧组别提示-\(exercise.exerciseName)")
+            }
 
             if !dynamicTypeSize.isAccessibilitySize {
-                if exercise.recordsBandResistance {
-                    TrainingSetColumnLabels(load: "阻力", amount: "数量 个", showsCompletion: true)
-                } else if exercise.recordsMachineAssistance {
-                    TrainingSetColumnLabels(load: "辅助重量 kg", amount: "次数", showsCompletion: true)
-                } else if exercise.volumeUnit.recordsSingleAmount {
-                    TrainingSetColumnLabels(load: nil, amount: "\(exercise.volumeUnit.inputTitle) \(exercise.volumeUnit.symbol)",
-                        showsCompletion: true)
-                } else if exercise.volumeUnit == .bodyweight {
-                    TrainingSetColumnLabels(load: nil, amount: "次数", showsCompletion: true)
-                } else {
-                    TrainingSetColumnLabels(load: "\(exercise.volumeUnit.inputTitle) \(exercise.volumeUnit.symbol)",
-                        amount: exercise.volumeUnit.repetitionTitle, showsCompletion: true)
-                }
+                TrainingSetColumnLabels(load: columns.loadTitle, amount: columns.amountTitle, showsCompletion: true)
             }
             ForEach(exerciseLogs) { log in
                 SetLogRow(
@@ -809,11 +864,9 @@ struct ActiveWorkoutView: View {
         }
         if exerciseLogs.contains(where: { $0.actualEntrySource == .history }) {
             Label("历史预填，非本次负重建议 · 可修改", systemImage: "clock.arrow.circlepath")
-                .font(.caption).foregroundStyle(AppTheme.secondaryText)
+                .font(AppTheme.Typography.caption).foregroundStyle(AppTheme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("详情历史预填-\(exercise.exerciseName)")
-        } else {
-            Text("实际记录与原计划分别保留").font(.caption).foregroundStyle(AppTheme.secondaryText)
         }
         DisclosureGroup {
             VStack(alignment: .leading, spacing: 12) {
@@ -836,24 +889,22 @@ struct ActiveWorkoutView: View {
                         .accessibilityIdentifier("详情计划组-\(exercise.exerciseName)-\(index + 1)")
                     if let target = plan.prescription {
                         Text("第 \(index + 1) 组 · \(value) · \(target.trainingSummary)")
-                            .font(.caption).foregroundStyle(AppTheme.secondaryText)
+                            .font(AppTheme.Typography.caption).foregroundStyle(AppTheme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("完整训练目标-\(exercise.exerciseName)-\(index + 1)")
                     } else {
                         Text("第 \(index + 1) 组 · \(value)")
-                            .font(.caption).foregroundStyle(AppTheme.secondaryText)
+                            .font(AppTheme.Typography.caption).foregroundStyle(AppTheme.secondaryText)
                             .accessibilityIdentifier("完整训练目标-\(exercise.exerciseName)-\(index + 1)")
                     }
                 }
-                Text("计划目标与实际记录分别保留")
-                    .font(.caption).foregroundStyle(AppTheme.secondaryText)
             }.padding(.top, 12)
         } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Text("本次计划").font(.subheadline.weight(.semibold))
+                Text("本次计划").font(AppTheme.Typography.body)
                     .accessibilityIdentifier("详情本次计划-\(exercise.exerciseName)")
                 Text("\(exercise.plannedSets.count) 组 · 查看逐组目标与休息")
-                    .font(.caption).foregroundStyle(AppTheme.secondaryText)
+                    .font(AppTheme.Typography.caption).foregroundStyle(AppTheme.secondaryText)
             }.frame(minHeight: 48, alignment: .leading)
         }
 
@@ -864,7 +915,7 @@ struct ActiveWorkoutView: View {
            (scheme == "http" || scheme == "https"),
            url.host != nil {
             Link(destination: url) { Label("查看动作资料", systemImage: "link") }
-                .font(.subheadline).foregroundStyle(AppTheme.ink)
+                .font(AppTheme.Typography.bodyRegular).foregroundStyle(AppTheme.ink)
         }
         if exercise.volumeUnit.usesMeasurementSide {
             DisclosureGroup {
@@ -874,11 +925,11 @@ struct ActiveWorkoutView: View {
                     }.pickerStyle(.segmented)
                         .disabled(exerciseLogs.allSatisfy(\.isCompleted))
                         .accessibilityIdentifier("active-measurement-side-\(exercise.exerciseName)")
-                    Text("仅调整尚未完成的组。历史记录保留原口径。")
-                        .font(.caption).foregroundStyle(AppTheme.secondaryText)
+                    Text("仅作用于未完成组。")
+                        .font(AppTheme.Typography.caption).foregroundStyle(AppTheme.secondaryText)
                 }.padding(.top, 12)
             } label: {
-                Text("记录设置").font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                Text("记录设置").font(AppTheme.Typography.bodyRegular.weight(.medium)).frame(minHeight: 44)
                     .accessibilityIdentifier("详情记录设置-\(exercise.exerciseName)")
             }
         }
@@ -1307,7 +1358,10 @@ struct ActiveWorkoutView: View {
     private func finishWorkout() {
         guard completionSummary == nil, let session, flushPendingInput() else { return }
         do {
-            try WorkoutService.finish(session: session, schedules: schedules, in: modelContext)
+            let shifted = try WorkoutService.finish(session: session, schedules: schedules, in: modelContext)
+            if shifted != nil {
+                TrainingDateSelection.shared.refresh(reason: .explicitToday)
+            }
             NotificationService.cancelRestEnd(sessionID: session.id)
             if UserDefaults.standard.bool(forKey: HealthKitService.enabledKey),
                let completedAt = session.completedAt {
@@ -1369,6 +1423,7 @@ struct ActiveWorkoutView: View {
             // It must not be attached only to the initially absent session branch.
             guard flushPendingInput() else { return }
             try WorkoutService.backfillInitialBlankActuals(sessionID: sessionID, in: modelContext)
+            try WorkoutService.alignUntouchedHistoryActualsToPlan(sessionID: sessionID, in: modelContext)
             try reloadWorkoutData(refreshHistory: !hasLoadedHistory)
             if hasLoadedHistory, loadedHistoryExerciseIDs != orderedExercises.map(\.id) {
                 refreshHistoryReferences()
@@ -2145,9 +2200,20 @@ private struct SetLogRow: View {
         }
     }
 
+    private var isRepsPerSide: Bool {
+        (log.actualRepsSideRaw.flatMap(MeasurementSide.init(rawValue:)) ?? log.targetRepsSide) == .single
+    }
+
     private var repetitionInputTitle: String {
-        if recordsMachineAssistance { return "次数" }
-        return volumeUnit.recordsSingleAmount ? volumeUnit.inputTitle : volumeUnit.repetitionTitle
+        let base: String
+        if recordsMachineAssistance {
+            base = "次数"
+        } else if recordsBandResistance {
+            base = "数量"
+        } else {
+            base = volumeUnit.recordsSingleAmount ? volumeUnit.inputTitle : volumeUnit.repetitionTitle
+        }
+        return isRepsPerSide ? "每侧\(base)" : base
     }
 
     private var amountInputs: some View {
@@ -2191,6 +2257,7 @@ private struct SetLogRow: View {
                 let resistance = trimmed.isEmpty ? nil : trimmed
                 guard log.actualBandResistance != resistance else { return }
                 log.actualBandResistance = resistance
+                log.markActualEntryEdited()
                 onEdit()
             }
         )
@@ -2243,20 +2310,21 @@ private struct SetLogRow: View {
 
     private var completedSummary: String {
         var parts: [String] = []
+        let sidePrefix = isRepsPerSide ? "每侧 " : ""
         if recordsMachineAssistance {
-            parts.append("\(log.actualReps) 次")
+            parts.append("\(sidePrefix)\(log.actualReps) 次")
             if let weight = MachineAssistance.recordedWeight(log.actualWeight) {
                 parts.append("辅助 \(TrainingFormatters.weight(weight)) kg")
             }
         } else if volumeUnit.recordsSingleAmount {
-            parts.append("\(log.actualReps) \(volumeUnit.symbol)")
+            parts.append("\(sidePrefix)\(log.actualReps) \(volumeUnit.symbol)")
         } else if volumeUnit == .bodyweight {
-            parts.append("自重 × \(log.actualReps) 次")
+            parts.append("自重 × \(sidePrefix)\(log.actualReps) 次")
         } else {
             if volumeUnit.usesMeasurementSide {
                 parts.append("\(TrainingFormatters.weight(log.actualWeight)) \(volumeUnit.symbol)（\(log.actualWeightSide.title)） × \(log.actualReps)（\(log.actualRepsSide.title)）")
             } else {
-                parts.append("\(TrainingFormatters.weight(log.actualWeight)) \(volumeUnit.symbol) × \(log.actualReps)")
+                parts.append("\(TrainingFormatters.weight(log.actualWeight)) \(volumeUnit.symbol) × \(sidePrefix)\(log.actualReps)")
             }
         }
         if let resistance = log.actualBandResistance { parts.append("阻力 \(resistance)") }

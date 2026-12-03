@@ -298,6 +298,60 @@ final class TrainingExperienceTests: XCTestCase {
         XCTAssertNil(catalog.image(exerciseID: id, name: "精确名称"), "缺少资源时不能以其他动作图冒充覆盖")
     }
 
+    func testArtworkCatalogCoversReviewedDisplayNamesAndTechniqueNames() throws {
+        struct Document: Decodable {
+            struct Entry: Decodable {
+                let exerciseID: UUID
+                let names: [String]
+            }
+            let entries: [Entry]
+        }
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "ExerciseArtworkCatalog", withExtension: "json"))
+        let document = try JSONDecoder().decode(Document.self, from: try Data(contentsOf: url))
+        let grouped = Dictionary(grouping: document.entries, by: \.exerciseID)
+        let singleEntryByID = grouped.compactMapValues { $0.count == 1 ? $0[0] : nil }
+        let expectedByID: [UUID: (image: UIImage, pixels: Data)] = try singleEntryByID.reduce(into: [:]) { result, pair in
+            let canonical = try XCTUnwrap(pair.value.names.first)
+            let image = try XCTUnwrap(ExerciseArtworkView.resolvedImage(exerciseID: pair.key, name: canonical),
+                "缺少基线图示：\(pair.key)／\(canonical)")
+            result[pair.key] = (image, try XCTUnwrap(artworkPixels(image.cgImage)))
+        }
+
+        var missingDisplayNames: [String] = []
+        for entry in try ExerciseDisplayNames.entries.get() {
+            guard let expected = expectedByID[entry.exerciseID] else { continue }
+            for candidate in [entry.displayName] + entry.rawNames {
+                guard let image = ExerciseArtworkView.resolvedImage(exerciseID: entry.exerciseID, name: candidate),
+                      image === expected.image || artworkPixels(image.cgImage) == expected.pixels else {
+                    missingDisplayNames.append("\(entry.exerciseID.uuidString):\(candidate)")
+                    continue
+                }
+            }
+            XCTAssertNil(ExerciseArtworkView.resolvedImage(exerciseID: UUID(), name: entry.displayName),
+                "显示名不能脱离UUID匹配图示")
+            XCTAssertNil(ExerciseArtworkView.resolvedImage(exerciseID: entry.exerciseID, name: entry.displayName + "未授权改名"),
+                "改名后的显示名不得隐式沿用旧图")
+        }
+        XCTAssertEqual(missingDisplayNames, [], "personal-exercise-display-names.json 中有 \(missingDisplayNames.count) 项未命中图示")
+
+        var missingTechniqueNames: [String] = []
+        for (rawID, entry) in ExerciseTechniqueCatalog.bundled.personal.sorted(by: { $0.key < $1.key }) {
+            guard let id = UUID(uuidString: rawID), let expected = expectedByID[id] else { continue }
+            var candidates = entry.names
+            if !entry.title.isEmpty, !candidates.contains(entry.title) {
+                candidates.append(entry.title)
+            }
+            for candidate in candidates {
+                guard let image = ExerciseArtworkView.resolvedImage(exerciseID: id, name: candidate),
+                      image === expected.image || artworkPixels(image.cgImage) == expected.pixels else {
+                    missingTechniqueNames.append("\(id.uuidString):\(candidate)")
+                    continue
+                }
+            }
+        }
+        XCTAssertEqual(missingTechniqueNames, [], "ExerciseTechniqueCatalog.json 中有 \(missingTechniqueNames.count) 项已审名未命中图示")
+    }
+
     private func legacyArtworkCrop(_ tile: Int) -> CGImage? {
         guard let atlas = UIImage(named: "SavedPlanExerciseAtlas")?.cgImage else {
             XCTFail("旧图集必须真实存在于App包中")
@@ -1676,5 +1730,108 @@ final class TrainingMetricsTests: XCTestCase {
             actualReps: 10,
             isCompleted: true
         )
+    }
+
+    func testActiveWorkoutSetColumnsReflectsPerSideBilateralAndMixedSets() {
+        let singleFour = (1...4).map { ActiveWorkoutSetColumns.RowSide(setNumber: $0, repsSide: .single) }
+        let bilateralTwo = (1...2).map { ActiveWorkoutSetColumns.RowSide(setNumber: $0, repsSide: .bilateral) }
+        let mixedFour = [
+            ActiveWorkoutSetColumns.RowSide(setNumber: 1, repsSide: .bilateral),
+            ActiveWorkoutSetColumns.RowSide(setNumber: 2, repsSide: .bilateral),
+            ActiveWorkoutSetColumns.RowSide(setNumber: 3, repsSide: .single),
+            ActiveWorkoutSetColumns.RowSide(setNumber: 4, repsSide: .single)
+        ]
+
+        // .count unilateral (e.g. 死虫式) vs bilateral
+        let deadBug = ActiveWorkoutSetColumns(unit: .count, rows: singleFour)
+        XCTAssertNil(deadBug.loadTitle)
+        XCTAssertEqual(deadBug.amountTitle, "每侧数量 个")
+        XCTAssertNil(deadBug.mixedRepetitionSide)
+
+        let bilateralCount = ActiveWorkoutSetColumns(unit: .count, rows: bilateralTwo)
+        XCTAssertNil(bilateralCount.loadTitle)
+        XCTAssertEqual(bilateralCount.amountTitle, "数量 个")
+        XCTAssertNil(bilateralCount.mixedRepetitionSide)
+
+        // .kilogram unilateral (e.g. 侧屈山羊挺身) vs bilateral vs mixed
+        let sideBend = ActiveWorkoutSetColumns(unit: .kilogram, rows: singleFour)
+        XCTAssertEqual(sideBend.loadTitle, "重量 kg")
+        XCTAssertEqual(sideBend.amountTitle, "每侧次数")
+        XCTAssertNil(sideBend.mixedRepetitionSide)
+
+        let bench = ActiveWorkoutSetColumns(unit: .kilogram, rows: bilateralTwo)
+        XCTAssertEqual(bench.loadTitle, "重量 kg")
+        XCTAssertEqual(bench.amountTitle, "次数")
+        XCTAssertNil(bench.mixedRepetitionSide)
+
+        let mixedKg = ActiveWorkoutSetColumns(unit: .kilogram, rows: mixedFour)
+        XCTAssertEqual(mixedKg.loadTitle, "重量 kg")
+        XCTAssertEqual(mixedKg.amountTitle, "次数")
+        XCTAssertEqual(mixedKg.mixedRepetitionSide, "第 3、4 组按每侧计次")
+
+        // .meter unilateral vs bilateral vs mixed
+        let singleMeter = ActiveWorkoutSetColumns(unit: .meter, rows: singleFour)
+        XCTAssertEqual(singleMeter.loadTitle, "距离 米")
+        XCTAssertEqual(singleMeter.amountTitle, "每侧趟数")
+        XCTAssertNil(singleMeter.mixedRepetitionSide)
+
+        let bilateralMeter = ActiveWorkoutSetColumns(unit: .meter, rows: bilateralTwo)
+        XCTAssertEqual(bilateralMeter.loadTitle, "距离 米")
+        XCTAssertEqual(bilateralMeter.amountTitle, "趟数")
+        XCTAssertNil(bilateralMeter.mixedRepetitionSide)
+
+        let mixedMeter = ActiveWorkoutSetColumns(unit: .meter, rows: mixedFour)
+        XCTAssertEqual(mixedMeter.loadTitle, "距离 米")
+        XCTAssertEqual(mixedMeter.amountTitle, "趟数")
+        XCTAssertEqual(mixedMeter.mixedRepetitionSide, "第 3、4 组按每侧计次")
+
+        // .second bilateral keeps "秒数 秒", unilateral shows "每侧秒数 秒", mixed shows 计时 hint
+        let plank = ActiveWorkoutSetColumns(unit: .second, rows: bilateralTwo)
+        XCTAssertNil(plank.loadTitle)
+        XCTAssertEqual(plank.amountTitle, "秒数 秒")
+        XCTAssertNil(plank.mixedRepetitionSide)
+
+        let sidePlank = ActiveWorkoutSetColumns(unit: .second, rows: singleFour)
+        XCTAssertNil(sidePlank.loadTitle)
+        XCTAssertEqual(sidePlank.amountTitle, "每侧秒数 秒")
+        XCTAssertNil(sidePlank.mixedRepetitionSide)
+
+        let mixedSeconds = ActiveWorkoutSetColumns(unit: .second, rows: [
+            .init(setNumber: 1, repsSide: .bilateral),
+            .init(setNumber: 2, repsSide: .single)
+        ])
+        XCTAssertEqual(mixedSeconds.amountTitle, "秒数 秒")
+        XCTAssertEqual(mixedSeconds.mixedRepetitionSide, "第 2 组按每侧计时")
+
+        // Band resistance, machine assistance, bodyweight, and empty rows
+        let singleBand = ActiveWorkoutSetColumns(unit: .count, recordsBandResistance: true, rows: singleFour)
+        XCTAssertEqual(singleBand.loadTitle, "阻力")
+        XCTAssertEqual(singleBand.amountTitle, "每侧数量 个")
+
+        let assistance = ActiveWorkoutSetColumns(unit: .count, recordsMachineAssistance: true, rows: bilateralTwo)
+        XCTAssertEqual(assistance.loadTitle, "辅助重量 kg")
+        XCTAssertEqual(assistance.amountTitle, "次数")
+
+        let singleBodyweight = ActiveWorkoutSetColumns(unit: .bodyweight, rows: singleFour)
+        XCTAssertNil(singleBodyweight.loadTitle)
+        XCTAssertEqual(singleBodyweight.amountTitle, "每侧次数")
+
+        let empty = ActiveWorkoutSetColumns(unit: .count, rows: [])
+        XCTAssertEqual(empty.amountTitle, "数量 个")
+        XCTAssertNil(empty.mixedRepetitionSide)
+
+        // SessionExercise + SetLog initializer falls back to targetRepsSide when actualRepsSideRaw is nil
+        let sessionID = UUID(), exerciseID = UUID()
+        let snapshot = SessionExercise(sessionID: sessionID, exerciseID: exerciseID, exerciseName: "死虫式",
+            order: 0, targetSets: 2, minReps: 10, maxReps: 10, targetWeight: 0, restSeconds: 60, volumeUnit: .count)
+        let log1 = SetLog(sessionID: sessionID, sessionExerciseID: snapshot.id, exerciseID: exerciseID,
+            setNumber: 1, targetWeight: 0, targetReps: 10, actualWeight: 0, actualReps: 10, targetRepsSide: .single)
+        log1.actualRepsSideRaw = nil
+        let log2 = SetLog(sessionID: sessionID, sessionExerciseID: snapshot.id, exerciseID: exerciseID,
+            setNumber: 2, targetWeight: 0, targetReps: 10, actualWeight: 0, actualReps: 10, targetRepsSide: .bilateral,
+            actualRepsSide: .single)
+        let fromLogs = ActiveWorkoutSetColumns(exercise: snapshot, logs: [log1, log2])
+        XCTAssertEqual(fromLogs.amountTitle, "每侧数量 个")
+        XCTAssertNil(fromLogs.mixedRepetitionSide)
     }
 }

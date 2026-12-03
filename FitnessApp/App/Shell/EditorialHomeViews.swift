@@ -512,6 +512,8 @@ struct EditorialTrainingHomeView: View {
     @State private var starting = false
     @State private var isVisible = false
     @State private var recordingCardio: ScheduledWorkout?
+    @State private var recordingCardioEarly = false
+    @State private var earlyStartRequest: EarlyExecutionStartRequest?
     @State private var selectedWatchRide: WatchRideSelection?
     @State private var watchRideError: String?
     @State private var addingCardio = false
@@ -651,21 +653,22 @@ struct EditorialTrainingHomeView: View {
                     planActions(planned) {
                     if cardio != nil {
                         if !isFutureSelectedDay {
-                            Button { recordingCardio = planned } label: { actionLabel("记录完成") }
+                            Button { recordingCardioEarly = false; recordingCardio = planned } label: { actionLabel("记录完成") }
                                 .accessibilityIdentifier("训练-记录有氧")
                         } else {
-                            NavigationLink { TrainingDateMenuView(localDay: selection.selectedLocalDay) } label: {
-                                actionLabel("打开菜单")
-                            }
+                            Button { recordingCardioEarly = true; recordingCardio = planned } label: { actionLabel("提前记录") }
+                                .accessibilityLabel("提前到今天记录")
+                                .accessibilityIdentifier("训练-提前记录有氧")
                         }
                     } else if TrainingDateMenuService.isJumpRope(planned, links: programLinks, revisions: programRevisions, exercises: catalog) {
                         NavigationLink { TrainingDateMenuView(localDay: selection.selectedLocalDay) } label: {
                             actionLabel("打开菜单")
                         }.accessibilityIdentifier("训练-打开跳绳菜单")
                     } else if isFutureSelectedDay {
-                        NavigationLink { TrainingDateMenuView(localDay: selection.selectedLocalDay) } label: {
-                            actionLabel("打开菜单")
-                        }.accessibilityIdentifier("训练-打开未来菜单")
+                        Button { prepareEarlyStart(planned) } label: { actionLabel(starting ? "准备中…" : "提前开练") }
+                            .disabled(starting)
+                            .accessibilityLabel("提前到今天开练")
+                            .accessibilityIdentifier("训练-提前开始")
                     } else {
                         Button { start(planned) } label: { actionLabel(starting ? "准备中…" : "开始") }.disabled(starting).accessibilityLabel("开始训练")
                     }
@@ -789,7 +792,17 @@ struct EditorialTrainingHomeView: View {
             .alert("操作未完成", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("知道了", role: .cancel) { error = nil }
             } message: { Text(error ?? "") }
-            .sheet(item: $recordingCardio) { CardioWorkoutRecordSheet(schedule: $0) }
+            .sheet(item: $recordingCardio, onDismiss: { recordingCardioEarly = false }) { schedule in
+                CardioWorkoutRecordSheet(schedule: schedule, allowEarlyCompletionToToday: recordingCardioEarly) {
+                    selection.refresh(reason: .explicitToday)
+                    reloadHomeWorkoutDetails()
+                }
+            }
+            .sheet(item: $earlyStartRequest) { request in
+                EarlyExecutionStartSheet(plan: request.plan) {
+                    start(request.schedule)
+                }
+            }
             .sheet(isPresented: $addingCardio) { AddCardioWorkoutSheet(date: selection.selectedDate) }
             .sheet(isPresented: $addingRope) { JumpRopeMenuPlanSheet(localDay: selection.selectedLocalDay) }
             .sheet(item: $reschedulingPastPlan) { schedule in
@@ -913,7 +926,7 @@ struct EditorialTrainingHomeView: View {
                     NavigationLink { savedPlan(schedule) } label: { EditorialPrimary(title: "查看安排", icon: "list.bullet") }
                 } else if cardio != nil {
                     if !isFutureDay {
-                        Button { recordingCardio = schedule } label: {
+                        Button { recordingCardioEarly = false; recordingCardio = schedule } label: {
                             if cardio?.symbolName == "figure.outdoor.cycle" {
                                 HStack { Text("骑完记录"); Spacer(); Image(systemName: "arrow.right").accessibilityHidden(true) }
                                     .font(.subheadline.weight(.medium)).foregroundStyle(AppTheme.ink)
@@ -925,14 +938,16 @@ struct EditorialTrainingHomeView: View {
                             }
                         }.accessibilityIdentifier("训练-记录有氧-" + schedule.id.uuidString)
                     } else {
-                        NavigationLink { TrainingDateMenuView(localDay: selection.selectedLocalDay) } label: { EditorialPrimary(title: "打开菜单", icon: "list.bullet") }
+                        Button { recordingCardioEarly = true; recordingCardio = schedule } label: {
+                            EditorialPrimary(title: "提前到今天记录", icon: "checkmark")
+                        }.accessibilityIdentifier("训练-提前记录有氧-" + schedule.id.uuidString)
                     }
                 } else if isRope {
                     NavigationLink { TrainingDateMenuView(localDay: selection.selectedLocalDay) } label: { EditorialPrimary(title: "打开菜单", icon: "list.bullet") }
                         .accessibilityIdentifier("训练-打开跳绳菜单-" + schedule.id.uuidString)
                 } else if schedule.status == .planned && isFutureDay {
-                    NavigationLink { TrainingDateMenuView(localDay: selection.selectedLocalDay) } label: { EditorialPrimary(title: "打开菜单", icon: "list.bullet") }
-                        .accessibilityIdentifier("训练-打开未来菜单-" + schedule.id.uuidString)
+                    Button { prepareEarlyStart(schedule) } label: { EditorialPrimary(title: "提前到今天开练", icon: "play.fill") }.disabled(starting)
+                        .accessibilityIdentifier("训练-提前开始-" + schedule.id.uuidString)
                 } else if schedule.status == .planned {
                     Button { start(schedule) } label: { EditorialPrimary(title: "开始力量训练", icon: "play.fill") }.disabled(starting)
                         .accessibilityIdentifier("训练-开始-" + schedule.id.uuidString)
@@ -1522,8 +1537,20 @@ struct EditorialTrainingHomeView: View {
     private func refreshDate(_ reason: TrainingDateSelection.RefreshReason) {
         let hasActiveSessionOnScreen = showActive && sessions.contains { $0.status == .inProgress }
         selection.refresh(reason: reason, hasActiveSession: hasActiveSessionOnScreen,
-            isEditing: reschedulingPastPlan != nil || recordingCardio != nil || addingCardio || addingRope,
+            isEditing: reschedulingPastPlan != nil || recordingCardio != nil || earlyStartRequest != nil || addingCardio || addingRope,
             isShowingDetail: !isVisible || showActive)
+    }
+
+    private func prepareEarlyStart(_ schedule: ScheduledWorkout) {
+        do {
+            if let plan = try ScheduleService.previewEarlyExecutionShift(for: schedule, in: context) {
+                earlyStartRequest = EarlyExecutionStartRequest(schedule: schedule, plan: plan)
+            } else {
+                start(schedule)
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 
     private func start(_ schedule: ScheduledWorkout) {
@@ -1735,10 +1762,9 @@ struct TrainingCoachPreferencesView: View {
             }
             Section {
                 DisclosureGroup("编排方法") {
-                    Text("先核对实际重量、次数、余力和动作质量，再看近期暴露与恢复。不同动作、器械和记重口径不混算。")
-                    Text("按生效偏好设置工作组；技术、自重、计时及其他特殊动作单独校准。变化需要完整确认，不自动续排。")
-                    Text("热身不计工作量；新反馈形成新草案，旧确认计划与原始实际保留。")
-                }.font(.subheadline)
+                    Text("结合近期重量、次数、RIR 与恢复状态制定工作组，技术与特殊动作单独校准。")
+                    Text("计划调整需确认后生效，热身组不计入工作量。")
+                }.font(AppTheme.Typography.bodyRegular)
             }
         }.navigationTitle("训练偏好").navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar).sprintPage()

@@ -1,5 +1,7 @@
 # 渐强 UI 规范
 
+> 2026-12-03 品牌说明：App 对外显示名已更新为 **PeakEra**（2026-12-02 曾暂定为 Upcrest，2026-12-03 定稿更名为 PeakEra），图标沿用 Carbon & Volt **Kinetic Stack**（见 [REQ-20261202-081524](../requirements/2026-12-02/081524_upcrest-kinetic-stack-brand.md)）；本文件与页面清单保留原中文文件名，避免历史需求相对链接失效。
+
 2026-11-24 确立初版基线；**2026-11-30 结合全量瘦身 4 Tab 新基线与 Build 100 真机反馈（C-07），并于 2026-12-01 按用户确认的 C-05「动感平衡风」升级固化为全 App 唯一视觉标准**（见 [REQ-20261130-071853](../requirements/2026-11-30/071853_ui-standards-training-batch1.md)、[REQ-20261130-071816](../requirements/2026-11-30/071816_app-full-slimming.md)）。全量现役页面范围见 [渐强 UI 页面清单](渐强%20UI%20页面清单.md)（瘦身后共 62 项）。
 
 沿用已确认的**极简白底、墨黑、动感荧光绿徽章、真实动作插图与原生轻玻璃**。主导航为 **4 项底栏**：训练、饮食、进展、我的。`TR-01`（训练首页）保持 Build 100 确认的动感首屏视觉；二级页与弹层以「**动感平衡风**」为唯一基准——保留原生 `.inline` 导航栏（不堆砌重复大字页头），统一引入荧光绿圆角运动图标徽章（`SprintIconBadge`）、全动作列表插图缩略图（`ExerciseArtworkView`）与清晰的卡片层次。[疾速极简](../requirements/2026-10-18/175709_sprint-full-app.md) · [轻玻璃](../requirements/2026-11-02/113601_workout-light-glass.md)
@@ -8,14 +10,22 @@
 
 | 项目 | 固化规则 |
 |---|---|
-| 色彩 | **「纯白 × 碳墨黑 × 极光亮绿 × 钛银灰」（Carbon & Volt）**：纯白画布 `AppTheme.background`（`#FFFFFF`）；深碳墨黑 `AppTheme.ink`（`#111518`）用于正文、标题、主按钮与高对比深色徽章/日期块；冷岩灰 `AppTheme.secondaryText`（`#5E6670`）用于辅助说明；冷钛灰 `AppTheme.surface`（`#F4F6F8`）、钛银底 `AppTheme.elevatedSurface`（`#EAEFF3`）与 `1pt` 冷灰描边 `AppTheme.line`（`#E2E7EC`）构成全部中性容器。**保留极光亮绿 `AppTheme.accent`（`#C5F442`）作为唯一高饱和品牌色**（底栏选中胶囊、`TR-01` 首屏徽标、二级页主视觉 `SprintIconBadge(tone: .lime)`、主按钮亮绿标、深碳黑徽章内高亮图标/星期、完成勾章）。**全面禁用发虚浅黄绿（原 `#E8FAC2`）**，所有日期块、互换圆标与高对比次级功能徽章改用「深碳黑 `#111518` 底 + 亮绿/纯白前景」或「冷钛灰 `#F4F6F8` + 细描边」。禁止引入 `AppTheme.purple` 或硬编码系统灰。语义辅助色：完成深翠绿 `#0D7A52`、警示琥珀橙 `AppTheme.orange`（`#D95D16`）、危险红 `#DC2626`。 |
-| 字体 | 按信息层级使用系统动态字阶（标题 `.title2.bold()` / `.title.bold()`、分区 `.subheadline.weight(.semibold)`、正文 `.body` / `.subheadline`、辅助 `.caption`）。组表与日期数字使用 `.monospacedDigit()`，长标题可换行。 |
+| 色彩 | **「纯白 × 碳墨黑 × 极光亮绿 × 钛银灰」（Carbon & Volt）**：纯白画布 `AppTheme.background`（`#FFFFFF`）；深碳墨黑 `AppTheme.ink`（`#111518`）用于正文、标题、主按钮与高对比深色徽章/日期块；冷岩灰 `AppTheme.secondaryText`（`#5E6670`）用于辅助说明；冷钛灰 `AppTheme.surface`（`#F4F6F8`）、钛银底 `AppTheme.elevatedSurface`（`#EAEFF3`）与 `0.5pt` 内部分隔线 `AppTheme.line`（`#E2E7EC`）构成全部中性容器。**保留极光亮绿 `AppTheme.accent`（`#C5F442`）作为唯一高饱和品牌色**（底栏选中胶囊、`TR-01` 首屏徽标、`TR-06` 单一选中日圆标、二级页主视觉 `SprintIconBadge(tone: .lime)`、主按钮亮绿标、筛选胶囊选中态、解剖图高亮肌群）。**全面禁用发虚浅黄绿（原 `#E8FAC2` / `#EFFFD0`）与日历文字彩色底块**。语义辅助色：完成深翠绿 `AppTheme.completedGreen`（`#0D7A52`，仅用于文字与勾选符号）、警示琥珀橙 `AppTheme.orange`（`#D95D16`）、危险红 `AppTheme.danger`（`#DC2626`）与柔和危险底 `AppTheme.dangerSoft`。 |
+| 字体 | 统一采用 `AppTheme.Typography` **6 级直体等宽字阶**（SF Pro / PingFang SC，非斜体、非圆体、无 `.weight(.black)`）：L1 `heroMetric`（`.title` Bold 等宽数字）、L2 `pageTitle`（`.title2` Bold）、L3 `sectionTitle`（`.headline` Semibold）、L4 `body`/`bodyRegular`（`.subheadline` Semibold/Regular）、L5 `subheadline`（`.footnote` Medium）、L6 `caption`（`.caption` Medium 等宽数字，下限 `12pt`）。唯一显式登记的斜体动感例外为 `TR-01` 训练首页英雄区。 |
 | 间距 | 常规页、列表、表单与弹层统一取 `AppTheme.pageMargin`（`20pt`）横向边距、分区间距 `20–24pt`。高密度训练动作列表与组表统一取 `AppTheme.trainingPageMargin`（`16pt`）。背景和滚动区服从安全区。 |
-| 圆角 | 卡片与分组容器 `AppTheme.cardCornerRadius`（`16pt`）；主操作按钮 `AppTheme.primaryButtonCornerRadius`（`15pt`，最小高 `54pt`）；次操作按钮与输入格 `AppTheme.secondaryButtonCornerRadius`（`14pt`，最小高 `48pt`）；日期签与小徽标 `AppTheme.chipCornerRadius`（`10pt`）或 `Capsule`。 |
+| 圆角 | 卡片与分组容器 `AppTheme.cardCornerRadius`（`16pt`）；主操作按钮 `AppTheme.primaryButtonCornerRadius`（`15pt`，最小高 `54pt`）；次操作/危险按钮与输入格 `AppTheme.secondaryButtonCornerRadius`（`14pt`，最小高 `48pt`）；搜索栏与筛选标签统一 `Capsule` 无框胶囊。 |
 | 触控 | 独立操作触控区域至少 `44 × 44pt`。图标按钮附可访问名称，整行操作连同行尾提示一起可点。按压、禁用、选中和失败有可感知反馈。 |
-| 材质 | 内容层使用白底和实色表面（白底 + `1pt AppTheme.line` 描边，或 `AppTheme.surface` 浅底 + 可选 `1pt AppTheme.line` 描边）。浮动底栏与 iOS 26 导航控件采用原生轻玻璃。旧系统使用材质回退，减少透明度或增强对比时提供实色表面。 |
+| 材质与去框限 | **2026-12-03 升级固化（[REQ-20261203-113512](../requirements/2026-12-03/113512_ui-components-typography-and-copy-unification.md)）**：全面取消嵌套灰线边框（框套框）。纯白画布上中性容器统一使用 `AppTheme.surface`（`#F4F6F8`）无框实色轻层（`cardSurface` / `softCardSurface` / `SprintFormSection`）区分层次，仅卡片内部条目之间与周行之间保留 `0.5pt AppTheme.line` 细分隔线。浮动底栏与 iOS 26 导航控件采用原生轻玻璃。 |
+| 去防御性文案 | 界面禁用免责声明、数据留存承诺、系统自证式长句（如“历史记录仍会完整保留”“不自动上传”“仅交换这两堂课”）；仅保留真正阻断操作的错误提示与不可逆删除的简短确认。 |
 
-主题代码位于 [AppTheme.swift](../../FitnessApp/DesignSystem/AppTheme.swift)。旧修饰器 `editorialPage()` 与 `legacyTrainingScreen()` 均转发至 `sprintPage()`。[主题入口](../../FitnessApp/App/Shell/EditorialHomeViews.swift)
+主题与公共组件单一真源位于 [AppTheme.swift](../../FitnessApp/DesignSystem/AppTheme.swift)，离线可视目录见 [组件图鉴.html](组件图鉴.html)，App 内 `#if DEBUG` 设置页提供「UI 组件图鉴」（`DesignSystemGalleryView`），静态门禁脚本见 [xfit-check-ui-components.py](../../scripts/xfit-check-ui-components.py)。旧修饰器 `editorialPage()` 与 `legacyTrainingScreen()` 均转发至 `sprintPage()`。[主题入口](../../FitnessApp/App/Shell/EditorialHomeViews.swift)
+
+## 公共组件统一与专门组件白名单（2026-12-03 固化）
+
+- **统一搜索栏**：全 App 仅允许使用 `SprintSearchBar`（纯 SwiftUI）与 `SprintBufferedSearchBar`（底层 `UISearchBar`，保留中文 IME 防抖与 `searchFields` 语义），统一外观为纯 `#F4F6F8` 无框胶囊（最小高 `44pt` + 放大镜 + 非空清除键），禁止在页面内手写搜索框。
+- **统一筛选胶囊**：统一使用 `SprintFilterChip`（未选 `#F4F6F8` 无框、选中 `#C5F442` 实心无框），覆盖动作库大/小肌群筛选与肌群图选择页。
+- **统一 4 级无框按钮**：`SprintPrimaryButtonStyle`（碳墨黑 `54pt`）、`SprintActionButtonStyle`（碳墨黑 + 左侧亮绿标 `54pt`）、`SprintSecondaryButtonStyle`（冷钛灰 `48pt`）、`SprintDestructiveButtonStyle`（柔红底 + `#DC2626` `48pt`）。全面禁用系统 `.bordered` / `.borderedProminent`。
+- **专门组件登记白名单（`DesignSystemSpecializedRegistry`，共 6 项）**：`TR-01`（训练首页动感英雄区）、`TR-06`（日程感知纯白无框调期月历）、`TR-10`（互换双列结果卡）、`TR-14`（进行中训练高频组表）、`ExerciseArtworkView`（UUID+原名精确动作图示，含动作库全列表）、`TrainingMuscleFigure`（300×600 解剖肌群互动图）。未登记于白名单的页面禁止自建私有 `ButtonStyle` 或异构控件。
 
 ## 页面形态与共用组件
 

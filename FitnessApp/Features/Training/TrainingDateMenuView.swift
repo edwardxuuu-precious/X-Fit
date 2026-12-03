@@ -17,7 +17,10 @@ struct TrainingDateMenuView: View {
     @State private var addingCardio = false
     @State private var editingRope: ScheduledWorkout?
     @State private var recordingRope: ScheduledWorkout?
+    @State private var recordingRopeEarly = false
     @State private var recordingCardio: ScheduledWorkout?
+    @State private var recordingCardioEarly = false
+    @State private var earlyStartRequest: EarlyExecutionStartRequest?
     @State private var activeID: UUID?
     @State private var showActive = false
     @State private var starting = false
@@ -122,8 +125,25 @@ struct TrainingDateMenuView: View {
             if let date { AddCardioWorkoutSheet(date: date) }
         }
         .sheet(item: $editingRope) { JumpRopeMenuPlanSheet(localDay: localDay, editing: $0) }
-        .sheet(item: $recordingRope) { JumpRopeMenuRecordSheet(schedule: $0) }
-        .sheet(item: $recordingCardio) { CardioWorkoutRecordSheet(schedule: $0) }
+        .sheet(item: $recordingRope, onDismiss: { recordingRopeEarly = false }) { schedule in
+            JumpRopeMenuRecordSheet(schedule: schedule, allowEarlyCompletionToToday: recordingRopeEarly) {
+                localDay = TrainingLocalDate.key(.now)
+                TrainingDateSelection.shared.refresh(reason: .explicitToday)
+                reloadProgress()
+            }
+        }
+        .sheet(item: $recordingCardio, onDismiss: { recordingCardioEarly = false }) { schedule in
+            CardioWorkoutRecordSheet(schedule: schedule, allowEarlyCompletionToToday: recordingCardioEarly) {
+                localDay = TrainingLocalDate.key(.now)
+                TrainingDateSelection.shared.refresh(reason: .explicitToday)
+                reloadProgress()
+            }
+        }
+        .sheet(item: $earlyStartRequest) { request in
+            EarlyExecutionStartSheet(plan: request.plan) {
+                start(request.schedule)
+            }
+        }
         .sheet(item: $rescheduling) { schedule in
             RescheduleWorkoutView(schedule: schedule, validate: { date in
                 try ScheduleService.validateManagedReschedule(schedule, to: date, in: context)
@@ -169,7 +189,7 @@ struct TrainingDateMenuView: View {
             Button("取消", role: .cancel) { skipping = nil; skipReason = "" }
             Button("确认跳过", role: .destructive) { skipSelected() }
         } message: {
-            Text("保留已跳过记录，不计为完成。其他计划按原安排执行。")
+            Text("跳过后可随时恢复。")
         }
         .alert("恢复这次训练？", isPresented: Binding(
             get: { restoring != nil }, set: { if !$0 { restoring = nil } }
@@ -227,6 +247,19 @@ struct TrainingDateMenuView: View {
         }
         .onAppear { reloadProgress() }
         .onChange(of: localDay) { _, _ in reloadProgress() }
+        .onChange(of: showActive) { _, active in
+            if !active {
+                if let activeID,
+                   let finished = sessions.first(where: { $0.id == activeID && $0.status == .completed }) {
+                    let linked = finished.scheduledWorkoutID.flatMap { id in schedules.first { $0.id == id } }
+                    let completedDay = TrainingHistoryDate.localDay(finished, schedule: linked)
+                    if completedDay != localDay {
+                        localDay = completedDay
+                    }
+                }
+                reloadProgress()
+            }
+        }
         .onChange(of: recordingRope?.id) { _, value in if value == nil { reloadProgress() } }
         .onChange(of: recordingCardio?.id) { _, value in if value == nil { reloadProgress() } }
         .alert("操作未完成", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
@@ -279,9 +312,13 @@ struct TrainingDateMenuView: View {
                 ForEach(dayRope.filter { $0.scheduledWorkoutID == schedule.id }) { entry in recordRow(entry) }
                 if schedule.status == .planned || schedule.status == .skipped {
                     if localDay <= TrainingLocalDate.key(.now) {
-                        Button("记录完成") { recordingRope = schedule }
+                        Button("记录完成") { recordingRopeEarly = false; recordingRope = schedule }
                             .buttonStyle(SprintPrimaryButtonStyle())
                             .accessibilityIdentifier("日期菜单-记录跳绳-" + schedule.id.uuidString)
+                    } else if schedule.status == .planned {
+                        Button("提前到今天记录") { recordingRopeEarly = true; recordingRope = schedule }
+                            .buttonStyle(SprintPrimaryButtonStyle())
+                            .accessibilityIdentifier("日期菜单-提前记录跳绳-" + schedule.id.uuidString)
                     } else {
                         Text("按计划日期训练后记录").font(.caption).foregroundStyle(AppTheme.secondaryText)
                     }
@@ -297,9 +334,13 @@ struct TrainingDateMenuView: View {
                         }.accessibilityIdentifier("日期菜单-有氧总结")
                     }
                 } else if schedule.status == .planned && localDay <= TrainingLocalDate.key(.now) {
-                    Button("记录完成") { recordingCardio = schedule }
+                    Button("记录完成") { recordingCardioEarly = false; recordingCardio = schedule }
                         .buttonStyle(SprintPrimaryButtonStyle())
                         .accessibilityIdentifier("日期菜单-记录有氧")
+                } else if schedule.status == .planned && localDay > TrainingLocalDate.key(.now) {
+                    Button("提前到今天记录") { recordingCardioEarly = true; recordingCardio = schedule }
+                        .buttonStyle(SprintPrimaryButtonStyle())
+                        .accessibilityIdentifier("日期菜单-提前记录有氧")
                 } else if localDay > TrainingLocalDate.key(.now) {
                     Text("按计划日期训练后记录").font(.caption).foregroundStyle(AppTheme.secondaryText)
                 }
@@ -315,6 +356,12 @@ struct TrainingDateMenuView: View {
                     }
                     .buttonStyle(SprintActionButtonStyle())
                     .disabled(starting).accessibilityIdentifier("日期菜单-开始力量")
+                } else if localDay > TrainingLocalDate.key(.now) {
+                    Button { prepareEarlyStart(schedule) } label: {
+                        SprintActionButtonLabel(title: starting ? "准备中…" : "提前到今天开练", icon: "play.fill")
+                    }
+                    .buttonStyle(SprintActionButtonStyle())
+                    .disabled(starting).accessibilityIdentifier("日期菜单-提前开始力量")
                 }
             } else {
                 NavigationLink {
@@ -427,6 +474,16 @@ struct TrainingDateMenuView: View {
         case .completed: return "已完成"
         case .skipped: return "已跳过"
         }
+    }
+
+    private func prepareEarlyStart(_ schedule: ScheduledWorkout) {
+        do {
+            if let plan = try ScheduleService.previewEarlyExecutionShift(for: schedule, in: context) {
+                earlyStartRequest = EarlyExecutionStartRequest(schedule: schedule, plan: plan)
+            } else {
+                start(schedule)
+            }
+        } catch { self.error = error.localizedDescription }
     }
 
     private func start(_ schedule: ScheduledWorkout) {
@@ -621,19 +678,30 @@ struct JumpRopeMenuPlanSheet: View {
 
 private struct JumpRopeMenuRecordSheet: View {
     let schedule: ScheduledWorkout
+    let allowEarlyCompletionToToday: Bool
+    var onEarlyCompleted: (() -> Void)? = nil
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var input = JumpRopeMenuInput()
     @State private var setCountText = ""
     @State private var completedAt: Date
     @State private var recordedTimeKnown: Bool
+    @State private var earlyShiftPlan: EarlyExecutionShiftPlan?
     @State private var saving = false
     @State private var error: String?
-    init(schedule: ScheduledWorkout) {
+    init(schedule: ScheduledWorkout, allowEarlyCompletionToToday: Bool = false, onEarlyCompleted: (() -> Void)? = nil) {
         self.schedule = schedule
-        let sameDay = TrainingScheduleDate.localDay(schedule) == TrainingLocalDate.key(.now)
-        _completedAt = State(initialValue: sameDay ? .now : TrainingScheduleDate.displayDate(schedule))
-        _recordedTimeKnown = State(initialValue: sameDay)
+        self.allowEarlyCompletionToToday = allowEarlyCompletionToToday
+        self.onEarlyCompleted = onEarlyCompleted
+        let todayDay = TrainingLocalDate.key(.now)
+        let scheduleDay = TrainingScheduleDate.localDay(schedule)
+        let sameDay = scheduleDay == todayDay
+        let earlyFuture = allowEarlyCompletionToToday && scheduleDay > todayDay
+        _completedAt = State(initialValue: (sameDay || earlyFuture) ? .now : TrainingScheduleDate.displayDate(schedule))
+        _recordedTimeKnown = State(initialValue: sameDay || earlyFuture)
+    }
+    private var isEarlyFuture: Bool {
+        allowEarlyCompletionToToday && TrainingScheduleDate.localDay(schedule) > TrainingLocalDate.key(.now)
     }
     private var setCountValue: Int? { Int(setCountText.trimmingCharacters(in: .whitespacesAndNewlines)) }
     private var setCountInputValid: Bool {
@@ -641,13 +709,17 @@ private struct JumpRopeMenuRecordSheet: View {
             || (setCountValue.map { (1...10_000).contains($0) } ?? false)
     }
     private var timeRange: ClosedRange<Date> {
-        let start = TrainingScheduleDate.displayDate(schedule).startOfDay
+        let anchor = isEarlyFuture ? Date.now : TrainingScheduleDate.displayDate(schedule)
+        let start = anchor.startOfDay
         return start...max(start, min(start.addingDays(1).addingTimeInterval(-1), .now))
     }
     var body: some View {
         NavigationStack {
             TrainingRecordLayout(name: TrainingWorkoutPresentation.upcoming(schedule.templateName).title,
-                date: TrainingScheduleDate.displayDate(schedule), symbol: "figure.jumprope") {
+                date: earlyShiftPlan != nil ? .now : TrainingScheduleDate.displayDate(schedule), symbol: "figure.jumprope") {
+                if let earlyShiftPlan {
+                    EarlyExecutionShiftBanner(plan: earlyShiftPlan)
+                }
                 JumpRopeMenuFields(input: $input, scope: "实际", setCountText: $setCountText, flatRows: true)
                 if !setCountInputValid {
                     Text("组数需为 1 到 10000 的整数，或留空。").foregroundStyle(.red)
@@ -659,11 +731,16 @@ private struct JumpRopeMenuRecordSheet: View {
                         .trainingEntryField()
                 }
             } footer: {
-                Button("保存完成记录") { save() }.buttonStyle(SprintPrimaryButtonStyle())
+                Button(earlyShiftPlan != nil ? "改到今天并保存记录" : "保存完成记录") { save() }.buttonStyle(SprintPrimaryButtonStyle())
                     .disabled(saving || !input.isValid || !setCountInputValid).accessibilityIdentifier("跳绳菜单-保存实际")
             }
-                .navigationTitle("记录跳绳").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(earlyShiftPlan != nil ? "提前记录跳绳" : "记录跳绳").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+                .onAppear {
+                    guard isEarlyFuture else { earlyShiftPlan = nil; return }
+                    do { earlyShiftPlan = try ScheduleService.previewEarlyExecutionShift(for: schedule, in: context) }
+                    catch { self.error = error.localizedDescription }
+                }
                 .alert("无法保存记录", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                     Button("知道了", role: .cancel) { error = nil }
                 } message: { Text(error ?? "") }
@@ -673,9 +750,24 @@ private struct JumpRopeMenuRecordSheet: View {
         guard !saving, input.isValid, setCountInputValid else { return }
         saving = true
         do {
+            let now = Date.now
+            let todayDay = TrainingLocalDate.key(now)
+            let currentScheduleDay = TrainingScheduleDate.localDay(schedule)
+            let recordTime: Date
+            if allowEarlyCompletionToToday, currentScheduleDay >= todayDay {
+                if !recordedTimeKnown || TrainingLocalDate.key(completedAt) != todayDay {
+                    recordTime = now
+                } else {
+                    recordTime = min(completedAt, now)
+                }
+            } else {
+                recordTime = completedAt
+            }
             try TrainingDateMenuService.recordJumpRope(schedule: schedule, count: input.countValue,
-                active: input.activeSeconds, elapsed: input.elapsedSeconds, at: completedAt,
-                totalSetCount: setCountValue, recordedTimeKnown: recordedTimeKnown, in: context)
+                active: input.activeSeconds, elapsed: input.elapsedSeconds, at: recordTime,
+                totalSetCount: setCountValue, recordedTimeKnown: recordedTimeKnown,
+                allowEarlyCompletionToToday: allowEarlyCompletionToToday, now: now, in: context)
+            if earlyShiftPlan != nil { onEarlyCompleted?() }
             dismiss()
         } catch { self.error = error.localizedDescription; saving = false }
     }

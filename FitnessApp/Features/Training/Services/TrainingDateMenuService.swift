@@ -123,18 +123,23 @@ enum TrainingDateMenuService {
     @discardableResult
     static func recordJumpRope(schedule: ScheduledWorkout, count: Int?, active: Int?, elapsed: Int?,
                                at date: Date, totalSetCount: Int? = nil, recordedTimeKnown: Bool = true,
-                               in context: ModelContext) throws -> UUID {
+                               allowEarlyCompletionToToday: Bool = false,
+                               now: Date = .now, timeZone: TimeZone = .current,
+                               in context: ModelContext,
+                               commit: (ModelContext) throws -> Void = { try $0.save() }) throws -> UUID {
         let links = try context.fetch(FetchDescriptor<ProgramWorkoutLink>())
         let revisions = try context.fetch(FetchDescriptor<TrainingProgramRevision>())
         let exercises = try context.fetch(FetchDescriptor<Exercise>())
         guard isJumpRope(schedule, links: links, revisions: revisions, exercises: exercises) else {
             throw WellnessToolError.invalidValue("所选项目不是跳绳安排。")
         }
-        guard date <= .now else {
+        guard date <= now else {
             throw WellnessToolError.invalidValue("未来的安排尚不能记录完成。")
         }
         return try WellnessToolService.recordJumpRope(count: count, activeDurationSeconds: active,
             elapsedDurationSeconds: elapsed, at: date, scheduledWorkoutID: schedule.id,
-            totalSetCount: totalSetCount, recordedTimeKnown: recordedTimeKnown, in: context).recordID!
+            totalSetCount: totalSetCount, recordedTimeKnown: recordedTimeKnown,
+            allowEarlyCompletionToToday: allowEarlyCompletionToToday,
+            now: now, timeZone: timeZone, in: context, commit: commit).recordID!
     }
 }

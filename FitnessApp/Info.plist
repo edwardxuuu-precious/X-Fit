@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>渐强</string>
+	<string>PeakEra</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -23,11 +23,11 @@
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.healthcare-fitness</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>渐强在你授权后读取体重和体脂以展示身体趋势。开启骑行同步时，会读取 Apple Watch 骑行训练及该场的距离和平均心率，用于在训练首页显示。</string>
+	<string>PeakEra 在你授权后读取体重和体脂以展示身体趋势。开启骑行同步时，会读取 Apple Watch 骑行训练及该场的距离和平均心率，用于在训练首页显示。</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>渐强仅在你授权后把已完成的力量训练写入 Apple 健康。</string>
+	<string>PeakEra 仅在你授权后把已完成的力量训练写入 Apple 健康。</string>
 	<key>NSCameraUsageDescription</key>
-	<string>渐强使用相机拍摄餐食并保存在本机，餐食照片不会自动上传服务器。</string>
+	<string>PeakEra 使用相机拍摄餐食并保存在本机，餐食照片不会自动上传服务器。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

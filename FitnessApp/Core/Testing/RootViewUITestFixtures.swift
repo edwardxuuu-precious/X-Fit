@@ -431,6 +431,75 @@ extension RootView {
                 actualWeight: 31.25, actualReps: 6, isCompleted: true, completedAt: recent.completedAt,
                 actualWeightSide: .unknown, actualRepsSide: .unknown))
         }
+
+        let isPlanFirst = CommandLine.arguments.contains("--ui-testing-plan-first")
+        let today = Date.now.startOfDay
+        let schedules = try modelContext.fetch(FetchDescriptor<ScheduledWorkout>())
+        if let todaySchedule = schedules.first(where: { $0.plannedDate.isSameDay(as: today) }) {
+            let templateID = todaySchedule.templateID
+            let templateItems = try modelContext.fetch(FetchDescriptor<TemplateExercise>(
+                predicate: #Predicate { $0.templateID == templateID },
+                sortBy: [SortDescriptor(\.order)]
+            ))
+            if !isPlanFirst, let benchItem = templateItems.first(where: { $0.exerciseID == exercise.id }) {
+                let newerUnknown = CommandLine.arguments.contains("--ui-testing-history-newer-unknown")
+                let fallbackPlans: [WorkoutSetPlan] = newerUnknown
+                    ? [
+                        WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank),
+                        WorkoutSetPlan(weight: 40, reps: 8, actualDefaultPolicy: .plan),
+                        WorkoutSetPlan(weight: 40, reps: 8, actualDefaultPolicy: .plan)
+                    ]
+                    : (0..<3).map { _ in WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank) }
+                benchItem.targetWeight = newerUnknown ? 40 : 0
+                benchItem.plannedSets = fallbackPlans
+                var snap = todaySchedule.planSnapshot
+                for idx in snap.indices where snap[idx].exerciseID == exercise.id {
+                    snap[idx].targetWeight = benchItem.targetWeight
+                    snap[idx].plannedSets = fallbackPlans
+                }
+                todaySchedule.planSnapshot = snap
+            }
+            if isPlanFirst {
+                let allExercises = try modelContext.fetch(FetchDescriptor<Exercise>())
+                let deadBug: Exercise
+                if let existing = allExercises.first(where: { $0.name == "死虫式" }) {
+                    existing.volumeUnit = .count
+                    deadBug = existing
+                } else {
+                    deadBug = Exercise(name: "死虫式", muscleGroup: "核心", equipment: "自重",
+                        isBuiltIn: false, notes: "每侧分别完成", volumeUnit: .count)
+                    modelContext.insert(deadBug)
+                }
+                let deadBugPlans = (0..<4).map { _ in
+                    WorkoutSetPlan(weight: 0, reps: 10, weightSide: .unknown, repsSide: .single, actualDefaultPolicy: .blank)
+                }
+                if !templateItems.contains(where: { $0.exerciseID == deadBug.id }) {
+                    let nextOrder = (templateItems.map(\.order).max() ?? -1) + 1
+                    modelContext.insert(TemplateExercise(templateID: templateID, exerciseID: deadBug.id,
+                        order: nextOrder, targetSets: 4, minReps: 10, maxReps: 10, targetWeight: 0,
+                        restSeconds: 60, plannedSets: deadBugPlans))
+                    var snap = todaySchedule.planSnapshot
+                    snap.append(ScheduledWorkoutExerciseSnapshot(exerciseID: deadBug.id, exerciseName: deadBug.name,
+                        muscleGroup: deadBug.muscleGroup, equipment: deadBug.equipment, exerciseNotes: deadBug.notes,
+                        referenceURL: deadBug.referenceURL, volumeUnit: .count, order: nextOrder,
+                        targetSets: 4, minReps: 10, maxReps: 10, targetWeight: 0, restSeconds: 60,
+                        plannedSets: deadBugPlans, planPattern: .fixed, patternSource: .dayDefault))
+                    todaySchedule.planSnapshot = snap
+                }
+                let deadBugSnapshot = SessionExercise(sessionID: session.id, exerciseID: deadBug.id,
+                    exerciseName: deadBug.name, order: 1, targetSets: 4, minReps: 16, maxReps: 16,
+                    targetWeight: 0, restSeconds: 60, muscleGroup: deadBug.muscleGroup,
+                    volumeUnit: .count, equipmentSnapshot: deadBug.equipment)
+                modelContext.insert(deadBugSnapshot)
+                for setNumber in 1...4 {
+                    modelContext.insert(SetLog(sessionID: session.id, sessionExerciseID: deadBugSnapshot.id,
+                        exerciseID: deadBug.id, setNumber: setNumber, targetWeight: 0, targetReps: 16,
+                        actualWeight: 0, actualReps: 16, isCompleted: true, completedAt: completedAt,
+                        targetWeightSide: .unknown, targetRepsSide: .bilateral,
+                        actualWeightSide: .unknown, actualRepsSide: .bilateral))
+                }
+            }
+        }
         try modelContext.save()
     }
 

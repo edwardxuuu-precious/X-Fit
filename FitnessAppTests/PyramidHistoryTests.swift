@@ -431,22 +431,41 @@ final class WorkoutRecordingDefaultsTests: XCTestCase {
         }
     }
 
-    func testHistoryOverridesPlanBlankAndInstructionDefaultsOnlyForMatchingRows() throws {
-        for (policy, notes) in [(WorkoutActualDefaultPolicy.plan, ""), (.blank, ""), (.plan, "重量留空")] {
-            let f = try fixture(policy: policy, notes: notes)
+    func testPlanFirstPrefillsExplicitPlanAndFallsBackToHistoryOnlyWhenLoadOmitted() throws {
+        // Explicit planned loads win over older history even when policy is .blank (legacy).
+        for policy in [WorkoutActualDefaultPolicy.plan, .blank] {
+            let f = try fixture(policy: policy, notes: "")
             let (_, snapshot, actual) = try start(f)
-            XCTAssertEqual(actual.map(\.actualWeight), [25, 26, !notes.isEmpty ? 0 : 42])
-            XCTAssertEqual(actual.map(\.actualReps), [12, 11, 8])
-            XCTAssertEqual(actual.prefix(2).map(\.actualEntrySource), [.history, .history])
-            XCTAssertEqual(actual.prefix(2).map(\.sourceHistorySetID), f.history.map { Optional($0.id) })
-            XCTAssertEqual(actual[0].actualWeightSide, .single)
-            XCTAssertFalse(actual[0].isActualWeightBlank)
+            XCTAssertEqual(actual.map(\.actualWeight), [40, 41, 42])
+            XCTAssertEqual(actual.map(\.actualReps), [8, 8, 8])
+            XCTAssertEqual(actual.map(\.actualEntrySource), [.plan, .plan, .plan])
+            XCTAssertTrue(actual.allSatisfy { $0.sourceHistorySetID == nil && !$0.isActualWeightBlank })
+            XCTAssertEqual(actual[0].actualWeightSide, .bilateral)
             XCTAssertEqual(snapshot.plannedSets, f.originalPlans)
             XCTAssertEqual(actual.map(\.targetWeight), [40, 41, 42])
             XCTAssertTrue(actual.allSatisfy { $0.rir == nil && !$0.isCompleted && $0.startedAt == nil && $0.completedAt == nil })
             XCTAssertEqual(f.history.map(\.actualWeight), [25, 26])
             XCTAssertTrue(f.history.allSatisfy(\.isCompleted))
         }
+
+        // Omitted load (weight == 0 + .blank, without blank-weight note) falls back to compatible history only for matching indices.
+        let blankFixture = try fixture(policy: .blank, notes: "")
+        let blankItem = try XCTUnwrap(blankFixture.context.fetch(FetchDescriptor<TemplateExercise>()).first)
+        blankItem.plannedSets = [
+            WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank),
+            WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank),
+            WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank)
+        ]
+        try blankFixture.context.save()
+        let (_, _, blankActual) = try start(blankFixture)
+        XCTAssertEqual(blankActual.map(\.actualWeight), [25, 26, 0])
+        XCTAssertEqual(blankActual.map(\.actualReps), [12, 11, 8])
+        XCTAssertEqual(blankActual.map(\.actualEntrySource), [.history, .history, .blank])
+        XCTAssertEqual(blankActual.prefix(2).map(\.sourceHistorySetID), blankFixture.history.map { Optional($0.id) })
+        XCTAssertNil(blankActual[2].sourceHistorySetID)
+        XCTAssertFalse(blankActual[0].isActualWeightBlank)
+        XCTAssertTrue(blankActual[2].isActualWeightBlank)
+        XCTAssertEqual(blankActual[0].actualWeightSide, .single)
     }
 
     func testKnownPlannedLoadsFillMissingHistoryEvenWithLegacyBlankPolicy() throws {
@@ -487,6 +506,13 @@ final class WorkoutRecordingDefaultsTests: XCTestCase {
             for (weightSide, repsSide) in [(MeasurementSide.unknown, MeasurementSide.single),
                                          (.single, .unknown), (.unknown, .unknown)] {
                 let f = try fixture(policy: .blank, historyEquipment: equipment)
+                let item = try XCTUnwrap(f.context.fetch(FetchDescriptor<TemplateExercise>()).first)
+                let plans = [
+                    WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank),
+                    WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank),
+                    WorkoutSetPlan(weight: 42, reps: 8, actualDefaultPolicy: .plan)
+                ]
+                item.plannedSets = plans
                 for history in f.history {
                     history.actualWeightSide = weightSide
                     history.actualRepsSide = repsSide
@@ -501,7 +527,7 @@ final class WorkoutRecordingDefaultsTests: XCTestCase {
                 XCTAssertEqual(reread.prefix(2).map(\.sourceHistorySetID), f.history.map { Optional($0.id) })
                 XCTAssertEqual(reread.map(\.actualEntrySource), [.history, .history, .plan])
                 XCTAssertFalse(reread[2].isActualWeightBlank)
-                XCTAssertEqual(snapshot.plannedSets, f.originalPlans)
+                XCTAssertEqual(snapshot.plannedSets, plans)
                 XCTAssertEqual(f.history.map(\.actualWeight), [25, 26])
             }
         }
@@ -515,25 +541,35 @@ final class WorkoutRecordingDefaultsTests: XCTestCase {
                 equipmentMatch: .unknown, restSeconds: 90)
             let fallback = WorkoutInitialActual.planFallback(WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank),
                 unit: .kilogram, forceWeightBlank: true, bodyWeightKg: nil)
-            let actual = WorkoutInitialActual.resolve(fallback: fallback, unit: .kilogram,
-                selection: .automatic(reference: reference, setIndex: 0))
-            XCTAssertEqual(actual, fallback)
-            XCTAssertEqual(actual.reps, 8)
-            XCTAssertTrue(actual.weightIsBlank)
-            XCTAssertNil(actual.sourceHistorySetID)
+            for selection in [
+                WorkoutInitialActual.Selection.planFirst(reference: reference, setIndex: 0, allowsHistoryFallback: true),
+                .historyFirst(reference: reference, setIndex: 0)
+            ] {
+                let actual = WorkoutInitialActual.resolve(fallback: fallback, unit: .kilogram, selection: selection)
+                XCTAssertEqual(actual, fallback)
+                XCTAssertEqual(actual.reps, 8)
+                XCTAssertTrue(actual.weightIsBlank)
+                XCTAssertNil(actual.sourceHistorySetID)
+            }
         }
     }
 
     func testUnknownHistoricalLoadKeepsItsPositionAndExplicitZeroRemainsCopyable() throws {
         for blank in [true, false] {
             let f = try fixture(policy: .blank, historyWeight: 0)
+            let item = try XCTUnwrap(f.context.fetch(FetchDescriptor<TemplateExercise>()).first)
+            item.plannedSets = [
+                WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank),
+                WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank),
+                WorkoutSetPlan(weight: 42, reps: 8, actualDefaultPolicy: .plan)
+            ]
             f.history[0].actualWeightIsBlank = blank
             f.history[1].actualWeight = 15
             try f.context.save()
             let (_, _, actual) = try start(f)
-            XCTAssertEqual(actual.map(\.actualWeight), [blank ? 40 : 0, 15, 42])
-            XCTAssertEqual(actual[0].actualEntrySource, blank ? .plan : .history)
-            XCTAssertFalse(actual[0].isActualWeightBlank)
+            XCTAssertEqual(actual.map(\.actualWeight), [0, 15, 42])
+            XCTAssertEqual(actual[0].actualEntrySource, blank ? .blank : .history)
+            XCTAssertEqual(actual[0].isActualWeightBlank, blank)
             XCTAssertEqual(actual[0].sourceHistorySetID, blank ? nil : f.history[0].id)
             XCTAssertEqual(actual[1].actualEntrySource, .history)
             XCTAssertEqual(actual[1].sourceHistorySetID, f.history[1].id)
@@ -555,12 +591,34 @@ final class WorkoutRecordingDefaultsTests: XCTestCase {
     func testBodyweightZeroLoadAndAllSingleAmountUnitsKeepTheirMeaning() throws {
         for unit in [ExerciseVolumeUnit.kilogram, .bodyweight, .second, .meter, .count] {
             let f = try fixture(unit: unit, historyWeight: 0)
-            let (_, snapshot, actual) = try start(f)
-            XCTAssertEqual(actual[0].actualReps, 12)
-            XCTAssertEqual(actual[0].actualEntrySource, .history)
-            XCTAssertEqual(actual[0].actualWeight, unit == .bodyweight ? (snapshot.bodyWeightKgSnapshot ?? 0) : (unit.recordsNumericLoad ? 0 : 40))
+            let (session, snapshot, actual) = try start(f)
+            XCTAssertEqual(actual[0].actualReps, 8)
+            XCTAssertEqual(actual[0].actualEntrySource, .plan)
+            XCTAssertEqual(actual[0].actualWeight, unit == .bodyweight ? (snapshot.bodyWeightKgSnapshot ?? 0) : 40)
             XCTAssertFalse(actual[0].isActualWeightBlank)
+            XCTAssertNil(actual[0].sourceHistorySetID)
             XCTAssertNil(actual[0].rir)
+
+            // Ad-hoc unconfigured quick add uses .historyFirst while keeping each unit's load semantics.
+            let adHoc = Exercise(name: "临时-\(unit.rawValue)", muscleGroup: "胸部", equipment: "器械A")
+            adHoc.volumeUnit = unit
+            let prevDate = session.startedAt.addingTimeInterval(-3600)
+            let prevSession = WorkoutSession(templateName: "临时历史", plannedDate: prevDate,
+                startedAt: prevDate, completedAt: prevDate.addingTimeInterval(600), status: .completed)
+            let prevSnapshot = SessionExercise(sessionID: prevSession.id, exerciseID: adHoc.id,
+                exerciseName: adHoc.name, order: 0, targetSets: 1, minReps: 12, maxReps: 12,
+                targetWeight: 0, restSeconds: 90, volumeUnit: unit, equipmentSnapshot: "器械A")
+            let prevLog = SetLog(sessionID: prevSession.id, sessionExerciseID: prevSnapshot.id,
+                exerciseID: adHoc.id, setNumber: 1, targetWeight: 0, targetReps: 12,
+                actualWeight: 0, actualReps: 12, isCompleted: true)
+            f.context.insert(adHoc); f.context.insert(prevSession); f.context.insert(prevSnapshot); f.context.insert(prevLog)
+            try f.context.save()
+            let added = try WorkoutService.addExercise(adHoc, to: session, in: f.context)
+            let addedRow = try XCTUnwrap(rows(added, in: f.context).first)
+            XCTAssertEqual(addedRow.actualReps, 12)
+            XCTAssertEqual(addedRow.actualEntrySource, .history)
+            XCTAssertEqual(addedRow.actualWeight, unit == .bodyweight ? (added.bodyWeightKgSnapshot ?? 0) : 0)
+            XCTAssertFalse(addedRow.isActualWeightBlank)
         }
     }
 
@@ -572,7 +630,7 @@ final class WorkoutRecordingDefaultsTests: XCTestCase {
         try f.context.save()
         XCTAssertEqual(try WorkoutService.start(schedule: f.schedule, in: f.context), session.id)
         let reread = try rows(snapshot, in: ModelContext(f.container))
-        XCTAssertEqual(reread.map(\.actualWeight), [33, 26, 42])
+        XCTAssertEqual(reread.map(\.actualWeight), [33, 41, 42])
         XCTAssertTrue(reread[1].isCompleted); XCTAssertEqual(reread[1].rir, 2)
         XCTAssertEqual(try f.context.fetchCount(FetchDescriptor<SetLog>()), 5)
         XCTAssertEqual(f.history.map(\.actualReps), [12, 11])
@@ -616,20 +674,31 @@ final class WorkoutRecordingDefaultsTests: XCTestCase {
         XCTAssertEqual(try rows(added, in: f.context).count, 2)
     }
 
-    func testMenuChangesTargetsWithoutReinitializingExistingHistoryAndNewRowsUseHistory() throws {
-        let f = try fixture(historyCount: 4)
+    func testMenuChangesTargetsWithoutReinitializingExistingHistoryAndNewRowsFollowPlanFirst() throws {
+        let f = try fixture(policy: .blank, historyCount: 4)
+        let item = try XCTUnwrap(f.context.fetch(FetchDescriptor<TemplateExercise>()).first)
+        item.plannedSets = (0..<3).map { _ in WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank) }
+        try f.context.save()
         let (session, snapshot, _) = try start(f)
         let updated = [WorkoutSetPlan(weight: 60, reps: 5)]
         try WorkoutService.syncMenu([DailyPlanExerciseInput(exerciseID: f.exercise.id, plannedSets: updated, planPattern: .fixed, restSeconds: 90)],
             to: session, in: f.context)
         XCTAssertEqual(try rows(snapshot, in: f.context).map(\.actualWeight), [25])
         XCTAssertEqual(snapshot.targetSets, 1); XCTAssertEqual(snapshot.plannedSets, updated)
-        let expanded = f.originalPlans + [WorkoutSetPlan(weight: 70, reps: 4)]
+        let expanded = [
+            WorkoutSetPlan(weight: 40, reps: 8),
+            WorkoutSetPlan(weight: 41, reps: 8),
+            WorkoutSetPlan(weight: 42, reps: 8),
+            WorkoutSetPlan(weight: 0, reps: 4, actualDefaultPolicy: .blank)
+        ]
         try WorkoutService.syncMenu([DailyPlanExerciseInput(exerciseID: f.exercise.id, plannedSets: expanded, planPattern: .fixed, restSeconds: 90)],
             to: session, in: f.context)
         let actual = try rows(snapshot, in: f.context)
-        XCTAssertEqual(actual.map(\.actualWeight), [25, 26, 27, 28])
-        XCTAssertEqual(actual.map(\.targetWeight), [40, 41, 42, 70])
+        XCTAssertEqual(actual.map(\.actualWeight), [25, 41, 42, 28])
+        XCTAssertEqual(actual.map(\.actualEntrySource), [.history, .plan, .plan, .history])
+        XCTAssertEqual(actual.map(\.targetWeight), [40, 41, 42, 0])
+        XCTAssertNil(actual[1].sourceHistorySetID)
+        XCTAssertNil(actual[2].sourceHistorySetID)
         XCTAssertEqual(actual[3].sourceHistorySetID, f.history[3].id)
         XCTAssertEqual(snapshot.targetSets, 4); XCTAssertEqual(snapshot.plannedSets, expanded)
     }
@@ -650,22 +719,47 @@ final class WorkoutRecordingDefaultsTests: XCTestCase {
         return (selected, log)
     }
 
-    func testAutomaticAddAndMenuNewExerciseUseOnlyTheirOwnHistory() throws {
-        for viaMenu in [true, false] {
+    func testAutomaticAddUsesHistoryAndMenuNewExerciseUsesPlanFirstWithBlankFallback() throws {
+        // 1) Ad-hoc quick add (configuration == nil) uses .historyFirst
+        do {
             let f = try fixture()
             let (selected, previous) = try seedSelectedHistory(in: f.context)
             let (session, _, _) = try start(f)
-            let added: SessionExercise
-            if viaMenu {
-                try WorkoutService.syncMenu([
-                    DailyPlanExerciseInput(exerciseID: f.exercise.id, plannedSets: f.originalPlans, planPattern: .fixed, restSeconds: 90),
-                    DailyPlanExerciseInput(exerciseID: selected.id, plannedSets: [WorkoutSetPlan(weight: 99, reps: 4)],
-                        planPattern: .fixed, restSeconds: 90)], to: session, in: f.context)
-                added = try XCTUnwrap(f.context.fetch(FetchDescriptor<SessionExercise>()).first {
-                    $0.sessionID == session.id && $0.exerciseID == selected.id })
-            } else {
-                added = try WorkoutService.addExercise(selected, to: session, in: f.context)
-            }
+            let added = try WorkoutService.addExercise(selected, to: session, in: f.context)
+            let actual = try XCTUnwrap(rows(added, in: f.context).first)
+            XCTAssertEqual(actual.actualWeight, 9); XCTAssertEqual(actual.actualReps, 13)
+            XCTAssertEqual(actual.sourceHistorySetID, previous.id)
+            XCTAssertEqual(actual.actualEntrySource, .history)
+            XCTAssertNil(actual.rir); XCTAssertFalse(actual.isCompleted)
+        }
+        // 2) Menu new exercise with explicit load uses plan-first
+        do {
+            let f = try fixture()
+            let (selected, _) = try seedSelectedHistory(in: f.context)
+            let (session, _, _) = try start(f)
+            try WorkoutService.syncMenu([
+                DailyPlanExerciseInput(exerciseID: f.exercise.id, plannedSets: f.originalPlans, planPattern: .fixed, restSeconds: 90),
+                DailyPlanExerciseInput(exerciseID: selected.id, plannedSets: [WorkoutSetPlan(weight: 99, reps: 4)],
+                    planPattern: .fixed, restSeconds: 90)], to: session, in: f.context)
+            let added = try XCTUnwrap(f.context.fetch(FetchDescriptor<SessionExercise>()).first {
+                $0.sessionID == session.id && $0.exerciseID == selected.id })
+            let actual = try XCTUnwrap(rows(added, in: f.context).first)
+            XCTAssertEqual(actual.actualWeight, 99); XCTAssertEqual(actual.actualReps, 4)
+            XCTAssertNil(actual.sourceHistorySetID)
+            XCTAssertEqual(actual.actualEntrySource, .plan)
+        }
+        // 3) Menu new exercise without load falls back to its own history
+        do {
+            let f = try fixture()
+            let (selected, previous) = try seedSelectedHistory(in: f.context)
+            let (session, _, _) = try start(f)
+            try WorkoutService.syncMenu([
+                DailyPlanExerciseInput(exerciseID: f.exercise.id, plannedSets: f.originalPlans, planPattern: .fixed, restSeconds: 90),
+                DailyPlanExerciseInput(exerciseID: selected.id,
+                    plannedSets: [WorkoutSetPlan(weight: 0, reps: 4, actualDefaultPolicy: .blank)],
+                    planPattern: .fixed, restSeconds: 90)], to: session, in: f.context)
+            let added = try XCTUnwrap(f.context.fetch(FetchDescriptor<SessionExercise>()).first {
+                $0.sessionID == session.id && $0.exerciseID == selected.id })
             let actual = try XCTUnwrap(rows(added, in: f.context).first)
             XCTAssertEqual(actual.actualWeight, 9); XCTAssertEqual(actual.actualReps, 13)
             XCTAssertEqual(actual.sourceHistorySetID, previous.id)
@@ -696,7 +790,7 @@ final class WorkoutRecordingDefaultsTests: XCTestCase {
         XCTAssertEqual(replacementRows.first?.actualReps, 13)
         XCTAssertEqual(replacementRows.first?.actualEntrySource, .manual)
         XCTAssertNil(replacementRows.first?.sourceHistorySetID)
-        XCTAssertEqual(actual[0].actualWeight, 25); XCTAssertTrue(actual[0].isCompleted)
+        XCTAssertEqual(actual[0].actualWeight, 40); XCTAssertTrue(actual[0].isCompleted)
         XCTAssertEqual(previous.actualWeight, 9); XCTAssertTrue(previous.isCompleted)
         XCTAssertEqual(f.history.map(\.actualWeight), [25, 26])
     }
@@ -739,5 +833,68 @@ final class WorkoutRecordingDefaultsTests: XCTestCase {
         XCTAssertEqual(restored.map(\.actualWeight), [40, 41, 42])
         XCTAssertTrue(restored.allSatisfy { $0.actualEntrySource == .plan && $0.sourceHistorySetID == nil && !$0.isCompleted })
         XCTAssertEqual(f.history.map(\.actualWeight), [25, 26])
+    }
+
+    func testStartPrefersExplicitCountAndKilogramPlanOverOlderHistory() throws {
+        // 1) .count unilateral plan (e.g., dead bug 10 per side vs 16 historical)
+        let countFixture = try fixture(unit: .count, policy: .blank, side: .bilateral, historyCount: 4, historyWeight: 0)
+        for row in countFixture.history { row.actualReps = 16; row.actualRepsSide = .bilateral }
+        let deadBugPlans = (0..<4).map { _ in
+            WorkoutSetPlan(weight: 0, reps: 10, weightSide: .unknown, repsSide: .single, actualDefaultPolicy: .blank)
+        }
+        let countItem = try XCTUnwrap(countFixture.context.fetch(FetchDescriptor<TemplateExercise>()).first)
+        countItem.targetSets = 4; countItem.minReps = 10; countItem.maxReps = 10; countItem.plannedSets = deadBugPlans
+        try countFixture.context.save()
+
+        let (_, countSnapshot, countActual) = try start(countFixture)
+        XCTAssertEqual(countActual.map(\.actualReps), [10, 10, 10, 10])
+        XCTAssertEqual(countActual.map(\.actualRepsSide), [.single, .single, .single, .single])
+        XCTAssertTrue(countActual.allSatisfy {
+            $0.actualEntrySource == .plan && !$0.isActualWeightBlank && $0.sourceHistorySetID == nil && !$0.isCompleted
+        })
+        XCTAssertEqual(countSnapshot.plannedSets, deadBugPlans)
+        XCTAssertEqual(countFixture.history.map(\.actualReps), [16, 16, 16, 16])
+
+        // 2) .kilogram explicit progressive loads & sides vs older lighter bilateral history
+        let kgFixture = try fixture(unit: .kilogram, policy: .plan, side: .bilateral, historyCount: 4, historyWeight: 25)
+        let kgPlans = [
+            WorkoutSetPlan(weight: 30, reps: 10, weightSide: .bilateral, repsSide: .bilateral, actualDefaultPolicy: .plan),
+            WorkoutSetPlan(weight: 35, reps: 10, weightSide: .bilateral, repsSide: .bilateral, actualDefaultPolicy: .plan),
+            WorkoutSetPlan(weight: 40, reps: 8, weightSide: .single, repsSide: .single, actualDefaultPolicy: .plan),
+            WorkoutSetPlan(weight: 45, reps: 8, weightSide: .single, repsSide: .single, actualDefaultPolicy: .plan)
+        ]
+        let kgItem = try XCTUnwrap(kgFixture.context.fetch(FetchDescriptor<TemplateExercise>()).first)
+        kgItem.targetSets = 4; kgItem.minReps = 8; kgItem.maxReps = 10; kgItem.plannedSets = kgPlans
+        try kgFixture.context.save()
+
+        let (_, kgSnapshot, kgActual) = try start(kgFixture)
+        XCTAssertEqual(kgActual.map(\.actualWeight), [30, 35, 40, 45])
+        XCTAssertEqual(kgActual.map(\.actualReps), [10, 10, 8, 8])
+        XCTAssertEqual(kgActual.map(\.actualWeightSide), [.bilateral, .bilateral, .single, .single])
+        XCTAssertEqual(kgActual.map(\.actualRepsSide), [.bilateral, .bilateral, .single, .single])
+        XCTAssertTrue(kgActual.allSatisfy {
+            $0.actualEntrySource == .plan && !$0.isActualWeightBlank && $0.sourceHistorySetID == nil && !$0.isCompleted
+        })
+        XCTAssertEqual(kgSnapshot.plannedSets, kgPlans)
+        XCTAssertEqual(kgFixture.history.map(\.actualWeight), [25, 26, 27, 28])
+    }
+
+    func testStartKeepsExplicitBlankWeightNotesBlankEvenWhenHistoryExists() throws {
+        for note in ["重量留空", "重量待当天热身确定"] {
+            let f = try fixture(unit: .kilogram, policy: .blank, notes: note, historyCount: 2, historyWeight: 25)
+            let item = try XCTUnwrap(f.context.fetch(FetchDescriptor<TemplateExercise>()).first)
+            item.plannedSets = [
+                WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank),
+                WorkoutSetPlan(weight: 40, reps: 8, actualDefaultPolicy: .plan)
+            ]
+            item.targetSets = 2
+            try f.context.save()
+
+            let (_, _, actual) = try start(f)
+            XCTAssertEqual(actual.map(\.actualWeight), [0, 0], note)
+            XCTAssertEqual(actual.map(\.actualReps), [8, 8], note)
+            XCTAssertEqual(actual.map(\.actualEntrySource), [.blank, .blank], note)
+            XCTAssertTrue(actual.allSatisfy { $0.isActualWeightBlank && $0.sourceHistorySetID == nil }, note)
+        }
     }
 }

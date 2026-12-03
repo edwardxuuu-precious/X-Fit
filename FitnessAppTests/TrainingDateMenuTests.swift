@@ -184,6 +184,82 @@ final class TrainingDateMenuTests: XCTestCase {
         XCTAssertEqual(schedule.status, .planned); XCTAssertEqual(future.status, .planned)
     }
 
+    func testLegacyCombinedCardioSnapshotDisambiguatesSymbolFromTitleWithoutMutatingSnapshot() throws {
+        let plannedDate = try XCTUnwrap(TrainingLocalDate.date(day))
+        func makeSchedule(templateName: String, exerciseName: String = "轻松单车／椭圆机",
+                          equipment: String = "单车或椭圆机") -> ScheduledWorkout {
+            ScheduledWorkout(templateID: UUID(), templateName: templateName, plannedDate: plannedDate, planSnapshot: [
+                .init(exerciseID: ExerciseCatalogService.legacyCombinedCardioID, exerciseName: exerciseName,
+                      muscleGroup: "心肺", equipment: equipment, exerciseNotes: "稳定有氧", referenceURL: "",
+                      volumeUnit: .second, order: 0, targetSets: 1, minReps: 1_800, maxReps: 1_800,
+                      targetWeight: 0, restSeconds: 0,
+                      plannedSets: [.init(weight: 0, reps: 1_800, actualDefaultPolicy: .blank)],
+                      planPattern: .fixed, patternSource: .exerciseOverride)
+            ])
+        }
+        func makeActual(templateName: String, exerciseName: String = "轻松单车／椭圆机",
+                        equipment: String = "单车或椭圆机", seconds: Int = 2_100, level: Double? = 12)
+        -> (WorkoutSession, SessionExercise, SetLog) {
+            let session = WorkoutSession(templateName: templateName, plannedDate: plannedDate,
+                startedAt: plannedDate, isStartTimeKnown: false, status: .completed)
+            session.cardioResistanceLevel = level
+            let snapshot = SessionExercise(sessionID: session.id, exerciseID: ExerciseCatalogService.legacyCombinedCardioID,
+                exerciseName: exerciseName, order: 0, targetSets: 1, minReps: 1_800, maxReps: 1_800,
+                targetWeight: 0, restSeconds: 0, muscleGroup: "心肺", volumeUnit: .second,
+                equipmentSnapshot: equipment)
+            let log = SetLog(sessionID: session.id, sessionExerciseID: snapshot.id, exerciseID: snapshot.exerciseID,
+                setNumber: 1, targetWeight: 0, targetReps: 1_800, actualWeight: 0, actualReps: seconds,
+                isCompleted: true, actualEntrySource: .manual, actualWeightIsBlank: true)
+            return (session, snapshot, log)
+        }
+
+        // AC-01: Legacy combined snapshot + explicit cycling title -> indoor cycle without mutating snapshot.
+        let bikeSchedule = makeSchedule(templateName: "固定单车连续骑行 · 30分钟")
+        let snapshotJSONBefore = bikeSchedule.planSnapshotJSON
+        let bikePlan = try XCTUnwrap(CardioWorkoutPresentation.plan(bikeSchedule))
+        XCTAssertEqual(bikePlan.title, "固定单车连续骑行")
+        XCTAssertEqual(bikePlan.symbolName, "figure.indoor.cycle")
+        XCTAssertEqual(bikeSchedule.planSnapshotJSON, snapshotJSONBefore)
+
+        let (bikeSession, bikeSnapshot, bikeLog) = makeActual(templateName: "固定单车连续骑行 · 30分钟")
+        let bikeActual = try XCTUnwrap(CardioWorkoutPresentation.actual(bikeSession, exercises: [bikeSnapshot], logs: [bikeLog]))
+        XCTAssertEqual(bikeActual.title, "固定单车连续骑行")
+        XCTAssertEqual(bikeActual.symbolName, "figure.indoor.cycle")
+        XCTAssertEqual(bikeActual.label, "35 分钟 · Level 12")
+        XCTAssertEqual(bikeSnapshot.exerciseName, "轻松单车／椭圆机")
+        XCTAssertEqual(bikeSnapshot.equipmentSnapshot, "单车或椭圆机")
+
+        // AC-02: Explicit elliptical title stays elliptical; ambiguous/generic titles keep fallback & eligibility.
+        let ellipticalSchedule = makeSchedule(templateName: "椭圆机连续训练 · 30分钟")
+        XCTAssertEqual(CardioWorkoutPresentation.plan(ellipticalSchedule)?.symbolName, "figure.elliptical")
+        let (ellipticalSession, ellipticalSnapshot, ellipticalLog) = makeActual(templateName: "椭圆机连续训练 · 30分钟", level: nil)
+        XCTAssertEqual(CardioWorkoutPresentation.actual(ellipticalSession, exercises: [ellipticalSnapshot], logs: [ellipticalLog])?.symbolName, "figure.elliptical")
+
+        for ambiguousTitle in ["单车／椭圆机 · Zone 2", "稳定有氧 · 40分钟"] {
+            let schedule = makeSchedule(templateName: ambiguousTitle)
+            XCTAssertEqual(CardioWorkoutPresentation.plan(schedule)?.symbolName, "figure.elliptical")
+            let (session, snapshot, log) = makeActual(templateName: ambiguousTitle, level: nil)
+            XCTAssertEqual(CardioWorkoutPresentation.actual(session, exercises: [snapshot], logs: [log])?.symbolName, "figure.elliptical")
+        }
+
+        // Combined equipment with generic exercise name & cycling keyword in secondary title segment.
+        let secondarySegmentBike = makeSchedule(templateName: "稳定有氧 · 固定单车30分钟", exerciseName: "稳定有氧")
+        XCTAssertEqual(CardioWorkoutPresentation.plan(secondarySegmentBike)?.symbolName, "figure.indoor.cycle")
+
+        // Standalone exercises keep their own symbol even when templateName is generic.
+        for (exerciseName, equipment, expected) in [
+            ("室内单车骑行", "固定单车", "figure.indoor.cycle"),
+            ("单车有氧", "固定单车", "figure.indoor.cycle"),
+            ("椭圆机", "椭圆机", "figure.elliptical"),
+            ("户外骑行", "自行车", "figure.outdoor.cycle")
+        ] {
+            let schedule = makeSchedule(templateName: "周五有氧", exerciseName: exerciseName, equipment: equipment)
+            XCTAssertEqual(CardioWorkoutPresentation.plan(schedule)?.symbolName, expected)
+            let (session, snapshot, log) = makeActual(templateName: "周五有氧", exerciseName: exerciseName, equipment: equipment, level: nil)
+            XCTAssertEqual(CardioWorkoutPresentation.actual(session, exercises: [snapshot], logs: [log])?.symbolName, expected)
+        }
+    }
+
     func testPlanningRopePreservesStrengthAndLegacyActualWithoutInventingCompletion() throws {
         let store = try container(), context = store.mainContext
         let strength = ScheduledWorkout(templateID: UUID(), templateName: "力量原计划", plannedDate: TrainingLocalDate.date(day)!)
@@ -329,5 +405,179 @@ final class TrainingDateMenuTests: XCTestCase {
         XCTAssertEqual(done.status, .completed)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), 3)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<JumpRopeEntry>()), 1)
+    }
+
+    func testRescheduleCalendarShortBadgesAndOccupancyClassification() throws {
+        XCTAssertEqual(RescheduleDayItem.shortBadge(for: "胸部专项＋三头＋核心 · 32组"), "胸")
+        XCTAssertEqual(RescheduleDayItem.shortBadge(for: "背部专项＋二头＋核心 · 32组"), "背")
+        XCTAssertEqual(RescheduleDayItem.shortBadge(for: "肩部专项 · 24组"), "肩")
+        XCTAssertEqual(RescheduleDayItem.shortBadge(for: "室内单车骑行 · 30分钟"), "单车")
+        XCTAssertEqual(RescheduleDayItem.shortBadge(for: "椭圆机 · 30分钟"), "椭圆")
+        XCTAssertEqual(RescheduleDayItem.shortBadge(for: "上肢综合 · 32组"), "综合")
+        XCTAssertEqual(RescheduleDayItem.shortBadge(for: "下肢前链＋核心"), "前链")
+        XCTAssertEqual(RescheduleDayItem.shortBadge(for: "下肢后链＋核心"), "后链")
+        XCTAssertEqual(RescheduleDayItem.shortBadge(for: "下肢综合＋核心"), "腿综")
+        XCTAssertEqual(RescheduleDayItem.shortBadge(for: "跳绳 · 30分钟"), "跳绳")
+
+        let shanghai = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        func makeDay(_ key: String) throws -> Date { try XCTUnwrap(TrainingLocalDate.date(key, timeZone: shanghai)) }
+
+        let backSchedule = ScheduledWorkout(templateID: UUID(), templateName: "背部专项＋二头＋核心 · 32组", plannedDate: try makeDay("2026-12-01"))
+        backSchedule.plannedLocalDay = "2026-12-01"
+        backSchedule.status = .completed
+        let backSession = WorkoutSession(scheduledWorkoutID: backSchedule.id, templateName: backSchedule.templateName,
+            plannedDate: try makeDay("2026-12-01"), startedAt: try makeDay("2026-12-01"), status: .completed)
+        backSession.trainingLocalDay = "2026-12-01"
+
+        let bikeSchedule = ScheduledWorkout(templateID: UUID(), templateName: "室内单车骑行 · 30分钟", plannedDate: try makeDay("2026-12-02"), planSnapshot: [
+            .init(exerciseID: UUID(), exerciseName: "室内单车骑行", muscleGroup: "心肺", equipment: "固定单车",
+                  exerciseNotes: "稳态骑行", referenceURL: "", volumeUnit: .second, order: 0, targetSets: 1,
+                  minReps: 1_800, maxReps: 1_800, targetWeight: 0, restSeconds: 0,
+                  plannedSets: [.init(weight: 0, reps: 1_800, actualDefaultPolicy: .blank)],
+                  planPattern: .fixed, patternSource: .exerciseOverride)
+        ])
+        bikeSchedule.plannedLocalDay = "2026-12-02"
+
+        let ellipticalSchedule = ScheduledWorkout(templateID: UUID(), templateName: "椭圆机 · 30分钟", plannedDate: try makeDay("2026-12-03"), planSnapshot: [
+            .init(exerciseID: UUID(), exerciseName: "椭圆机", muscleGroup: "心肺", equipment: "椭圆机",
+                  exerciseNotes: "稳态椭圆", referenceURL: "", volumeUnit: .second, order: 0, targetSets: 1,
+                  minReps: 1_800, maxReps: 1_800, targetWeight: 0, restSeconds: 0,
+                  plannedSets: [.init(weight: 0, reps: 1_800, actualDefaultPolicy: .blank)],
+                  planPattern: .fixed, patternSource: .exerciseOverride)
+        ])
+        ellipticalSchedule.plannedLocalDay = "2026-12-03"
+
+        let upperSchedule = ScheduledWorkout(templateID: UUID(), templateName: "上肢综合 · 32组", plannedDate: try makeDay("2026-12-04"))
+        upperSchedule.plannedLocalDay = "2026-12-04"
+
+        let skippedSchedule = ScheduledWorkout(templateID: UUID(), templateName: "旧版本已跳过", plannedDate: try makeDay("2026-12-05"))
+        skippedSchedule.plannedLocalDay = "2026-12-05"
+        skippedSchedule.status = .skipped
+
+        let allSchedules = [backSchedule, bikeSchedule, ellipticalSchedule, upperSchedule, skippedSchedule]
+
+        // Moving cardio (12/02 bike): 12/01 out-of-range keeps completed badge; 12/03 & 12/04 occupiedAllowed; 12/05 available.
+        let cardioMonth = RescheduleCalendarMonth.build(
+            monthKey: "2026-12",
+            sourceSchedule: bikeSchedule,
+            selectedLocalDay: "2026-12-05",
+            lowerLocalDay: "2026-12-02",
+            upperLocalDay: "2027-03-02",
+            todayLocalDay: "2026-12-02",
+            checksStrictConflicts: true,
+            schedules: allSchedules,
+            sessions: [backSession],
+            jumpRopeEntries: [],
+            timeZone: shanghai
+        )
+        XCTAssertEqual(cardioMonth.leadingEmptySlots, 1) // 2026-12-01 is Tuesday -> 1 empty Monday slot
+        XCTAssertFalse(cardioMonth.canGoPreviousMonth)
+        XCTAssertTrue(cardioMonth.canGoNextMonth)
+
+        let dec1 = try XCTUnwrap(cardioMonth.cells.first { $0.localDay == "2026-12-01" })
+        XCTAssertFalse(dec1.isSelectable)
+        XCTAssertEqual(dec1.occupancy, .outOfRange)
+        XCTAssertEqual(dec1.cellBadgeText, "背")
+        XCTAssertTrue(dec1.showsCompletedCheck)
+
+        let dec2 = try XCTUnwrap(cardioMonth.cells.first { $0.localDay == "2026-12-02" })
+        XCTAssertTrue(dec2.isOriginalDay)
+        XCTAssertEqual(dec2.occupancy, .original)
+        XCTAssertEqual(dec2.cellBadgeText, "当前")
+
+        let dec3 = try XCTUnwrap(cardioMonth.cells.first { $0.localDay == "2026-12-03" })
+        XCTAssertEqual(dec3.occupancy, .occupiedAllowed)
+        XCTAssertEqual(dec3.cellBadgeText, "椭圆")
+        XCTAssertEqual(dec3.otherItems.map(\.symbolName), ["figure.elliptical"])
+
+        let dec4 = try XCTUnwrap(cardioMonth.cells.first { $0.localDay == "2026-12-04" })
+        XCTAssertEqual(dec4.occupancy, .occupiedAllowed)
+        XCTAssertEqual(dec4.cellBadgeText, "综合")
+
+        let dec5 = try XCTUnwrap(cardioMonth.cells.first { $0.localDay == "2026-12-05" })
+        XCTAssertEqual(dec5.occupancy, .available)
+        XCTAssertTrue(dec5.isSelected)
+        XCTAssertNil(dec5.cellBadgeText)
+        XCTAssertTrue(dec5.otherItems.isEmpty, "已跳过旧日程不得把空档标为占用")
+
+        // Moving strength (12/06 shoulder) onto 12/04 (strength) flags conflict; onto 12/03 (cardio) is occupiedAllowed.
+        let shoulderSchedule = ScheduledWorkout(templateID: UUID(), templateName: "肩部专项 · 24组", plannedDate: try makeDay("2026-12-06"))
+        shoulderSchedule.plannedLocalDay = "2026-12-06"
+        let strengthMonth = RescheduleCalendarMonth.build(
+            monthKey: "2026-12",
+            sourceSchedule: shoulderSchedule,
+            selectedLocalDay: "2026-12-04",
+            lowerLocalDay: "2026-12-02",
+            upperLocalDay: "2027-03-02",
+            todayLocalDay: "2026-12-02",
+            checksStrictConflicts: true,
+            schedules: allSchedules + [shoulderSchedule],
+            sessions: [backSession],
+            jumpRopeEntries: [],
+            timeZone: shanghai
+        )
+        let strengthDec4 = try XCTUnwrap(strengthMonth.cells.first { $0.localDay == "2026-12-04" })
+        XCTAssertEqual(strengthDec4.occupancy, .conflict(ScheduleServiceError.occupiedDay.localizedDescription))
+        let strengthDec3 = try XCTUnwrap(strengthMonth.cells.first { $0.localDay == "2026-12-03" })
+        XCTAssertEqual(strengthDec3.occupancy, .occupiedAllowed)
+
+        // Two-week focus window preserves cross-month Monday (11/30 chest completed), builds conflict-free quick options, and surfaces swappable peer ID.
+        let chestSchedule = ScheduledWorkout(templateID: UUID(), templateName: "胸部专项＋三头＋核心 · 32组", plannedDate: try makeDay("2026-11-30"))
+        chestSchedule.plannedLocalDay = "2026-11-30"
+        chestSchedule.status = .completed
+        let chestSession = WorkoutSession(scheduledWorkoutID: chestSchedule.id, templateName: chestSchedule.templateName,
+            plannedDate: try makeDay("2026-11-30"), startedAt: try makeDay("2026-11-30"), status: .completed)
+        chestSession.trainingLocalDay = "2026-11-30"
+
+        let twoWeeks = RescheduleCalendarWindow.buildTwoWeeks(
+            anchorMondayLocalDay: RescheduleCalendarWindow.mondayOfWeek(containing: "2026-12-02", timeZone: shanghai),
+            sourceSchedule: bikeSchedule,
+            selectedLocalDay: "2026-12-05",
+            lowerLocalDay: "2026-12-02",
+            upperLocalDay: "2027-03-02",
+            todayLocalDay: "2026-12-02",
+            checksStrictConflicts: true,
+            schedules: [chestSchedule] + allSchedules,
+            sessions: [chestSession, backSession],
+            jumpRopeEntries: [],
+            timeZone: shanghai
+        )
+        XCTAssertEqual(twoWeeks.weeks.count, 2)
+        XCTAssertEqual(twoWeeks.weeks.map(\.label), ["本周", "下周"])
+        XCTAssertEqual(twoWeeks.allCells.count, 14)
+        let nov30 = try XCTUnwrap(twoWeeks.allCells.first)
+        XCTAssertEqual(nov30.localDay, "2026-11-30", "跨月两周视图必须保留周一 11/30，避免本周截断")
+        XCTAssertEqual(nov30.cellBadgeText, "胸")
+        XCTAssertTrue(nov30.showsCompletedCheck)
+        XCTAssertNil(nov30.singleSwappableScheduleID)
+
+        let windowDec3 = try XCTUnwrap(twoWeeks.allCells.first { $0.localDay == "2026-12-03" })
+        XCTAssertEqual(windowDec3.singleSwappableScheduleID, ellipticalSchedule.id)
+        XCTAssertEqual(windowDec3.primaryOtherItem?.isCardio, true)
+
+        let windowDec4 = try XCTUnwrap(twoWeeks.allCells.first { $0.localDay == "2026-12-04" })
+        XCTAssertEqual(windowDec4.singleSwappableScheduleID, upperSchedule.id)
+        XCTAssertEqual(windowDec4.primaryOtherItem?.isCardio, false)
+
+        let windowDec5 = try XCTUnwrap(twoWeeks.allCells.first { $0.localDay == "2026-12-05" })
+        XCTAssertNil(windowDec5.singleSwappableScheduleID)
+
+        XCTAssertEqual(twoWeeks.quickOptions.map(\.localDay), ["2026-12-03", "2026-12-05", "2026-12-06"])
+
+        // Strength quick options must automatically exclude conflicting strength day (12/04).
+        let strengthWindow = RescheduleCalendarWindow.buildTwoWeeks(
+            anchorMondayLocalDay: RescheduleCalendarWindow.mondayOfWeek(containing: "2026-12-03", timeZone: shanghai),
+            sourceSchedule: shoulderSchedule,
+            selectedLocalDay: "2026-12-05",
+            lowerLocalDay: "2026-12-02",
+            upperLocalDay: "2027-03-02",
+            todayLocalDay: "2026-12-02",
+            checksStrictConflicts: true,
+            schedules: [chestSchedule] + allSchedules + [shoulderSchedule],
+            sessions: [chestSession, backSession],
+            jumpRopeEntries: [],
+            timeZone: shanghai
+        )
+        XCTAssertFalse(strengthWindow.quickOptions.map(\.localDay).contains("2026-12-04"))
     }
 }

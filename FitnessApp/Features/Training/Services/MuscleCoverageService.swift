@@ -82,13 +82,25 @@ struct WorkoutInitialActual: Equatable {
     let weightIsBlank: Bool
 
     enum Selection {
-        case automatic(reference: WorkoutHistoryReference?, setIndex: Int)
+        case planFirst(reference: WorkoutHistoryReference?, setIndex: Int, allowsHistoryFallback: Bool)
+        case historyFirst(reference: WorkoutHistoryReference?, setIndex: Int)
         case confirmedSetup
+    }
+
+    static func allowsHistoryFallback(
+        for plan: WorkoutSetPlan,
+        unit: ExerciseVolumeUnit,
+        forceWeightBlank: Bool
+    ) -> Bool {
+        if forceWeightBlank { return false }
+        if plan.reps <= 0 { return true }
+        return unit.recordsNumericLoad && plan.actualDefaultPolicy == .blank && plan.weight == 0
     }
 
     static func planFallback(_ plan: WorkoutSetPlan, unit: ExerciseVolumeUnit,
                              forceWeightBlank: Bool, bodyWeightKg: Double?) -> Self {
-        let keepWeightBlank = forceWeightBlank || (plan.actualDefaultPolicy == .blank && plan.weight == 0)
+        let keepWeightBlank = unit.recordsNumericLoad
+            && (forceWeightBlank || (plan.actualDefaultPolicy == .blank && plan.weight == 0))
         return Self(weight: unit == .bodyweight ? (bodyWeightKg ?? 0) : (keepWeightBlank ? 0 : plan.weight),
             reps: plan.reps, weightSide: plan.weightSide, repsSide: plan.repsSide,
             source: keepWeightBlank ? .blank : .plan, sourceHistorySetID: nil,
@@ -101,7 +113,13 @@ struct WorkoutInitialActual: Equatable {
             return Self(weight: fallback.weight, reps: fallback.reps, weightSide: fallback.weightSide,
                 repsSide: fallback.repsSide, source: .manual, sourceHistorySetID: nil,
                 weightIsBlank: fallback.weightIsBlank)
-        case let .automatic(reference, index):
+        case let .planFirst(reference, index, allowsHistoryFallback):
+            guard allowsHistoryFallback,
+                  let previous = reference?.prefillableSet(at: index, unit: unit) else { return fallback }
+            return Self(weight: unit.recordsNumericLoad ? previous.weight : fallback.weight,
+                reps: previous.reps, weightSide: previous.weightSide, repsSide: previous.repsSide,
+                source: .history, sourceHistorySetID: previous.id, weightIsBlank: false)
+        case let .historyFirst(reference, index):
             guard let previous = reference?.prefillableSet(at: index, unit: unit) else { return fallback }
             return Self(weight: unit.recordsNumericLoad ? previous.weight : fallback.weight,
                 reps: previous.reps, weightSide: previous.weightSide, repsSide: previous.repsSide,

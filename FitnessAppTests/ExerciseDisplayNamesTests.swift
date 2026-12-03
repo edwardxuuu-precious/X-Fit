@@ -12,9 +12,9 @@ final class ExerciseDisplayNamesTests: XCTestCase {
 
     func testReviewedResourceCoversExactPairsAndNeverAppliesToEditedOrIdentityFreeNames() throws {
         let entries = try ExerciseDisplayNames.entries.get()
-        XCTAssertEqual(entries.count, 81)
-        XCTAssertEqual(entries.reduce(0) { $0 + $1.rawNames.count }, 94)
-        XCTAssertEqual(Set(entries.map(\.exerciseID)).count, 81)
+        XCTAssertEqual(entries.count, 82)
+        XCTAssertEqual(entries.reduce(0) { $0 + $1.rawNames.count }, 103)
+        XCTAssertEqual(Set(entries.map(\.exerciseID)).count, 82)
         for entry in entries {
             for raw in entry.rawNames {
                 let actual = ExerciseDisplayNames.resolve(id: entry.exerciseID, rawName: raw)
@@ -210,6 +210,48 @@ final class ExerciseDisplayNamesTests: XCTestCase {
         SessionExercise(sessionID: sessionID, exerciseID: exercise.id, exerciseName: exercise.name, order: 0,
             targetSets: 2, minReps: 8, maxReps: 10, targetWeight: 12.5, restSeconds: 90,
             muscleGroup: exercise.muscleGroup, exerciseNotes: exercise.notes, volumeUnit: .kilogram)
+    }
+
+    func testUpperWeekPlanSnapshotAliasesMatchCatalogDisplayNameArtworkAndTechnique() throws {
+        let cases: [(id: String, catalogName: String, planName: String, expectedDisplay: String, equipment: String)] = [
+            ("8C2B39A3-8F47-413E-BC5F-93EC3CB313DA", "Smith Bench Press", "史密斯平卧推", "史密斯卧推", "史密斯机"),
+            ("D500EAB2-975C-490E-8D9E-748ACC80005A", "Dual Pulley Pulldown", "双滑轮高位下拉", "双滑轮高位下拉", "未记录"),
+            ("4C85BA54-D137-4C8E-9141-A4FD10CD8779", "Pulley Low Row", "低位滑轮划船", "滑轮低位划船", "滑轮器械"),
+            ("C49D988B-D665-4CD8-B7A2-7F317577A59C", "Barbell Row", "杠铃划船", "杠铃划船", "杠铃"),
+            ("7E0AA555-3DC7-4B85-AC39-658B8C8785FB", "Cable arm curl", "绳索弯举", "站姿双手绳索弯举", "未记录"),
+            ("7D5EC7DC-2959-4119-938A-15891521FDAF", "哑铃锤式弯举", "锤式弯举", "哑铃锤式弯举", "哑铃"),
+            ("C79CFAC1-F36F-48B4-9414-CFD5DDBA36F5", "Dual Pulley Low Row", "双滑轮低位划船", "双滑轮低位划船", "未记录"),
+            ("F4EDE59A-9061-48B9-97E1-C7F3677615F5", "Dumbbell Side Pull", "站姿双臂哑铃侧平举", "站姿哑铃侧平举", "哑铃")
+        ]
+
+        for item in cases {
+            let id = try XCTUnwrap(UUID(uuidString: item.id))
+            let catalogDisplay = ExerciseDisplayNames.resolve(id: id, rawName: item.catalogName)
+            let planDisplay = ExerciseDisplayNames.resolve(id: id, rawName: item.planName)
+            XCTAssertEqual(catalogDisplay.title, item.expectedDisplay, item.planName)
+            XCTAssertEqual(planDisplay.title, item.expectedDisplay, item.planName)
+            XCTAssertTrue(planDisplay.isReviewed, item.planName)
+
+            let catalogArt = try XCTUnwrap(ExerciseArtwork.image(exerciseID: id, name: item.catalogName), item.catalogName)
+            let planArt = try XCTUnwrap(ExerciseArtwork.image(exerciseID: id, name: item.planName), item.planName)
+            let displayArt = try XCTUnwrap(ExerciseArtwork.image(exerciseID: id, name: item.expectedDisplay), item.expectedDisplay)
+            XCTAssertEqual(planArt.pngData(), catalogArt.pngData(), item.planName)
+            XCTAssertEqual(displayArt.pngData(), catalogArt.pngData(), item.expectedDisplay)
+
+            let catalogTech = try XCTUnwrap(
+                ExerciseTechniqueCatalog.bundled.personalEntry(id: id, rawName: item.catalogName, equipment: item.equipment),
+                item.catalogName)
+            let planTech = try XCTUnwrap(
+                ExerciseTechniqueCatalog.bundled.personalEntry(id: id, rawName: item.planName, equipment: item.equipment),
+                item.planName)
+            XCTAssertEqual(planTech.guide, catalogTech.guide, item.planName)
+
+            XCTAssertNil(ExerciseArtwork.image(exerciseID: UUID(), name: item.planName), "wrong UUID rejected: \(item.planName)")
+            XCTAssertNil(ExerciseArtwork.image(exerciseID: id, name: item.planName + "改名"), "edited name rejected: \(item.planName)")
+            XCTAssertNil(ExerciseTechniqueCatalog.bundled.personalEntry(id: UUID(), rawName: item.planName, equipment: item.equipment))
+            XCTAssertFalse(ExerciseDisplayNames.resolve(id: UUID(), rawName: item.planName).isReviewed)
+            XCTAssertFalse(ExerciseDisplayNames.resolve(id: id, rawName: item.planName + "改名").isReviewed)
+        }
     }
 }
 
@@ -585,6 +627,41 @@ final class ExerciseSelectionCatalogTests: XCTestCase {
         let chinese = try XCTUnwrap(ExerciseArtwork.image(exerciseID: members[1].id, name: members[1].name))
         XCTAssertEqual(english.pngData(), chinese.pngData())
         XCTAssertNil(ExerciseArtwork.image(exerciseID: UUID(), name: members[1].name))
+    }
+
+    func testFrozenUpperWeekPlanSnapshotAliasesResolveArtworkAndTechniqueGuides() throws {
+        let cases: [(id: String, snapshotName: String, rawName: String)] = [
+            ("D500EAB2-975C-490E-8D9E-748ACC80005A", "双滑轮高位下拉", "Dual Pulley Pulldown"),
+            ("4C85BA54-D137-4C8E-9141-A4FD10CD8779", "低位滑轮划船", "Pulley Low Row"),
+            ("C49D988B-D665-4CD8-B7A2-7F317577A59C", "杠铃划船", "Barbell Row"),
+            ("7E0AA555-3DC7-4B85-AC39-658B8C8785FB", "绳索弯举", "Cable arm curl"),
+            ("8C2B39A3-8F47-413E-BC5F-93EC3CB313DA", "史密斯平卧推", "Smith Bench Press"),
+            ("C79CFAC1-F36F-48B4-9414-CFD5DDBA36F5", "双滑轮低位划船", "Dual Pulley Low Row"),
+            ("F4EDE59A-9061-48B9-97E1-C7F3677615F5", "站姿双臂哑铃侧平举", "Dumbbell Side Pull")
+        ]
+        for item in cases {
+            let id = try XCTUnwrap(UUID(uuidString: item.id))
+            let expectedArtwork = try XCTUnwrap(ExerciseArtworkView.resolvedImage(exerciseID: id, name: item.rawName),
+                "缺少基线图示：\(item.id)／\(item.rawName)")
+            let snapshotArtwork = try XCTUnwrap(ExerciseArtworkView.resolvedImage(exerciseID: id, name: item.snapshotName),
+                "计划快照名缺少图示：\(item.id)／\(item.snapshotName)")
+            XCTAssertEqual(snapshotArtwork.pngData(), expectedArtwork.pngData(),
+                "计划快照名应与库原名显示同一张图示：\(item.snapshotName)")
+            XCTAssertNil(ExerciseArtworkView.resolvedImage(exerciseID: UUID(), name: item.snapshotName),
+                "计划快照名不得脱离UUID命中图示")
+            XCTAssertNil(ExerciseArtworkView.resolvedImage(exerciseID: id, name: item.snapshotName + "改名"),
+                "改名后不得隐式沿用原图")
+
+            let expectedGuide = try XCTUnwrap(
+                ExerciseTechniqueCatalog.bundledPersonalEntry(id: id, rawName: item.rawName, equipment: "")?.guide,
+                "缺少基线动作说明：\(item.id)／\(item.rawName)"
+            )
+            let snapshotGuide = try XCTUnwrap(
+                ExerciseTechniqueCatalog.bundledPersonalEntry(id: id, rawName: item.snapshotName, equipment: "")?.guide,
+                "计划快照名缺少动作说明：\(item.id)／\(item.snapshotName)"
+            )
+            XCTAssertEqual(snapshotGuide, expectedGuide, "计划快照名应与库原名命中同一份动作说明：\(item.snapshotName)")
+        }
     }
 
     private func newlyConfirmedGroups() -> [(members: [Exercise], queries: [String])] {

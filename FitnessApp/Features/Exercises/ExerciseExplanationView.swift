@@ -143,8 +143,8 @@ struct ExerciseExplanationView: View {
                              ?? "当前动作暂未记录做法、细节和注意事项，可在动作编辑中补充。")
                             .font(.subheadline).foregroundStyle(AppTheme.secondaryText)
                         if let personal, personal.name != name {
-                            Text("个人动作：\(personal.displayName)；本次原名独立保留。")
-                                .font(.caption).foregroundStyle(AppTheme.secondaryText)
+                            Text("对应动作：\(personal.displayName)")
+                                .font(AppTheme.Typography.caption).foregroundStyle(AppTheme.secondaryText)
                         }
                         if let refURL {
                             Link("打开参考链接", destination: refURL)

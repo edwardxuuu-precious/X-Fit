@@ -654,7 +654,8 @@
     {
       "exerciseID": "0150D49D-47CE-41E6-8E8F-27686C97280D",
       "names": [
-        "高位下拉"
+        "高位下拉",
+        "宽握正握高位下拉"
       ],
       "artworkID": "pronated-wide-bar-lat-pulldown"
     },
@@ -676,14 +677,16 @@
       "exerciseID": "03BA7E43-5637-4598-967C-BA680EECF1B5",
       "names": [
         "挂片坐姿髋外展",
-        "Abductor"
+        "Abductor",
+        "坐姿挂片髋外展"
       ],
       "artworkID": "plate-loaded-seated-hip-abduction"
     },
     {
       "exerciseID": "08D277E0-AC9D-4B72-96FF-31B90EBA38AA",
       "names": [
-        "严格深蹲"
+        "严格深蹲",
+        "高杠杠铃深蹲"
       ],
       "artworkID": "high-bar-barbell-back-squat"
     },
@@ -728,14 +731,16 @@
       "exerciseID": "0FCD2A94-FEB5-4433-ABEE-50750A249BB4",
       "names": [
         "Hip and glute machine",
-        "器械侧抬腿／髋外展"
+        "器械侧抬腿／髋外展",
+        "站姿器械髋外展"
       ],
       "artworkID": "standing-machine-thigh-pad-hip-abduction"
     },
     {
       "exerciseID": "10184913-892F-4544-96AD-E400AC2FE5BE",
       "names": [
-        "cable 前束平举"
+        "cable 前束平举",
+        "站姿单臂绳索前平举"
       ],
       "artworkID": "standing-single-arm-cable-front-raise"
     },
@@ -756,7 +761,8 @@
     {
       "exerciseID": "12A303D7-282C-45CB-B892-8B4025D6C097",
       "names": [
-        "器械推胸"
+        "器械推胸",
+        "坐姿器械推胸"
       ],
       "artworkID": "seated-chest-press-machine"
     },
@@ -764,21 +770,24 @@
       "exerciseID": "149213A9-C5E6-47AD-B567-03A15CFDA802",
       "names": [
         "杠铃平地提踵",
-        "杠铃地面提踵（待核对）"
+        "杠铃地面提踵（待核对）",
+        "杠铃地面提踵"
       ],
       "artworkID": "barbell-floor-calf-raise"
     },
     {
       "exerciseID": "1537F70D-A56F-4D1B-87BE-5A4732B58FF6",
       "names": [
-        "保加利亚深蹲"
+        "保加利亚深蹲",
+        "单手哑铃保加利亚分腿蹲"
       ],
       "artworkID": "single-arm-ipsilateral-bulgarian-split-squat"
     },
     {
       "exerciseID": "16728907-7B07-4967-9A8D-E5734EB41532",
       "names": [
-        "前平举深蹲"
+        "前平举深蹲",
+        "双哑铃前平举深蹲"
       ],
       "artworkID": "two-dumbbell-front-raise-squat"
     },
@@ -814,7 +823,8 @@
     {
       "exerciseID": "1E4CDEDF-268C-4095-AE38-BD0897036124",
       "names": [
-        "单腿推举"
+        "单腿推举",
+        "45°单腿腿举"
       ],
       "artworkID": "single-leg-45-degree-leg-press"
     },
@@ -835,7 +845,8 @@
     {
       "exerciseID": "20681EA9-73A6-4EE3-8DC8-4E157ACEB1D7",
       "names": [
-        "举腿"
+        "举腿",
+        "前臂支撑架举腿"
       ],
       "artworkID": "supported-leg-raise"
     },
@@ -857,14 +868,16 @@
     {
       "exerciseID": "26C93380-60D2-4D84-A85C-7D4F67031886",
       "names": [
-        "分腿上拉"
+        "分腿上拉",
+        "分腿站姿等长上拉"
       ],
       "artworkID": "split-stance-rack-isometric-pull"
     },
     {
       "exerciseID": "270D5AE7-50F8-41ED-8A7E-8AE62576A607",
       "names": [
-        "杠铃卧推"
+        "杠铃卧推",
+        "杠铃平卧推"
       ],
       "artworkID": "barbell-bench-press"
     },
@@ -878,21 +891,25 @@
     {
       "exerciseID": "2A16796A-2220-4D7D-9D1F-187F58CCF734",
       "names": [
-        "Cable Fly"
+        "Cable Fly",
+        "站姿高位绳索夹胸",
+        "高位站姿绳索夹胸"
       ],
       "artworkID": "legacy-atlas-3"
     },
     {
       "exerciseID": "2A537663-8911-4EE7-A6DB-FA65878C9DAC",
       "names": [
-        "胸托划船"
+        "胸托划船",
+        "上斜凳胸托哑铃划船"
       ],
       "artworkID": "incline-chest-supported-dumbbell-row"
     },
     {
       "exerciseID": "2B1A7323-2D50-4BD2-A988-0C12EA6E43DE",
       "names": [
-        "地雷管推举"
+        "地雷管推举",
+        "站姿双手地雷杆推举"
       ],
       "artworkID": "standing-two-hand-landmine-press"
     },
@@ -907,21 +924,24 @@
       "exerciseID": "2BA64B34-714E-4CFA-BD37-990E75696B4E",
       "names": [
         "直臂下压",
-        "绳索直臂下压"
+        "绳索直臂下压",
+        "绳索直臂下拉"
       ],
       "artworkID": "cable-straight-arm-pulldown"
     },
     {
       "exerciseID": "2BE81C2A-CF25-427D-80AA-C1D6639B072D",
       "names": [
-        "站姿抬腿侧弯"
+        "站姿抬腿侧弯",
+        "过头持片踩凳侧弯"
       ],
       "artworkID": "elevated-foot-overhead-plate-side-bend"
     },
     {
       "exerciseID": "2C163375-94CB-44DB-9341-668F3AE7430F",
       "names": [
-        "绳索躯干旋转"
+        "绳索躯干旋转",
+        "站姿水平绳索转体"
       ],
       "artworkID": "standing-horizontal-cable-chop"
     },
@@ -943,7 +963,8 @@
     {
       "exerciseID": "2CAEEDE2-C25B-453B-9565-F89E59224B96",
       "names": [
-        "Cable 中束平举"
+        "Cable 中束平举",
+        "站姿单臂绳索侧平举"
       ],
       "artworkID": "standing-single-arm-cable-lateral-raise"
     },
@@ -958,7 +979,8 @@
       "exerciseID": "2FFA02FD-85F0-4938-A9C9-59A3561C241E",
       "names": [
         "坐姿飞鸟",
-        "坐姿飞鸟，胸部夹胸"
+        "坐姿飞鸟，胸部夹胸",
+        "蝴蝶机坐姿夹胸"
       ],
       "artworkID": "legacy-atlas-2"
     },
@@ -988,7 +1010,8 @@
       "exerciseID": "335CAF55-9728-409F-8ED8-C274969E04DD",
       "names": [
         "杠铃片胸前转体",
-        "杠铃片胸前转体，腹部旋转"
+        "杠铃片胸前转体，腹部旋转",
+        "站姿杠铃片胸前转体"
       ],
       "artworkID": "standing-plate-chest-rotation"
     },
@@ -1002,7 +1025,8 @@
     {
       "exerciseID": "419F076E-F9D7-44C2-A6F0-31452FEC7F7A",
       "names": [
-        "面拉"
+        "面拉",
+        "站姿双把手面拉"
       ],
       "artworkID": "dual-handle-face-pull"
     },
@@ -1016,7 +1040,8 @@
     {
       "exerciseID": "43FC80BE-3D3B-409C-A041-099FDC65EA8F",
       "names": [
-        "上背下拉机"
+        "上背下拉机",
+        "上背垂直下拉机"
       ],
       "artworkID": "vertical-lever-front-pulldown"
     },
@@ -1030,14 +1055,17 @@
     {
       "exerciseID": "45E9FB98-22C0-42EC-A9F4-FF848B786F2C",
       "names": [
-        "坐姿划船"
+        "坐姿划船",
+        "坐姿滑轮划船",
+        "坐姿滑轮V把划船"
       ],
       "artworkID": "pulley-low-row"
     },
     {
       "exerciseID": "46EE66C4-50FA-5DD0-9020-CF6FFD9F2EDA",
       "names": [
-        "站姿绳索下拉"
+        "站姿绳索下拉",
+        "站姿单臂屈肘绳索下拉"
       ],
       "artworkID": "standing-single-arm-bent-elbow-cable-pulldown"
     },
@@ -1066,14 +1094,17 @@
     {
       "exerciseID": "4C85BA54-D137-4C8E-9141-A4FD10CD8779",
       "names": [
-        "Pulley Low Row"
+        "Pulley Low Row",
+        "滑轮低位划船",
+        "低位滑轮划船"
       ],
       "artworkID": "pulley-low-row"
     },
     {
       "exerciseID": "4DD4C8BA-E507-4D5E-9BF9-BD9EF1524B8A",
       "names": [
-        "MTS 划船"
+        "MTS 划船",
+        "MTS水平划船"
       ],
       "artworkID": "mts-horizontal-row-no-chest-pad"
     },
@@ -1094,7 +1125,8 @@
     {
       "exerciseID": "4FD39257-55EB-4EB4-BA00-0A1244776784",
       "names": [
-        "引体向上"
+        "引体向上",
+        "宽握正握引体向上"
       ],
       "artworkID": "pronated-wide-grip-pull-up"
     },
@@ -1122,7 +1154,8 @@
     {
       "exerciseID": "5760CBA4-93C5-445C-996D-6433B284ECDF",
       "names": [
-        "靠墙胫骨前肌提拉"
+        "靠墙胫骨前肌提拉",
+        "靠墙胫骨前肌抬脚"
       ],
       "artworkID": "wall-tibialis-raise"
     },
@@ -1130,14 +1163,16 @@
       "exerciseID": "57E855E6-E0AB-46FB-AE88-AED4ABF9144B",
       "names": [
         "Smith shoulder press",
-        "史密斯肩推，肩前束"
+        "史密斯肩推，肩前束",
+        "史密斯肩推"
       ],
       "artworkID": "legacy-atlas-4"
     },
     {
       "exerciseID": "58423F6E-00B5-4C82-AA6C-664BA58C0077",
       "names": [
-        "颈前深蹲"
+        "颈前深蹲",
+        "杠铃前蹲"
       ],
       "artworkID": "barbell-front-squat"
     },
@@ -1173,21 +1208,24 @@
     {
       "exerciseID": "5D2CF1BA-8064-4190-AB06-9E5264D26646",
       "names": [
-        "侧边提髋"
+        "侧边提髋",
+        "侧平板支撑动态提髋"
       ],
       "artworkID": "dynamic-forearm-side-plank-hip-lift"
     },
     {
       "exerciseID": "5D749DD6-3353-4E6A-BCD8-2D071DC3BB23",
       "names": [
-        "哑铃站姿侧平举"
+        "哑铃站姿侧平举",
+        "站姿哑铃侧平举"
       ],
       "artworkID": "standing-dumbbell-lateral-raise"
     },
     {
       "exerciseID": "5DA4A7D8-322F-494B-9F69-4736A4509CBE",
       "names": [
-        "双腿上拉"
+        "双腿上拉",
+        "双腿站姿等长上拉"
       ],
       "artworkID": "bilateral-rack-isometric-pull"
     },
@@ -1195,7 +1233,8 @@
       "exerciseID": "5E1CEC70-A19C-4DA8-ABF1-75C41E489943",
       "names": [
         "史密斯卧推",
-        "史密斯平板卧推"
+        "史密斯平板卧推",
+        "史密斯平卧推"
       ],
       "artworkID": "legacy-atlas-0"
     },
@@ -1233,7 +1272,8 @@
     {
       "exerciseID": "62B46047-BCE1-45F0-B53E-73A58771C9F9",
       "names": [
-        "Leg Curl"
+        "Leg Curl",
+        "站姿腿弯举"
       ],
       "artworkID": "standing-leg-curl"
     },
@@ -1241,7 +1281,8 @@
       "exerciseID": "62B7E172-C76F-4502-8643-87249F7199E3",
       "names": [
         "器械上斜卧推",
-        "器械上斜卧推，上胸推举"
+        "器械上斜卧推，上胸推举",
+        "器械上斜推胸"
       ],
       "artworkID": "legacy-atlas-1"
     },
@@ -1286,21 +1327,25 @@
     {
       "exerciseID": "65704F9B-E3C3-4EA8-A368-E9C85D19F70E",
       "names": [
-        "宽握 T 杠划船"
+        "宽握 T 杠划船",
+        "宽握T杠划船",
+        "无胸托宽握T杠划船"
       ],
       "artworkID": "unsupported-wide-grip-t-bar-row"
     },
     {
       "exerciseID": "669796A9-560D-40FB-B1FD-3F6A304257A8",
       "names": [
-        "Push up"
+        "Push up",
+        "俯卧撑"
       ],
       "artworkID": "push-up"
     },
     {
       "exerciseID": "66D97AC7-9F30-51F7-8437-247D67C29679",
       "names": [
-        "坐姿腿屈伸（10/26 器械待确认）"
+        "坐姿腿屈伸（10/26 器械待确认）",
+        "坐姿腿屈伸"
       ],
       "artworkID": "seated-leg-extension"
     },
@@ -1316,14 +1361,16 @@
     {
       "exerciseID": "68C24268-080D-47D4-9AE6-6516400EC387",
       "names": [
-        "Dumbbell Reverse Fly"
+        "Dumbbell Reverse Fly",
+        "站姿俯身哑铃反向飞鸟"
       ],
       "artworkID": "dumbbell-reverse-fly"
     },
     {
       "exerciseID": "6A5DE4E7-D1EA-4FD3-8EA5-D50941A73878",
       "names": [
-        "weighted leg raise"
+        "weighted leg raise",
+        "前臂支撑架负重举腿"
       ],
       "artworkID": "weighted-supported-leg-raise"
     },
@@ -1344,7 +1391,8 @@
     {
       "exerciseID": "6E5744EC-D08F-4316-B3B9-DC4B36E179C9",
       "names": [
-        "哑铃反向飞鸟"
+        "哑铃反向飞鸟",
+        "站姿俯身哑铃反向飞鸟"
       ],
       "artworkID": "dumbbell-reverse-fly"
     },
@@ -1358,7 +1406,8 @@
     {
       "exerciseID": "7042E2C4-51B1-468C-ABAD-EB66364F32BE",
       "names": [
-        "牧师凳弯举"
+        "牧师凳弯举",
+        "器械牧师弯举"
       ],
       "artworkID": "machine-preacher-curl"
     },
@@ -1393,7 +1442,8 @@
     {
       "exerciseID": "743CCB5A-BAA3-4EB9-A759-F0916AA6D4A6",
       "names": [
-        "上背划船机"
+        "上背划船机",
+        "器械斜向高位划船"
       ],
       "artworkID": "diagonal-high-row-no-chest-pad"
     },
@@ -1430,14 +1480,16 @@
     {
       "exerciseID": "7560BE2B-E477-426E-86FC-CD309B2EFC2C",
       "names": [
-        "MTS 卧推"
+        "MTS 卧推",
+        "MTS器械推胸"
       ],
       "artworkID": "mts-horizontal-chest-press"
     },
     {
       "exerciseID": "778D1B94-A59E-4EAF-9A26-063E2490C9DF",
       "names": [
-        "斯密斯单腿提踵"
+        "斯密斯单腿提踵",
+        "史密斯单腿提踵"
       ],
       "artworkID": "smith-single-leg-calf-raise"
     },
@@ -1452,7 +1504,8 @@
       "exerciseID": "78395A64-B293-4E9C-91BA-69A127F9DCAF",
       "names": [
         "胸前单哑铃深蹲硬拉",
-        "哑铃深蹲硬拉"
+        "哑铃深蹲硬拉",
+        "胸前单哑铃蹲拉"
       ],
       "artworkID": "goblet-dumbbell-squat-deadlift"
     },
@@ -1512,14 +1565,18 @@
     {
       "exerciseID": "7E0AA555-3DC7-4B85-AC39-658B8C8785FB",
       "names": [
-        "Cable arm curl"
+        "Cable arm curl",
+        "站姿双手绳索弯举",
+        "站姿双臂双头绳弯举",
+        "绳索弯举"
       ],
       "artworkID": "standing-rope-biceps-curl"
     },
     {
       "exerciseID": "7ECFB763-BEDB-4D13-B6F5-0572098CF874",
       "names": [
-        "绳索卷腹"
+        "绳索卷腹",
+        "跪姿绳索卷腹"
       ],
       "artworkID": "kneeling-cable-crunch"
     },
@@ -1534,7 +1591,8 @@
     {
       "exerciseID": "7F7A2EC4-07CE-4597-B25B-2069C5D3954A",
       "names": [
-        "单腿钟摆推举"
+        "单腿钟摆推举",
+        "单腿肩扛钟摆深蹲"
       ],
       "artworkID": "single-leg-pendulum-squat"
     },
@@ -1549,7 +1607,8 @@
     {
       "exerciseID": "834F58DC-E878-4CA9-B14C-7378DC3E010B",
       "names": [
-        "跳箱"
+        "跳箱",
+        "箱跳"
       ],
       "artworkID": "box-jump"
     },
@@ -1563,14 +1622,16 @@
     {
       "exerciseID": "87270BEA-2C8B-5B64-B02E-C1C01759A0A9",
       "names": [
-        "绳索跪姿卷腹"
+        "绳索跪姿卷腹",
+        "跪姿绳索卷腹"
       ],
       "artworkID": "kneeling-cable-crunch"
     },
     {
       "exerciseID": "87C20684-F42E-4B45-A593-EB6938A83970",
       "names": [
-        "Inclined Bench Press"
+        "Inclined Bench Press",
+        "上斜杠铃卧推"
       ],
       "artworkID": "incline-barbell-bench-press"
     },
@@ -1585,14 +1646,17 @@
       "exerciseID": "8C2B39A3-8F47-413E-BC5F-93EC3CB313DA",
       "names": [
         "Smith Bench Press",
-        "史密斯卧推，胸部主项"
+        "史密斯卧推，胸部主项",
+        "史密斯卧推",
+        "史密斯平卧推"
       ],
       "artworkID": "legacy-atlas-0"
     },
     {
       "exerciseID": "8C4DEA25-94F9-4880-8381-CD0EB4EB5039",
       "names": [
-        "坐姿推胸机"
+        "坐姿推胸机",
+        "坐姿器械推胸"
       ],
       "artworkID": "seated-chest-press-machine"
     },
@@ -1645,7 +1709,8 @@
       "names": [
         "45° 腿举",
         "同机腿举",
-        "腿举"
+        "腿举",
+        "45°双腿腿举"
       ],
       "artworkID": "bilateral-45-degree-leg-press"
     },
@@ -1694,7 +1759,9 @@
     {
       "exerciseID": "96CEEEA6-01FF-49CF-8B5C-4DB411207B19",
       "names": [
-        "哑铃侧平举"
+        "哑铃侧平举",
+        "站姿哑铃侧平举",
+        "站姿双臂哑铃侧平举"
       ],
       "artworkID": "standing-dumbbell-lateral-raise"
     },
@@ -1731,7 +1798,8 @@
     {
       "exerciseID": "A4D214DB-F767-43C7-A520-9A8B869AE6E6",
       "names": [
-        "cable 后束下拉"
+        "cable 后束下拉",
+        "站姿单臂绳索后束斜下拉"
       ],
       "artworkID": "standing-single-arm-diagonal-cable-rear-delt-pull"
     },
@@ -1760,20 +1828,23 @@
     {
       "exerciseID": "A6E38C67-E9F6-4B0A-84DE-1F9281AA64E7",
       "names": [
-        "胸托T-Bar划船"
+        "胸托T-Bar划船",
+        "胸托T杠划船"
       ],
       "artworkID": "chest-supported-t-bar-row"
     },
     {
       "exerciseID": "A76C1F88-D931-4116-9D48-A5CEBCB3F678",
       "names": [
-        "Seated Leg Extension/Technogym"
+        "Seated Leg Extension/Technogym",
+        "坐姿腿屈伸"
       ],
       "artworkID": "seated-leg-extension"
     },
     {
       "exerciseID": "A91B4C2E-7D6F-4E81-9A30-5C1E2B4F8D11",
       "names": [
+        "室内单车骑行",
         "单车有氧",
         "固定单车连续骑行"
       ],
@@ -1782,21 +1853,24 @@
     {
       "exerciseID": "A91FDC88-7A54-4BD4-B88F-CDDB75B9A97D",
       "names": [
-        "MTS machine declined bench press"
+        "MTS machine declined bench press",
+        "MTS器械下斜推胸"
       ],
       "artworkID": "mts-decline-chest-press"
     },
     {
       "exerciseID": "A9C027F7-35D5-42A3-A5F8-B5CBE7EECF80",
       "names": [
-        "上斜卧推"
+        "上斜卧推",
+        "上斜杠铃卧推"
       ],
       "artworkID": "incline-barbell-bench-press"
     },
     {
       "exerciseID": "A9E991CD-E820-43AC-8B74-797073B06FA4",
       "names": [
-        "站姿髋推"
+        "站姿髋推",
+        "站姿器械髋推"
       ],
       "artworkID": "standing-hip-thrust-machine"
     },
@@ -1818,7 +1892,8 @@
     {
       "exerciseID": "AC3D466D-64FC-49B3-B311-CABBD4F2A6DA",
       "names": [
-        "Cable shoulder reverse pull"
+        "Cable shoulder reverse pull",
+        "站姿单臂绳索反向飞鸟"
       ],
       "artworkID": "standing-single-arm-cable-reverse-fly"
     },
@@ -1839,7 +1914,8 @@
     {
       "exerciseID": "ADC52101-7055-49EC-A867-7D4BEEE94492",
       "names": [
-        "蝴蝶机夹胸"
+        "蝴蝶机夹胸",
+        "蝴蝶机坐姿夹胸"
       ],
       "artworkID": "legacy-atlas-2"
     },
@@ -1854,20 +1930,25 @@
     {
       "exerciseID": "AEA8FD37-B329-4A3F-AA8E-422FE2730730",
       "names": [
-        "窄握下拉"
+        "窄握下拉",
+        "窄握正握高位下拉"
       ],
       "artworkID": "close-pronated-bar-lat-pulldown"
     },
     {
       "exerciseID": "B00FBA1B-7875-4567-B594-782000ED61AD",
       "names": [
-        "T bar row"
+        "T bar row",
+        "窄握T杠划船",
+        "无胸托窄握T杠划船"
       ],
       "artworkID": "unsupported-close-grip-t-bar-row"
     },
     {
       "exerciseID": "B14AEC6E-5425-444A-A00E-82DFE44C54EA",
       "names": [
+        "室内单车骑行",
+        "室内单车骑行 · 稳定有氧35分钟",
         "单车有氧",
         "固定单车连续骑行",
         "固定单车 · 稳定有氧35分钟"
@@ -1907,21 +1988,24 @@
     {
       "exerciseID": "B98610F5-AEC3-4869-8164-33ED0ECB0BAE",
       "names": [
-        "Assisted Pull-up"
+        "Assisted Pull-up",
+        "辅助引体向上"
       ],
       "artworkID": "assisted-pull-up"
     },
     {
       "exerciseID": "BA327B41-55AD-49F7-BFB2-B948135635B2",
       "names": [
-        "Cable shoulder Front pull"
+        "Cable shoulder Front pull",
+        "站姿单臂绳索前平举"
       ],
       "artworkID": "standing-single-arm-cable-front-raise"
     },
     {
       "exerciseID": "BAB930E4-0B11-4D8E-82B8-71028A634443",
       "names": [
-        "胫骨前肌抬脚"
+        "胫骨前肌抬脚",
+        "靠墙胫骨前肌抬脚"
       ],
       "artworkID": "wall-tibialis-raise"
     },
@@ -1965,7 +2049,8 @@
     {
       "exerciseID": "C1BB8E6C-AF6C-421A-8001-51F2CA873587",
       "names": [
-        "腿弯举"
+        "腿弯举",
+        "站姿腿弯举"
       ],
       "artworkID": "standing-leg-curl"
     },
@@ -1986,14 +2071,18 @@
     {
       "exerciseID": "C3416BB2-3263-4530-84A0-5B186CB34D62",
       "names": [
-        "Bench press"
+        "Bench press",
+        "杠铃卧推",
+        "杠铃平卧推"
       ],
       "artworkID": "barbell-bench-press"
     },
     {
       "exerciseID": "C44D568A-491F-40F7-9724-59777773CF6B",
       "names": [
-        "seated fly"
+        "seated fly",
+        "蝴蝶机夹胸",
+        "蝴蝶机坐姿夹胸"
       ],
       "artworkID": "legacy-atlas-2"
     },
@@ -2001,14 +2090,16 @@
       "exerciseID": "C49D988B-D665-4CD8-B7A2-7F317577A59C",
       "names": [
         "Barbell Row",
-        "杠铃划船，背部辅助复合"
+        "杠铃划船，背部辅助复合",
+        "杠铃划船"
       ],
       "artworkID": "barbell-row"
     },
     {
       "exerciseID": "C633E59A-ACD5-457E-A043-F04D44B3589F",
       "names": [
-        "引体向上"
+        "引体向上",
+        "宽握正握引体向上"
       ],
       "artworkID": "pronated-wide-grip-pull-up"
     },
@@ -2016,7 +2107,8 @@
       "exerciseID": "C79CFAC1-F36F-48B4-9414-CFD5DDBA36F5",
       "names": [
         "Dual Pulley Low Row",
-        "双滑轮低位划船，背部主项"
+        "双滑轮低位划船，背部主项",
+        "双滑轮低位划船"
       ],
       "artworkID": "dual-pulley-low-row"
     },
@@ -2032,21 +2124,24 @@
     {
       "exerciseID": "C896A8F9-8EDE-4351-AD7B-BF83EA8FF7B1",
       "names": [
-        "Cable shoulder Side pull"
+        "Cable shoulder Side pull",
+        "站姿单臂绳索侧平举"
       ],
       "artworkID": "standing-single-arm-cable-lateral-raise"
     },
     {
       "exerciseID": "CA4EE739-7FAB-4647-8060-713E36D261A5",
       "names": [
-        "前蹲"
+        "前蹲",
+        "杠铃前蹲"
       ],
       "artworkID": "barbell-front-squat"
     },
     {
       "exerciseID": "CC35AC20-95A0-4F3C-AFF8-2092AF0775A8",
       "names": [
-        "绳索伸展转体"
+        "绳索伸展转体",
+        "站姿水平绳索转体"
       ],
       "artworkID": "standing-horizontal-cable-chop"
     },
@@ -2060,21 +2155,24 @@
     {
       "exerciseID": "CE2F1127-F67E-4149-BC2A-2FB5E3DEB600",
       "names": [
-        "摇壶铃"
+        "摇壶铃",
+        "双手壶铃摆动"
       ],
       "artworkID": "two-hand-hip-hinge-kettlebell-swing"
     },
     {
       "exerciseID": "CE329637-D35D-4D32-BA3C-295C37C9F1E1",
       "names": [
-        "杠铃单腿RDL"
+        "杠铃单腿RDL",
+        "杠铃单腿罗马尼亚硬拉"
       ],
       "artworkID": "barbell-single-leg-rdl"
     },
     {
       "exerciseID": "CE84178F-7CD1-4036-B9E0-B278AE19E71B",
       "names": [
-        "MTS 坐姿肩推"
+        "MTS 坐姿肩推",
+        "MTS坐姿肩推"
       ],
       "artworkID": "mts-seated-shoulder-press"
     },
@@ -2095,7 +2193,8 @@
     {
       "exerciseID": "D48CA954-3859-4ABE-8D49-32CAC3A6C0A9",
       "names": [
-        "壶铃转体"
+        "壶铃转体",
+        "站姿壶铃胸前转体"
       ],
       "artworkID": "standing-kettlebell-chest-rotation"
     },
@@ -2104,7 +2203,8 @@
       "names": [
         "同机腿屈伸",
         "器械腿屈伸",
-        "腿屈伸"
+        "腿屈伸",
+        "坐姿腿屈伸"
       ],
       "artworkID": "seated-leg-extension"
     },
@@ -2112,7 +2212,8 @@
       "exerciseID": "D500EAB2-975C-490E-8D9E-748ACC80005A",
       "names": [
         "Dual Pulley Pulldown",
-        "双滑轮高位下拉，背阔肌"
+        "双滑轮高位下拉，背阔肌",
+        "双滑轮高位下拉"
       ],
       "artworkID": "dual-pulley-pulldown"
     },
@@ -2133,14 +2234,16 @@
     {
       "exerciseID": "DCD3D3DD-E3AD-4A4F-AECF-211793F25409",
       "names": [
-        "提踵中段等长"
+        "提踵中段等长",
+        "坐姿提踵中段等长"
       ],
       "artworkID": "seated-soleus-isometric"
     },
     {
       "exerciseID": "DCDACE72-55BF-4E5C-A701-319FC7D057F4",
       "names": [
-        "三头下压"
+        "三头下压",
+        "绳索三头下压"
       ],
       "artworkID": "rope-triceps-pushdown"
     },
@@ -2154,14 +2257,16 @@
     {
       "exerciseID": "DE549771-E9BB-40C6-B975-C2C32D62BFBF",
       "names": [
-        "RDL / 硬拉"
+        "RDL / 硬拉",
+        "杠铃罗马尼亚硬拉"
       ],
       "artworkID": "barbell-romanian-deadlift"
     },
     {
       "exerciseID": "E00C9518-FC57-4543-B390-10B577B034A5",
       "names": [
-        "器械臀推"
+        "器械臀推",
+        "挂片式臀推"
       ],
       "artworkID": "hip-thrust-machine"
     },
@@ -2209,7 +2314,8 @@
     {
       "exerciseID": "E82568CD-70F2-44DE-9C55-702E30434D18",
       "names": [
-        "史密斯肩推"
+        "史密斯肩推",
+        "坐姿史密斯肩推"
       ],
       "artworkID": "legacy-atlas-4"
     },
@@ -2259,7 +2365,8 @@
     {
       "exerciseID": "F4BEA1AD-7CE9-490F-B333-6928F25C417D",
       "names": [
-        "Leg Curl（本次变式待确认）"
+        "Leg Curl（本次变式待确认）",
+        "站姿腿弯举"
       ],
       "artworkID": "standing-leg-curl"
     },
@@ -2273,7 +2380,9 @@
     {
       "exerciseID": "F4EDE59A-9061-48B9-97E1-C7F3677615F5",
       "names": [
-        "Dumbbell Side Pull"
+        "Dumbbell Side Pull",
+        "站姿哑铃侧平举",
+        "站姿双臂哑铃侧平举"
       ],
       "artworkID": "standing-dumbbell-lateral-raise"
     },
@@ -2282,14 +2391,16 @@
       "names": [
         "杠铃深蹲",
         "严格深蹲",
-        "深蹲"
+        "深蹲",
+        "高杠杠铃深蹲"
       ],
       "artworkID": "high-bar-barbell-back-squat"
     },
     {
       "exerciseID": "FB7C64D1-B80D-44DF-834D-FBCB7B5F9F30",
       "names": [
-        "绳索侧平举"
+        "绳索侧平举",
+        "站姿单臂绳索侧平举"
       ],
       "artworkID": "standing-single-arm-cable-lateral-raise"
     },
@@ -2312,7 +2423,8 @@
     {
       "exerciseID": "FE385368-CC8C-49A5-A4A5-C65978C5B6B8",
       "names": [
-        "反向蝴蝶机"
+        "反向蝴蝶机",
+        "器械坐姿反向飞鸟"
       ],
       "artworkID": "machine-reverse-fly"
     },

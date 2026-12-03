@@ -1140,7 +1140,7 @@ final class RegressionFixTests: XCTestCase {
             ("CE264CE5-4550-4CD8-BF89-9FB59B2A9FB8", "转体火箭推", "哑铃", "ExerciseArtwork-rotational-dumbbell-thruster"),
             ("5C52DA81-1416-5684-A5A0-0D45AE4E6980", "杠铃片交替曲髋绕颈（单边）", "杠铃片", "ExerciseArtwork-single-leg-plate-halo"),
             ("6E4B410E-45A2-5FC3-BDC8-0FD0717846A8", "杠铃片铰链曲髋转体（单边）", "杠铃片", "ExerciseArtwork-single-leg-hinge-plate-rotation"),
-            (ExerciseCatalogService.indoorBikeExerciseID.uuidString, "单车有氧", "固定单车", "ExerciseArtwork-stationary-bicycle"),
+            (ExerciseCatalogService.indoorBikeExerciseID.uuidString, "室内单车骑行", "固定单车", "ExerciseArtwork-stationary-bicycle"),
             (ExerciseCatalogService.ellipticalExerciseID.uuidString, "椭圆机", "椭圆机", "ExerciseArtwork-elliptical")
         ]
 
@@ -1245,7 +1245,7 @@ final class RegressionFixTests: XCTestCase {
         let activeBike = try XCTUnwrap(allExercises.first { $0.id == ExerciseCatalogService.indoorBikeExerciseID })
         let activeElliptical = try XCTUnwrap(allExercises.first { $0.id == ExerciseCatalogService.ellipticalExerciseID })
         XCTAssertFalse(activeBike.isArchived)
-        XCTAssertEqual(activeBike.name, "单车有氧")
+        XCTAssertEqual(activeBike.name, "室内单车骑行")
         XCTAssertEqual(activeBike.equipment, "固定单车")
         XCTAssertFalse(activeElliptical.isArchived)
         XCTAssertEqual(activeElliptical.name, "椭圆机")
@@ -1267,5 +1267,731 @@ final class RegressionFixTests: XCTestCase {
         XCTAssertEqual(dbSwing.equipment, "哑铃")
         XCTAssertEqual(lungePress.equipment, "哑铃")
         XCTAssertEqual(thruster.equipment, "哑铃")
+    }
+
+    func testConfirmedIndoorBikeRenameMigrationUpdatesAllowlistIdempotentlyAndPreservesOthers() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+
+        let activeBike = Exercise(id: ExerciseCatalogService.indoorBikeExerciseID, name: "单车有氧",
+            muscleGroup: "心肺", equipment: "固定单车", volumeUnit: .second)
+        let archivedCombined = Exercise(id: ExerciseCatalogService.legacyCombinedCardioID, name: "轻松单车／椭圆机",
+            muscleGroup: "心肺", equipment: "单车或椭圆机", volumeUnit: .second)
+        archivedCombined.isArchived = true
+        let outdoorBike = Exercise(id: CardioWorkoutService.outdoorCyclingID, name: "户外骑行",
+            muscleGroup: "心肺", equipment: "自行车", volumeUnit: .second)
+        [activeBike, archivedCombined, outdoorBike].forEach(context.insert)
+
+        let nov27 = FatLossCalendar.date(2026, 11, 27)
+        let oct20 = FatLossCalendar.date(2026, 10, 20)
+        let dec01 = FatLossCalendar.date(2026, 12, 1)
+
+        func snapshot(_ name: String) -> [ScheduledWorkoutExerciseSnapshot] {
+            [.init(id: UUID(), exerciseID: ExerciseCatalogService.legacyCombinedCardioID, exerciseName: name,
+                   muscleGroup: "心肺", equipment: "单车或椭圆机", exerciseNotes: "", referenceURL: "",
+                   volumeUnit: .second, order: 0, targetSets: 1, minReps: 1800, maxReps: 1800,
+                   targetWeight: 0, restSeconds: 0,
+                   plannedSets: [WorkoutSetPlan(weight: 0, reps: 1800, actualDefaultPolicy: .blank)],
+                   planPattern: .fixed, patternSource: .exerciseOverride)]
+        }
+
+        let nov27Template = WorkoutTemplate(id: UUID(uuidString: "E496FD8A-5B61-41C8-AFCF-B4608EC5AFE2")!,
+            name: "固定单车连续骑行 · 30分钟", weekday: 5, isActive: false, isOneOff: true)
+        let dec01Template = WorkoutTemplate(id: UUID(uuidString: "0CE4AD73-7536-47E6-8BEF-7B233596932E")!,
+            name: "单车有氧 · 30分钟", weekday: 2, isActive: false, isOneOff: true)
+        let nov27Schedule = ScheduledWorkout(id: UUID(uuidString: "A576E59B-C71E-4159-963B-A03381CD1EFE")!,
+            templateID: nov27Template.id, templateName: "固定单车连续骑行 · 30分钟", plannedDate: nov27,
+            status: .completed, isManuallyScheduled: true, planSnapshot: snapshot("轻松单车／椭圆机"))
+        nov27Schedule.plannedLocalDay = "2026-11-27"
+        let dec01Schedule = ScheduledWorkout(id: UUID(uuidString: "AE8A04C4-7897-5F86-B8DE-C33F27AA0B53")!,
+            templateID: dec01Template.id, templateName: "单车有氧 · 30分钟", plannedDate: dec01,
+            status: .planned, isManuallyScheduled: true, planSnapshot: snapshot("单车有氧"))
+        dec01Schedule.plannedLocalDay = "2026-12-01"
+        let syntheticSchedule = ScheduledWorkout(id: UUID(uuidString: "E0120100-2026-4121-8000-000000000001")!,
+            templateID: UUID(), templateName: "单车有氧 · 30分钟", plannedDate: dec01,
+            status: .planned, isManuallyScheduled: true, planSnapshot: snapshot("单车有氧"))
+
+        let nov27Session = WorkoutSession(id: UUID(uuidString: "2F285FCD-8306-4EEB-A16E-ECDC337C7357")!,
+            scheduledWorkoutID: nov27Schedule.id, templateID: nov27Template.id,
+            templateName: "固定单车连续骑行 · 30分钟", plannedDate: nov27, startedAt: nov27, status: .completed)
+        nov27Session.cardioResistanceLevel = 12
+        let nov27Item = SessionExercise(id: UUID(uuidString: "48E8DFD6-3DE9-4A78-BB9B-5AF5F1D4F37A")!,
+            sessionID: nov27Session.id, exerciseID: ExerciseCatalogService.legacyCombinedCardioID,
+            exerciseName: "轻松单车／椭圆机", order: 0, targetSets: 1, minReps: 1800, maxReps: 1800,
+            targetWeight: 0, restSeconds: 0, muscleGroup: "心肺", volumeUnit: .second, equipmentSnapshot: "单车或椭圆机")
+
+        let oct20Session = WorkoutSession(id: UUID(uuidString: "2FFB2917-9D3A-4234-9CE7-ED5DC1593BAB")!,
+            templateName: "固定单车 · 稳定有氧35分钟 · R1", plannedDate: oct20, startedAt: oct20, status: .completed)
+        oct20Session.cardioResistanceLevel = 10
+        let oct20Item = SessionExercise(id: UUID(uuidString: "E20089F2-B1A4-4696-A289-98F619490FE9")!,
+            sessionID: oct20Session.id, exerciseID: ExerciseCatalogService.legacyCombinedCardioID,
+            exerciseName: "固定单车 · 稳定有氧35分钟", order: 0, targetSets: 1, minReps: 2100, maxReps: 2100,
+            targetWeight: 0, restSeconds: 0, muscleGroup: "心肺", volumeUnit: .second, equipmentSnapshot: "单车或椭圆机")
+
+        let ambiguousSession = WorkoutSession(id: UUID(uuidString: "07BE2A45-2E8B-4E24-8325-29FB034E4AE9")!,
+            templateName: "单车／椭圆机 · Zone 2", plannedDate: oct20, startedAt: oct20, status: .completed)
+        let outdoorSession = WorkoutSession(id: UUID(uuidString: "21C639D6-4FEA-4EEE-A94F-A1DC18ADC6EE")!,
+            templateName: "户外骑行", plannedDate: nov27, startedAt: nov27, status: .completed)
+        let inProgress = WorkoutSession(templateName: "进行中", plannedDate: dec01, startedAt: dec01, status: .inProgress)
+
+        [nov27Template, dec01Template].forEach(context.insert)
+        [nov27Schedule, dec01Schedule, syntheticSchedule].forEach(context.insert)
+        [nov27Session, oct20Session, ambiguousSession, outdoorSession, inProgress].forEach(context.insert)
+        [nov27Item, oct20Item].forEach(context.insert)
+        try context.save()
+
+        // Deferred while a workout is in progress
+        try ExerciseCatalogService.consolidateConfirmedCatalogAndCardioSplit(in: context)
+        XCTAssertEqual(activeBike.name, "单车有氧")
+        XCTAssertEqual(nov27Session.templateName, "固定单车连续骑行 · 30分钟")
+
+        // Complete active workout and run twice for idempotency
+        inProgress.status = .completed
+        try context.save()
+        try ExerciseCatalogService.consolidateConfirmedCatalogAndCardioSplit(in: context)
+        try context.save()
+        try ExerciseCatalogService.consolidateConfirmedCatalogAndCardioSplit(in: context)
+        try context.save()
+
+        XCTAssertEqual(activeBike.name, "室内单车骑行")
+        XCTAssertEqual(nov27Template.name, "室内单车骑行 · 30分钟")
+        XCTAssertEqual(dec01Template.name, "室内单车骑行 · 30分钟")
+        XCTAssertEqual(nov27Schedule.templateName, "室内单车骑行 · 30分钟")
+        XCTAssertEqual(nov27Schedule.planSnapshot.first?.exerciseName, "室内单车骑行")
+        XCTAssertEqual(dec01Schedule.templateName, "室内单车骑行 · 30分钟")
+        XCTAssertEqual(dec01Schedule.planSnapshot.first?.exerciseName, "室内单车骑行")
+        XCTAssertEqual(nov27Session.templateName, "室内单车骑行 · 30分钟")
+        XCTAssertEqual(nov27Session.cardioResistanceLevel, 12)
+        XCTAssertEqual(nov27Item.exerciseName, "室内单车骑行")
+        XCTAssertEqual(nov27Item.exerciseID, ExerciseCatalogService.legacyCombinedCardioID)
+        XCTAssertEqual(oct20Session.templateName, "室内单车骑行 · 稳定有氧35分钟 · R1")
+        XCTAssertEqual(oct20Session.cardioResistanceLevel, 10)
+        XCTAssertEqual(oct20Item.exerciseName, "室内单车骑行 · 稳定有氧35分钟")
+
+        // Non-allowlisted and ambiguous records stay untouched
+        XCTAssertEqual(archivedCombined.name, "轻松单车／椭圆机")
+        XCTAssertTrue(archivedCombined.isArchived)
+        XCTAssertEqual(outdoorBike.name, "户外骑行")
+        XCTAssertEqual(ambiguousSession.templateName, "单车／椭圆机 · Zone 2")
+        XCTAssertEqual(outdoorSession.templateName, "户外骑行")
+        XCTAssertEqual(syntheticSchedule.templateName, "单车有氧 · 30分钟")
+
+        // Future user edits are never reverted by startup migration (compare-and-swap guard)
+        dec01Schedule.templateName = "椭圆机 · 30分钟"
+        try context.save()
+        try ExerciseCatalogService.consolidateConfirmedCatalogAndCardioSplit(in: context)
+        XCTAssertEqual(dec01Schedule.templateName, "椭圆机 · 30分钟")
+    }
+
+    // MARK: - REQ-20261201-165355 Early Future Workout Execution & Interval Shift
+
+    private enum ForcedCommitError: Error { case simulatedFailure }
+
+    private func applyConfirmedDailyTestSchedule(
+        id: UUID,
+        localDay: String,
+        title: String,
+        exercise: Exercise,
+        reps: Int,
+        weight: Double,
+        preferenceCode: String,
+        in context: ModelContext
+    ) throws -> ScheduledWorkout {
+        let source = "# 隔离单日确认 \(localDay) \(title)"
+        let set = WorkoutSetPlan(
+            weight: weight,
+            reps: reps,
+            weightSide: exercise.volumeUnit.recordsNumericLoad ? .bilateral : .unknown,
+            repsSide: .bilateral,
+            actualDefaultPolicy: .blank,
+            prescription: WorkoutSetPrescription(
+                label: exercise.volumeUnit == .second ? "稳定有氧" : "常规组",
+                repsLower: reps,
+                repsUpper: reps,
+                rirLower: nil,
+                rirUpper: nil,
+                restLowerSeconds: 60,
+                restUpperSeconds: 90,
+                effortCue: "控制动作"
+            )
+        )
+        let packet = ConfirmedDailyTrainingPlanPacket(
+            version: 1,
+            id: id,
+            localDay: localDay,
+            timeZoneIdentifier: "Asia/Shanghai",
+            title: title,
+            preferenceRevisionCode: preferenceCode,
+            confirmedAt: try XCTUnwrap(MealLocalDay.date("2026-11-30", timeZone: TimeZone(identifier: "Asia/Shanghai")!)),
+            confirmationReference: "TEST-EARLY-SHIFT-\(localDay)",
+            sourceMarkdown: source,
+            sourceSHA256: ConfirmedTrainingPlanService.digest(Data(source.utf8)),
+            guidance: "测试指导",
+            exercises: [
+                ConfirmedDailyPlanExercise(
+                    catalogExerciseID: exercise.id,
+                    catalogName: exercise.name,
+                    equipment: exercise.equipment,
+                    volumeUnit: exercise.volumeUnit,
+                    displayName: exercise.name,
+                    loadGuidance: "常规口径",
+                    notes: "测试备注",
+                    plannedSets: [set]
+                )
+            ]
+        )
+        let preview = try ConfirmedDailyTrainingPlanService.preview(packet, in: context)
+        XCTAssertEqual(preview.conflicts, [], "确认包不应有冲突：\(preview.conflicts)")
+        _ = try ConfirmedDailyTrainingPlanService.apply(expectedPreview: preview, in: context)
+        let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
+        return try XCTUnwrap(schedules.first { $0.id == id })
+    }
+
+    func testEarlyStrengthCompletionMovesToTodayShiftsIntervalAndUpdatesProgress() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let shanghai = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let dec1 = try XCTUnwrap(MealLocalDay.date("2026-12-01", timeZone: shanghai))
+
+        try TrainingPreferenceService.ensureStartupPreferences(
+            in: context,
+            includeAlternating: true,
+            includeFullBody: true,
+            includeStandardTail: true
+        )
+        try context.save()
+        let prefCode = try XCTUnwrap(try TrainingPreferenceService.current(in: context, on: dec1)?.revisionCode)
+
+        let bikeEx = Exercise(name: "单车有氧", muscleGroup: "心肺", equipment: "固定单车", volumeUnit: .second)
+        let backEx = Exercise(name: "高位下拉", muscleGroup: "背部", equipment: "器械", volumeUnit: .kilogram)
+        let ellipEx = Exercise(name: "椭圆机", muscleGroup: "心肺", equipment: "椭圆机", volumeUnit: .second)
+        let upperEx = Exercise(name: "杠铃卧推", muscleGroup: "胸部", equipment: "杠铃", volumeUnit: .kilogram)
+        [bikeEx, backEx, ellipEx, upperEx].forEach(context.insert)
+        try context.save()
+
+        let bike = try applyConfirmedDailyTestSchedule(id: UUID(), localDay: "2026-12-01", title: "单车有氧 · 30分钟",
+            exercise: bikeEx, reps: 1800, weight: 0, preferenceCode: prefCode, in: context)
+        let back = try applyConfirmedDailyTestSchedule(id: UUID(), localDay: "2026-12-02", title: "背部专项＋二头＋核心",
+            exercise: backEx, reps: 10, weight: 40, preferenceCode: prefCode, in: context)
+        let ellip = try applyConfirmedDailyTestSchedule(id: UUID(), localDay: "2026-12-03", title: "椭圆机 · 30分钟",
+            exercise: ellipEx, reps: 1800, weight: 0, preferenceCode: prefCode, in: context)
+        let upper = try applyConfirmedDailyTestSchedule(id: UUID(), localDay: "2026-12-04", title: "上肢综合",
+            exercise: upperEx, reps: 8, weight: 60, preferenceCode: prefCode, in: context)
+
+        // Preview shows back moving Dec 2 -> Dec 1 and bike shifting Dec 1 -> Dec 2; Dec 3 & Dec 4 untouched.
+        let preview = try XCTUnwrap(ScheduleService.previewEarlyExecutionShift(for: back, toToday: dec1, timeZone: shanghai, in: context))
+        XCTAssertEqual(preview.originalLocalDay, "2026-12-02")
+        XCTAssertEqual(preview.targetLocalDay, "2026-12-01")
+        XCTAssertEqual(preview.shiftedItems.map(\.scheduleID), [bike.id])
+        XCTAssertEqual(preview.shiftedItems.first?.fromLocalDay, "2026-12-01")
+        XCTAssertEqual(preview.shiftedItems.first?.toLocalDay, "2026-12-02")
+
+        // Starting tomorrow's strength workout must not move any schedule yet; discarding leaves everything untouched.
+        let firstSessionID = try WorkoutService.start(schedule: back, in: context)
+        XCTAssertEqual(TrainingScheduleDate.localDay(back, timeZone: shanghai), "2026-12-02")
+        XCTAssertEqual(TrainingScheduleDate.localDay(bike, timeZone: shanghai), "2026-12-01")
+        let firstSession = try XCTUnwrap(context.fetch(FetchDescriptor<WorkoutSession>()).first { $0.id == firstSessionID })
+        try WorkoutService.discard(session: firstSession, schedules: [bike, back, ellip, upper], in: context)
+        XCTAssertEqual(back.status, .planned)
+        XCTAssertEqual(TrainingScheduleDate.localDay(back, timeZone: shanghai), "2026-12-02")
+        XCTAssertEqual(TrainingScheduleDate.localDay(bike, timeZone: shanghai), "2026-12-01")
+
+        // Start again, complete its working set, then finish on Dec 1.
+        let sessionID = try WorkoutService.start(schedule: back, in: context)
+        let session = try XCTUnwrap(context.fetch(FetchDescriptor<WorkoutSession>()).first { $0.id == sessionID })
+        let logs = try context.fetch(FetchDescriptor<SetLog>()).filter { $0.sessionID == sessionID }
+        for log in logs {
+            log.actualWeight = 45
+            log.actualReps = 10
+            log.actualWeightIsBlank = false
+            log.isCompleted = true
+        }
+        try context.save()
+
+        let shiftPlan = try WorkoutService.finish(
+            session: session,
+            schedules: [bike, back, ellip, upper],
+            at: dec1,
+            timeZone: shanghai,
+            in: context
+        )
+        XCTAssertEqual(shiftPlan?.targetLocalDay, "2026-12-01")
+        XCTAssertEqual(shiftPlan?.shiftedItems.map(\.scheduleID), [bike.id])
+
+        XCTAssertEqual(back.status, .completed)
+        XCTAssertEqual(TrainingScheduleDate.localDay(back, timeZone: shanghai), "2026-12-01")
+        XCTAssertNotNil(back.originalPlannedDate)
+        XCTAssertEqual(session.status, .completed)
+        XCTAssertEqual(TrainingHistoryDate.localDay(session, schedule: back, timeZone: shanghai), "2026-12-01")
+
+        XCTAssertEqual(bike.status, .planned)
+        XCTAssertEqual(TrainingScheduleDate.localDay(bike, timeZone: shanghai), "2026-12-02")
+        XCTAssertNotNil(bike.originalPlannedDate)
+        XCTAssertEqual(TrainingScheduleDate.localDay(ellip, timeZone: shanghai), "2026-12-03")
+        XCTAssertEqual(TrainingScheduleDate.localDay(upper, timeZone: shanghai), "2026-12-04")
+
+        // Confirmed daily plan audit chains must still pass full readback integrity verification.
+        XCTAssertEqual(try ConfirmedDailyTrainingPlanService.readback(id: back.id, in: context)?.schedule.localDay, "2026-12-01")
+        XCTAssertEqual(try ConfirmedDailyTrainingPlanService.readback(id: bike.id, in: context)?.schedule.localDay, "2026-12-02")
+        XCTAssertEqual(try ConfirmedDailyTrainingPlanService.readback(id: ellip.id, in: context)?.schedule.localDay, "2026-12-03")
+
+        // Progress projection on Dec 1 immediately counts the early-completed workout.
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = shanghai
+        let allSessions = try context.fetch(FetchDescriptor<WorkoutSession>())
+        let allSnapshots = try context.fetch(FetchDescriptor<SessionExercise>())
+        let allLogs = try context.fetch(FetchDescriptor<SetLog>())
+        let allSchedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
+        let progress = ProgressProjection.read(
+            sessions: allSessions, snapshots: allSnapshots, sets: allLogs,
+            schedules: allSchedules, rope: [], measurements: [],
+            exercises: [bikeEx, backEx, ellipEx, upperEx], asOf: dec1, calendar: cal
+        )
+        XCTAssertEqual(progress.completedCount, 1)
+        XCTAssertEqual(progress.workSets.count, 1)
+
+        // Home summary on Dec 1 shows green completed with zero pending schedules remaining on Dec 1.
+        let dec1Summary = TrainingDaySummary(
+            localDay: "2026-12-01",
+            schedules: allSchedules,
+            sessions: allSessions,
+            progress: [session.id: TrainingWorkSetProgress(completed: 1, total: 1)],
+            timeZone: shanghai
+        )
+        XCTAssertEqual(dec1Summary.feedback.tone, .green)
+        XCTAssertEqual(dec1Summary.pendingScheduleCount, 0)
+    }
+
+    func testEarlyStrengthMultiDayIntervalShiftAndAtomicRollbackOnCommitFailure() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let shanghai = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let dec1 = try XCTUnwrap(MealLocalDay.date("2026-12-01", timeZone: shanghai))
+
+        let exercise = Exercise(name: "哑铃卧推", muscleGroup: "胸部", equipment: "哑铃", volumeUnit: .kilogram)
+        context.insert(exercise)
+        let template = WorkoutTemplate(name: "目标力量", weekday: 5, isActive: false, isOneOff: true)
+        context.insert(template)
+        let item = TemplateExercise(templateID: template.id, exerciseID: exercise.id, order: 0,
+            targetSets: 1, minReps: 8, maxReps: 10, targetWeight: 20, restSeconds: 90,
+            plannedSets: [WorkoutSetPlan(weight: 20, reps: 10)])
+        context.insert(item)
+
+        func makeSchedule(_ day: String, name: String, templateID: UUID = UUID(), status: ScheduleStatus = .planned) throws -> ScheduledWorkout {
+            let anchor = try XCTUnwrap(MealLocalDay.date(day, timeZone: shanghai))
+            let s = ScheduledWorkout(templateID: templateID, templateName: name, plannedDate: anchor, isManuallyScheduled: true)
+            s.plannedLocalDay = day
+            s.plannedTimeZoneIdentifier = shanghai.identifier
+            s.status = status
+            context.insert(s)
+            return s
+        }
+
+        let day1Pending = try makeSchedule("2026-12-01", name: "周一待练")
+        let day2Pending = try makeSchedule("2026-12-02", name: "周二待练")
+        let day2Skipped = try makeSchedule("2026-12-02", name: "周二已跳过", status: .skipped)
+        let day2Done = try makeSchedule("2026-12-02", name: "周二已完成", status: .completed)
+        let day4Target = try makeSchedule("2026-12-04", name: "周四目标", templateID: template.id)
+        let day5Untouched = try makeSchedule("2026-12-05", name: "周五不顺延")
+        try context.save()
+
+        let sessionID = try WorkoutService.start(schedule: day4Target, in: context)
+        let session = try XCTUnwrap(context.fetch(FetchDescriptor<WorkoutSession>()).first { $0.id == sessionID })
+        let allSchedules = [day1Pending, day2Pending, day2Skipped, day2Done, day4Target, day5Untouched]
+
+        // Simulated commit failure must roll back EVERY schedule and session field cleanly.
+        XCTAssertThrowsError(try WorkoutService.finish(
+            session: session,
+            schedules: allSchedules,
+            at: dec1,
+            timeZone: shanghai,
+            in: context,
+            commit: { _ in throw ForcedCommitError.simulatedFailure }
+        ))
+        XCTAssertEqual(session.status, .inProgress)
+        XCTAssertEqual(TrainingHistoryDate.localDay(session, schedule: day4Target, timeZone: shanghai), "2026-12-04")
+        XCTAssertEqual(day4Target.status, .inProgress)
+        XCTAssertEqual(TrainingScheduleDate.localDay(day4Target, timeZone: shanghai), "2026-12-04")
+        XCTAssertEqual(TrainingScheduleDate.localDay(day1Pending, timeZone: shanghai), "2026-12-01")
+        XCTAssertEqual(TrainingScheduleDate.localDay(day2Pending, timeZone: shanghai), "2026-12-02")
+
+        // Real commit succeeds: [Dec 1, Dec 4) pending plans shift +1; skipped/completed/Dec 5 stay fixed.
+        let plan = try WorkoutService.finish(
+            session: session,
+            schedules: allSchedules,
+            at: dec1,
+            timeZone: shanghai,
+            in: context
+        )
+        XCTAssertEqual(plan?.shiftedItems.map(\.scheduleID), [day1Pending.id, day2Pending.id])
+        XCTAssertEqual(TrainingScheduleDate.localDay(day4Target, timeZone: shanghai), "2026-12-01")
+        XCTAssertEqual(TrainingScheduleDate.localDay(day1Pending, timeZone: shanghai), "2026-12-02")
+        XCTAssertEqual(TrainingScheduleDate.localDay(day2Pending, timeZone: shanghai), "2026-12-03")
+        XCTAssertEqual(TrainingScheduleDate.localDay(day2Skipped, timeZone: shanghai), "2026-12-02")
+        XCTAssertEqual(TrainingScheduleDate.localDay(day2Done, timeZone: shanghai), "2026-12-02")
+        XCTAssertEqual(TrainingScheduleDate.localDay(day5Untouched, timeZone: shanghai), "2026-12-05")
+    }
+
+    func testEarlyCardioAndJumpRopeCompletionShiftIntervalAndRejectFutureTimestamps() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let shanghai = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let dec1 = try XCTUnwrap(MealLocalDay.date("2026-12-01", timeZone: shanghai))
+        let dec2 = try XCTUnwrap(MealLocalDay.date("2026-12-02", timeZone: shanghai))
+
+        let ellip = Exercise(name: "椭圆机", muscleGroup: "心肺", equipment: "椭圆机", volumeUnit: .second)
+        context.insert(ellip)
+        let dec1Pending = ScheduledWorkout(templateID: UUID(), templateName: "今日力量", plannedDate: dec1, isManuallyScheduled: true)
+        dec1Pending.plannedLocalDay = "2026-12-01"
+        dec1Pending.plannedTimeZoneIdentifier = shanghai.identifier
+        let futureCardio = ScheduledWorkout(
+            templateID: UUID(),
+            templateName: "椭圆机 · 30分钟",
+            plannedDate: dec2,
+            isManuallyScheduled: true,
+            planSnapshot: [
+                ScheduledWorkoutExerciseSnapshot(
+                    exerciseID: ellip.id, exerciseName: ellip.name, muscleGroup: "心肺",
+                    equipment: "椭圆机", exerciseNotes: "", referenceURL: "", volumeUnit: .second,
+                    order: 0, targetSets: 1, minReps: 1800, maxReps: 1800, targetWeight: 0, restSeconds: 0,
+                    plannedSets: [WorkoutSetPlan(weight: 0, reps: 1800, actualDefaultPolicy: .blank)],
+                    planPattern: .fixed, patternSource: .exerciseOverride
+                )
+            ]
+        )
+        futureCardio.plannedLocalDay = "2026-12-02"
+        futureCardio.plannedTimeZoneIdentifier = shanghai.identifier
+        context.insert(dec1Pending)
+        context.insert(futureCardio)
+        try context.save()
+
+        // Default opt-out rejects future cardio.
+        XCTAssertThrowsError(try CardioWorkoutService.record(
+            schedule: futureCardio, seconds: 1800, level: 5, now: dec1, timeZone: shanghai, in: context
+        ))
+        // Commit failure rolls back completely.
+        XCTAssertThrowsError(try CardioWorkoutService.record(
+            schedule: futureCardio, seconds: 1800, level: 5,
+            allowEarlyCompletionToToday: true, now: dec1, timeZone: shanghai, in: context,
+            commit: { _ in throw ForcedCommitError.simulatedFailure }
+        ))
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<WorkoutSession>()), 0)
+        XCTAssertEqual(TrainingScheduleDate.localDay(futureCardio, timeZone: shanghai), "2026-12-02")
+        XCTAssertEqual(TrainingScheduleDate.localDay(dec1Pending, timeZone: shanghai), "2026-12-01")
+
+        // Opt-in commits atomically and shifts dec1Pending to Dec 2.
+        let cardioSessionID = try CardioWorkoutService.record(
+            schedule: futureCardio, seconds: 1800, level: 5,
+            allowEarlyCompletionToToday: true, now: dec1, timeZone: shanghai, in: context
+        )
+        let cardioSession = try XCTUnwrap(context.fetch(FetchDescriptor<WorkoutSession>()).first { $0.id == cardioSessionID })
+        XCTAssertEqual(TrainingScheduleDate.localDay(futureCardio, timeZone: shanghai), "2026-12-01")
+        XCTAssertEqual(TrainingHistoryDate.localDay(cardioSession, schedule: futureCardio, timeZone: shanghai), "2026-12-01")
+        XCTAssertEqual(futureCardio.status, .completed)
+        XCTAssertEqual(TrainingScheduleDate.localDay(dec1Pending, timeZone: shanghai), "2026-12-02")
+
+        // Jump rope early completion on Dec 3 -> Dec 1 shifts dec1Pending (now on Dec 2) to Dec 3;
+        // future timestamps (> now) remain rejected even with allowEarlyCompletionToToday = true.
+        let dec3 = try XCTUnwrap(MealLocalDay.date("2026-12-03", timeZone: shanghai))
+        let futureRope = ScheduledWorkout(templateID: UUID(), templateName: "跳绳", plannedDate: dec3, isManuallyScheduled: true)
+        futureRope.plannedLocalDay = "2026-12-03"
+        futureRope.plannedTimeZoneIdentifier = shanghai.identifier
+        futureRope.jumpRopePlan = JumpRopeMenuPlan(targetCount: 1000, activeSeconds: 600, elapsedSeconds: 720, notes: "")
+        context.insert(futureRope)
+        try context.save()
+
+        XCTAssertThrowsError(try TrainingDateMenuService.recordJumpRope(
+            schedule: futureRope, count: 1000, active: 600, elapsed: 720, at: dec3,
+            allowEarlyCompletionToToday: true, now: dec1, timeZone: shanghai, in: context
+        ))
+        XCTAssertThrowsError(try TrainingDateMenuService.recordJumpRope(
+            schedule: futureRope, count: 1000, active: 600, elapsed: 720, at: dec1,
+            allowEarlyCompletionToToday: false, now: dec1, timeZone: shanghai, in: context
+        ))
+        XCTAssertThrowsError(try TrainingDateMenuService.recordJumpRope(
+            schedule: futureRope, count: 1000, active: 600, elapsed: 720, at: dec1,
+            allowEarlyCompletionToToday: true, now: dec1, timeZone: shanghai, in: context,
+            commit: { _ in throw ForcedCommitError.simulatedFailure }
+        ))
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<JumpRopeEntry>()), 0)
+        XCTAssertEqual(TrainingScheduleDate.localDay(futureRope, timeZone: shanghai), "2026-12-03")
+        XCTAssertEqual(TrainingScheduleDate.localDay(dec1Pending, timeZone: shanghai), "2026-12-02")
+
+        let ropeID = try TrainingDateMenuService.recordJumpRope(
+            schedule: futureRope, count: 1000, active: 600, elapsed: 720, at: dec1,
+            allowEarlyCompletionToToday: true, now: dec1, timeZone: shanghai, in: context
+        )
+        let entry = try XCTUnwrap(context.fetch(FetchDescriptor<JumpRopeEntry>()).first { $0.id == ropeID })
+        XCTAssertEqual(entry.trainingLocalDay, "2026-12-01")
+        XCTAssertEqual(futureRope.status, .completed)
+        XCTAssertEqual(TrainingScheduleDate.localDay(futureRope, timeZone: shanghai), "2026-12-01")
+        XCTAssertEqual(TrainingScheduleDate.localDay(dec1Pending, timeZone: shanghai), "2026-12-03")
+        XCTAssertEqual(TrainingScheduleDate.localDay(futureCardio, timeZone: shanghai), "2026-12-01", "已完成记录不得被顺延")
+    }
+
+    func testReconcileConfirmedEarlyBackSession20261201IsIdempotentPreservesAuditAndDefersActive() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let shanghai = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let dec1 = try XCTUnwrap(MealLocalDay.date("2026-12-01", timeZone: shanghai))
+        let dec2 = try XCTUnwrap(MealLocalDay.date("2026-12-02", timeZone: shanghai))
+
+        try TrainingPreferenceService.ensureStartupPreferences(
+            in: context,
+            includeAlternating: true,
+            includeFullBody: true,
+            includeStandardTail: true
+        )
+        try context.save()
+        let prefCode = try XCTUnwrap(try TrainingPreferenceService.current(in: context, on: dec1)?.revisionCode)
+
+        let bikeEx = Exercise(name: "单车有氧", muscleGroup: "心肺", equipment: "固定单车", volumeUnit: .second)
+        let backEx = Exercise(name: "高位下拉", muscleGroup: "背部", equipment: "器械", volumeUnit: .kilogram)
+        let ellipEx = Exercise(name: "椭圆机", muscleGroup: "心肺", equipment: "椭圆机", volumeUnit: .second)
+        [bikeEx, backEx, ellipEx].forEach(context.insert)
+        try context.save()
+
+        let cyclingID = UUID(uuidString: "AE8A04C4-7897-5F86-B8DE-C33F27AA0B53")!
+        let backScheduleID = UUID(uuidString: "6ACCA7D9-6D3A-52B8-A2F5-E098750269CA")!
+        let backSessionID = UUID(uuidString: "521ADDE4-A333-4582-9600-F07F90D065D0")!
+
+        let bike = try applyConfirmedDailyTestSchedule(id: cyclingID, localDay: "2026-12-01", title: "单车有氧 · 30分钟",
+            exercise: bikeEx, reps: 1800, weight: 0, preferenceCode: prefCode, in: context)
+        let back = try applyConfirmedDailyTestSchedule(id: backScheduleID, localDay: "2026-12-02", title: "背部专项＋二头＋核心 · 32组",
+            exercise: backEx, reps: 10, weight: 40, preferenceCode: prefCode, in: context)
+        let ellip = try applyConfirmedDailyTestSchedule(id: UUID(uuidString: "F5CCA9BC-3EC0-54DF-84D8-D56E4AA3F916")!,
+            localDay: "2026-12-03", title: "椭圆机 · 30分钟", exercise: ellipEx, reps: 1800, weight: 0,
+            preferenceCode: prefCode, in: context)
+
+        back.status = .completed
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = shanghai
+        let startedAt = try XCTUnwrap(cal.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 8, minute: 54, second: 30)))
+        let completedAt = try XCTUnwrap(cal.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 10, minute: 11, second: 30)))
+        let backSession = WorkoutSession(
+            id: backSessionID,
+            scheduledWorkoutID: backScheduleID,
+            templateID: back.templateID,
+            templateName: back.templateName,
+            plannedDate: dec2,
+            startedAt: startedAt,
+            completedAt: completedAt,
+            status: .completed
+        )
+        backSession.trainingLocalDay = "2026-12-02"
+        backSession.trainingTimeZoneIdentifier = shanghai.identifier
+        let activeSession = WorkoutSession(templateName: "进行中测试", plannedDate: dec1, startedAt: dec1, status: .inProgress)
+        context.insert(backSession)
+        context.insert(activeSession)
+        try context.save()
+
+        // Active workout defers migration completely.
+        try ScheduleService.reconcileConfirmedEarlyBackSession20261201(in: context)
+        XCTAssertFalse(context.hasChanges)
+        XCTAssertEqual(TrainingScheduleDate.localDay(back, timeZone: shanghai), "2026-12-02")
+        XCTAssertEqual(TrainingScheduleDate.localDay(bike, timeZone: shanghai), "2026-12-01")
+
+        // Finish active workout, then run migration.
+        activeSession.status = .completed
+        try context.save()
+
+        try ScheduleService.reconcileConfirmedEarlyBackSession20261201(in: context)
+        XCTAssertTrue(context.hasChanges)
+        try context.save()
+
+        XCTAssertEqual(TrainingScheduleDate.localDay(back, timeZone: shanghai), "2026-12-01")
+        XCTAssertEqual(backSession.trainingLocalDay, "2026-12-01")
+        XCTAssertEqual(backSession.plannedDate, dec1)
+        XCTAssertEqual(TrainingScheduleDate.localDay(bike, timeZone: shanghai), "2026-12-02")
+        XCTAssertEqual(TrainingScheduleDate.localDay(ellip, timeZone: shanghai), "2026-12-03")
+        XCTAssertEqual(try ConfirmedDailyTrainingPlanService.readback(id: back.id, in: context)?.schedule.localDay, "2026-12-01")
+        XCTAssertEqual(try ConfirmedDailyTrainingPlanService.readback(id: bike.id, in: context)?.schedule.localDay, "2026-12-02")
+        XCTAssertEqual(try ConfirmedDailyTrainingPlanService.readback(id: ellip.id, in: context)?.schedule.localDay, "2026-12-03")
+
+        // Second run is a true zero-write no-op.
+        try ScheduleService.reconcileConfirmedEarlyBackSession20261201(in: context)
+        XCTAssertFalse(context.hasChanges, "幂等迁移二次运行不得写脏上下文")
+    }
+
+    func testReconcileConfirmedEarlyBackSession20261201OnIsolatedRealPhoneSnapshotCopy() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let sourceDir = root.appendingPathComponent("artifacts/simulator-real-data/20261201-114203/phone-source/phone-application-support")
+        let sourceStore = sourceDir.appendingPathComponent("default.store")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: sourceStore.path), "本地无 2026-12-01 手机快照，跳过实库隔离回放")
+
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("xfit-early-shift-snapshot-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        for name in ["default.store", "default.store-wal", "default.store-shm"] {
+            let src = sourceDir.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: src.path) {
+                try FileManager.default.copyItem(at: src, to: tempDir.appendingPathComponent(name))
+            }
+        }
+
+        let schema = Schema([
+            Exercise.self, WorkoutTemplate.self, TemplateExercise.self, ScheduledWorkout.self,
+            WorkoutSession.self, SessionExercise.self, SetLog.self, TrainingCoachRecord.self,
+            NutritionTarget.self, MealEntry.self, DailyBodyCheckIn.self, BodyMeasurement.self,
+            HydrationEntry.self, JumpRopeEntry.self, SedentarySession.self,
+            TrainingPreferenceRevision.self, TrainingProgramRevision.self, FatLossProgram.self,
+            ProgramTargetRevision.self, RecipeVersion.self, PlannedMeal.self,
+            ProgramDailyLog.self, ProgramHealthRecord.self, ProgramWeeklyReview.self, ProgramWorkoutLink.self
+        ])
+        let config = ModelConfiguration(schema: schema, url: tempDir.appendingPathComponent("default.store"), cloudKitDatabase: .none)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        let context = container.mainContext
+        let shanghai = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+
+        let beforeSchedules = try context.fetchCount(FetchDescriptor<ScheduledWorkout>())
+        let beforeSessions = try context.fetchCount(FetchDescriptor<WorkoutSession>())
+        let beforeSets = try context.fetchCount(FetchDescriptor<SetLog>())
+        let beforeMeals = try context.fetchCount(FetchDescriptor<MealEntry>())
+
+        let outcome = try SeedDataService.prepareIfNeededWithOutcome(in: context, allowInitialSeed: false)
+        XCTAssertEqual(outcome, .completed)
+
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScheduledWorkout>()), beforeSchedules)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<WorkoutSession>()), beforeSessions)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<SetLog>()), beforeSets)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<MealEntry>()), beforeMeals)
+
+        let backScheduleID = UUID(uuidString: "6ACCA7D9-6D3A-52B8-A2F5-E098750269CA")!
+        let backSessionID = UUID(uuidString: "521ADDE4-A333-4582-9600-F07F90D065D0")!
+        let bikeScheduleID = UUID(uuidString: "AE8A04C4-7897-5F86-B8DE-C33F27AA0B53")!
+        let ellipScheduleID = UUID(uuidString: "F5CCA9BC-3EC0-54DF-84D8-D56E4AA3F916")!
+        let upperScheduleID = UUID(uuidString: "F5CCA7E6-E946-52C6-959F-41004A78E0E5")!
+
+        let schedules = try context.fetch(FetchDescriptor<ScheduledWorkout>())
+        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
+        let backSchedule = try XCTUnwrap(schedules.first { $0.id == backScheduleID })
+        let backSession = try XCTUnwrap(sessions.first { $0.id == backSessionID })
+        let bikeSchedule = try XCTUnwrap(schedules.first { $0.id == bikeScheduleID })
+        let ellipSchedule = try XCTUnwrap(schedules.first { $0.id == ellipScheduleID })
+        let upperSchedule = try XCTUnwrap(schedules.first { $0.id == upperScheduleID })
+
+        XCTAssertEqual(TrainingScheduleDate.localDay(backSchedule, timeZone: shanghai), "2026-12-01")
+        XCTAssertEqual(TrainingHistoryDate.localDay(backSession, schedule: backSchedule, timeZone: shanghai), "2026-12-01")
+        XCTAssertEqual(TrainingScheduleDate.localDay(bikeSchedule, timeZone: shanghai), "2026-12-02")
+        XCTAssertEqual(TrainingScheduleDate.localDay(ellipSchedule, timeZone: shanghai), "2026-12-03")
+        XCTAssertEqual(TrainingScheduleDate.localDay(upperSchedule, timeZone: shanghai), "2026-12-04")
+
+        XCTAssertEqual(try ConfirmedDailyTrainingPlanService.readback(id: backScheduleID, in: context)?.schedule.localDay, "2026-12-01")
+        XCTAssertEqual(try ConfirmedDailyTrainingPlanService.readback(id: bikeScheduleID, in: context)?.schedule.localDay, "2026-12-02")
+        XCTAssertEqual(try ConfirmedDailyTrainingPlanService.readback(id: ellipScheduleID, in: context)?.schedule.localDay, "2026-12-03")
+        XCTAssertEqual(try ConfirmedDailyTrainingPlanService.readback(id: upperScheduleID, in: context)?.schedule.localDay, "2026-12-04")
+
+        // Second run is strictly zero-write idempotent.
+        try ScheduleService.reconcileConfirmedEarlyBackSession20261201(in: context)
+        XCTAssertFalse(context.hasChanges)
+    }
+
+    func testEarlyShiftEdgeCasesCrossYearDiscardedDraftInProgressDirectFutureRopeAndCompletedBike() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let shanghai = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let dec31 = try XCTUnwrap(MealLocalDay.date("2026-12-31", timeZone: shanghai))
+        let jan1 = try XCTUnwrap(MealLocalDay.date("2027-01-01", timeZone: shanghai))
+        let jan2 = try XCTUnwrap(MealLocalDay.date("2027-01-02", timeZone: shanghai))
+
+        let ex = Exercise(name: "划船", muscleGroup: "背部", equipment: "器械", volumeUnit: .kilogram)
+        context.insert(ex)
+        let template = WorkoutTemplate(name: "跨年力量", weekday: 7, isActive: false, isOneOff: true)
+        context.insert(template)
+        context.insert(TemplateExercise(templateID: template.id, exerciseID: ex.id, order: 0,
+            targetSets: 1, minReps: 10, maxReps: 10, targetWeight: 30, restSeconds: 90,
+            plannedSets: [WorkoutSetPlan(weight: 30, reps: 10)]))
+
+        // Dec 31: planned with a discarded draft -> MUST shift to Jan 1.
+        let dec31WithDiscarded = ScheduledWorkout(templateID: UUID(), templateName: "跨年前待练", plannedDate: dec31, isManuallyScheduled: true)
+        dec31WithDiscarded.plannedLocalDay = "2026-12-31"
+        dec31WithDiscarded.plannedTimeZoneIdentifier = shanghai.identifier
+        let discarded = WorkoutSession(scheduledWorkoutID: dec31WithDiscarded.id, templateName: "已放弃草稿",
+            plannedDate: dec31, startedAt: dec31, status: .discarded)
+
+        // Jan 1: in-progress schedule -> MUST NOT shift.
+        let jan1InProgress = ScheduledWorkout(templateID: UUID(), templateName: "进行中不顺延", plannedDate: jan1, isManuallyScheduled: true)
+        jan1InProgress.plannedLocalDay = "2027-01-01"
+        jan1InProgress.plannedTimeZoneIdentifier = shanghai.identifier
+        jan1InProgress.status = .inProgress
+
+        // Jan 2: target strength executed early on Dec 31.
+        let jan2Target = ScheduledWorkout(templateID: template.id, templateName: template.name, plannedDate: jan2, isManuallyScheduled: true)
+        jan2Target.plannedLocalDay = "2027-01-02"
+        jan2Target.plannedTimeZoneIdentifier = shanghai.identifier
+
+        // Future jump rope on Jan 2: direct WellnessToolService call with matching future date MUST throw.
+        let jan2Rope = ScheduledWorkout(templateID: UUID(), templateName: "跳绳", plannedDate: jan2, isManuallyScheduled: true)
+        jan2Rope.plannedLocalDay = "2027-01-02"
+        jan2Rope.plannedTimeZoneIdentifier = shanghai.identifier
+        jan2Rope.jumpRopePlan = JumpRopeMenuPlan(targetCount: 500, activeSeconds: 300, elapsedSeconds: 360, notes: "")
+
+        [dec31WithDiscarded, jan1InProgress, jan2Target, jan2Rope].forEach(context.insert)
+        context.insert(discarded)
+        try context.save()
+
+        XCTAssertThrowsError(try WellnessToolService.recordJumpRope(
+            count: 500, activeDurationSeconds: 300, elapsedDurationSeconds: 360,
+            at: jan2, scheduledWorkoutID: jan2Rope.id,
+            allowEarlyCompletionToToday: false, now: dec31, timeZone: shanghai, in: context
+        ))
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<JumpRopeEntry>()), 0)
+
+        let sessionID = try WorkoutService.start(schedule: jan2Target, in: context)
+        let session = try XCTUnwrap(context.fetch(FetchDescriptor<WorkoutSession>()).first { $0.id == sessionID })
+        _ = try WorkoutService.finish(
+            session: session,
+            schedules: [dec31WithDiscarded, jan1InProgress, jan2Target, jan2Rope],
+            at: dec31,
+            timeZone: shanghai,
+            in: context
+        )
+        XCTAssertEqual(TrainingScheduleDate.localDay(jan2Target, timeZone: shanghai), "2026-12-31")
+        XCTAssertEqual(TrainingScheduleDate.localDay(dec31WithDiscarded, timeZone: shanghai), "2027-01-01", "仅含已放弃草稿的待练计划应跨年顺延")
+        XCTAssertEqual(TrainingScheduleDate.localDay(jan1InProgress, timeZone: shanghai), "2027-01-01", "进行中计划不得被顺延")
+        XCTAssertEqual(TrainingScheduleDate.localDay(jan2Rope, timeZone: shanghai), "2027-01-02", "目标原日期同日其他计划保持原日期")
+
+        // Reconcile migration when AE8A04C4 (cycling) was already completed on 2026-12-01:
+        // back workout still moves to 2026-12-01 while completed cycling stays on 2026-12-01 untouched.
+        let dec1 = try XCTUnwrap(MealLocalDay.date("2026-12-01", timeZone: shanghai))
+        let dec2 = try XCTUnwrap(MealLocalDay.date("2026-12-02", timeZone: shanghai))
+        let bikeAlreadyDone = ScheduledWorkout(
+            id: UUID(uuidString: "AE8A04C4-7897-5F86-B8DE-C33F27AA0B53")!,
+            templateID: UUID(), templateName: "单车有氧 · 30分钟", plannedDate: dec1, isManuallyScheduled: true
+        )
+        bikeAlreadyDone.plannedLocalDay = "2026-12-01"
+        bikeAlreadyDone.plannedTimeZoneIdentifier = shanghai.identifier
+        bikeAlreadyDone.status = .completed
+
+        let backSchedule = ScheduledWorkout(
+            id: UUID(uuidString: "6ACCA7D9-6D3A-52B8-A2F5-E098750269CA")!,
+            templateID: UUID(), templateName: "背部专项＋二头＋核心 · 32组", plannedDate: dec2, isManuallyScheduled: true
+        )
+        backSchedule.plannedLocalDay = "2026-12-02"
+        backSchedule.plannedTimeZoneIdentifier = shanghai.identifier
+        backSchedule.status = .completed
+
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = shanghai
+        let started = try XCTUnwrap(cal.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 8, minute: 54)))
+        let backSession = WorkoutSession(
+            id: UUID(uuidString: "521ADDE4-A333-4582-9600-F07F90D065D0")!,
+            scheduledWorkoutID: backSchedule.id, templateID: backSchedule.templateID,
+            templateName: backSchedule.templateName, plannedDate: dec2, startedAt: started,
+            completedAt: started.addingTimeInterval(3600), status: .completed
+        )
+        backSession.trainingLocalDay = "2026-12-02"
+        backSession.trainingTimeZoneIdentifier = shanghai.identifier
+        context.insert(bikeAlreadyDone)
+        context.insert(backSchedule)
+        context.insert(backSession)
+        try context.save()
+
+        try ScheduleService.reconcileConfirmedEarlyBackSession20261201(in: context)
+        try context.save()
+        XCTAssertEqual(TrainingScheduleDate.localDay(backSchedule, timeZone: shanghai), "2026-12-01")
+        XCTAssertEqual(backSession.trainingLocalDay, "2026-12-01")
+        XCTAssertEqual(TrainingScheduleDate.localDay(bikeAlreadyDone, timeZone: shanghai), "2026-12-01", "已完成的单车不应被迁移顺延")
     }
 }

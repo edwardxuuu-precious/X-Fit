@@ -97,11 +97,11 @@ struct MealPhotoDetailView: View {
                     }
 
                     DisclosureGroup {
-                        Text("手机连接 Mac 后，Codex 可以查看指定周的餐食照片。你确认整周评估后，结果会单独保留，不覆盖原照片和本人记录。")
-                            .font(.subheadline).foregroundStyle(AppTheme.secondaryText)
+                        Text("连接 Mac 后可按周查看并导入评估。")
+                            .font(AppTheme.Typography.bodyRegular).foregroundStyle(AppTheme.secondaryText)
                     } label: {
                         Label("周评估说明", systemImage: "calendar")
-                            .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                            .font(AppTheme.Typography.body).frame(minHeight: 44)
                     }.cardSurface()
 
                     Button { showsEditor = true } label: {
@@ -111,12 +111,8 @@ struct MealPhotoDetailView: View {
 
                     Button(role: .destructive) { showsDeleteConfirmation = true } label: {
                         Label("删除这条餐食记录", systemImage: "trash")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SprintDestructiveButtonStyle())
                     .accessibilityIdentifier("餐食详情-删除餐食")
                 }.padding(20)
             }
@@ -148,7 +144,7 @@ struct MealPhotoDetailView: View {
                 Button("删除记录", role: .destructive) { voidMeal() }
                 Button("取消", role: .cancel) {}
             } message: {
-                Text("将从饮食记录中隐藏；原照片与审计记录保留，不影响其他餐食。")
+                Text("将从饮食记录中移除。")
             }
             .alert("无法删除记录", isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
                 Button("知道了", role: .cancel) { deleteError = nil }

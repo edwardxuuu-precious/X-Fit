@@ -156,7 +156,7 @@ enum NotificationService {
         return candidates.prefix(limit).map { entry in
             let content = UNMutableNotificationContent()
             content.title = "今天的训练"
-            content.body = "\(entry.snapshot.templateName) 已经准备好，打开渐强开始记录。"
+            content.body = "\(entry.snapshot.templateName) 已经准备好，打开 PeakEra 开始记录。"
             content.sound = .default
             content.userInfo = ["scheduleID": entry.snapshot.id.uuidString]
 

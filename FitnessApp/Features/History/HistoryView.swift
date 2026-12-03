@@ -139,10 +139,10 @@ struct HistoryView: View {
         return HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(displayDate, format: .dateTime.day())
-                    .font(.system(.title, design: .rounded).weight(.semibold).monospacedDigit())
+                    .font(AppTheme.Typography.heroMetric)
                     .foregroundStyle(AppTheme.ink)
                 Text(displayDate, format: .dateTime.year().month())
-                    .font(.caption2).foregroundStyle(AppTheme.secondaryText)
+                    .font(AppTheme.Typography.caption).foregroundStyle(AppTheme.secondaryText)
             }
             .frame(minWidth: 58, minHeight: 64)
             .padding(.horizontal, 7)
@@ -421,9 +421,8 @@ struct WorkoutDetailView: View {
                     assistanceDraft = HistoryAssistanceDraft(exercise: exercise, logs: assistanceLogs)
                 } label: {
                     Label("编辑辅助重量", systemImage: "pencil")
-                        .font(.subheadline.bold())
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(SprintSecondaryButtonStyle())
                 .accessibilityIdentifier("history-edit-assistance")
             }
 
@@ -773,8 +772,6 @@ struct HistoricalWorkoutEditView: View {
                     in: Date.distantPast...Date.now,
                     displayedComponents: [.date, .hourAndMinute]
                 )
-                Text("开始时间按当前时区（\(TimeZone.current.identifier)）显示；只修改时间或备注不会改变训练归属日期。")
-                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("知道具体开始时间", isOn: $hasExactStartTime)
                 Toggle("知道训练时长", isOn: $hasDuration)
                 if hasDuration {

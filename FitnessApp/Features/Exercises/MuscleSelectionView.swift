@@ -6,47 +6,64 @@ struct MuscleSelectionView: View {
     @Binding var selectedGroups: Set<String>
     @State private var side: BodyMapViewSide = .front
     @State private var search = ""
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Picker("身体视角", selection: $side) {
                 Text("正面").tag(BodyMapViewSide.front)
                 Text("背面").tag(BodyMapViewSide.back)
-            }.pickerStyle(.segmented)
-            Text("按身体自身左右").font(.caption).foregroundStyle(AppTheme.secondaryText)
+            }
+            .pickerStyle(.segmented)
+
             TrainingMuscleFigure(side: side, selected: selectedGroups, counts: [:], onTap: toggle)
                 .frame(height: 340)
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").foregroundStyle(AppTheme.secondaryText)
-                TextField("搜索肌群，如胸、肩、腿", text: $search)
-                    .textFieldStyle(.plain).accessibilityIdentifier("肌群中文搜索")
-            }
-            .font(.subheadline)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .background(AppTheme.elevatedSurface, in: Capsule())
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 74))], spacing: 8) {
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity)
+                .background(
+                    RadialGradient(
+                        colors: [Color.white, AppTheme.surface, AppTheme.elevatedSurface.opacity(0.65)],
+                        center: .center,
+                        startRadius: 16,
+                        endRadius: 210
+                    ),
+                    in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                )
+
+            SprintSearchBar(
+                placeholder: "搜索肌群，如胸、肩、腿",
+                text: $search,
+                accessibilityIdentifier: "肌群中文搜索"
+            )
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 78))], spacing: 8) {
                 ForEach(visibleGroups, id: \.self) { group in
-                    Button { toggle(group) } label: {
-                        HStack(spacing: 5) {
-                            Text(group)
-                            Image(systemName: selectedGroups.contains(group) ? "checkmark.circle.fill" : "circle").font(.caption)
-                        }.font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
-                            .foregroundStyle(AppTheme.ink)
-                            .background(selectedGroups.contains(group) ? AppTheme.accent : AppTheme.elevatedSurface, in: Capsule())
-                            .overlay { Capsule().stroke(selectedGroups.contains(group) ? AppTheme.accent : AppTheme.secondaryText.opacity(0.35), lineWidth: 1) }
-                    }.buttonStyle(.plain).accessibilityValue(selectedGroups.contains(group) ? "已选择" : "未选择")
+                    let isSelected = selectedGroups.contains(group)
+                    SprintFilterChip(
+                        title: group,
+                        isSelected: isSelected,
+                        icon: isSelected ? "checkmark.circle.fill" : nil,
+                        fullWidth: true,
+                        minHeight: AppTheme.minimumTouchTarget
+                    ) {
+                        toggle(group)
+                    }
                 }
             }
-            HStack {
-                Text(selectedGroups.isEmpty ? "点击身体区域或文字选择" : selectedGroups.sorted().joined(separator: " · "))
-                    .font(.caption).foregroundStyle(AppTheme.secondaryText)
-                Spacer()
-                if !selectedGroups.isEmpty {
+
+            if !selectedGroups.isEmpty {
+                HStack(spacing: 12) {
+                    Text(selectedGroups.sorted().joined(separator: " · "))
+                        .font(AppTheme.Typography.subheadline)
+                        .foregroundStyle(AppTheme.ink)
+                    Spacer()
                     Button("清除") { selectedGroups.removeAll() }
-                        .font(.caption).frame(minWidth: 44, minHeight: 44)
+                        .font(AppTheme.Typography.subheadline.weight(.semibold))
+                        .foregroundStyle(AppTheme.secondaryText)
+                        .frame(minWidth: 44, minHeight: 44)
                 }
             }
-        }.accessibilityElement(children: .contain)
+        }
+        .accessibilityElement(children: .contain)
     }
     private var visibleGroups: [String] {
         let choices = MuscleCoverageService.groups + selectedGroups.filter { !MuscleCoverageService.groups.contains($0) }.sorted()
@@ -65,6 +82,10 @@ private struct TrainingMuscleFigure: View {
     let counts: [String: Int]
     let onTap: (String) -> Void
 
+    private static let silhouetteFill = Color(red: 0.145, green: 0.169, blue: 0.192)
+    private static let idleMuscleFill = Color(red: 0.212, green: 0.243, blue: 0.278)
+    private static let idleSeamStroke = Color(red: 0.106, green: 0.125, blue: 0.145)
+
     private var regions: [BodyRegionDefinition] {
         BodyRegionCatalog.all.filter { $0.side == side && MuscleCoverageService.group(for: $0.id) != nil }
     }
@@ -75,9 +96,10 @@ private struct TrainingMuscleFigure: View {
             let size = CGSize(width: 300 * scale, height: 600 * scale)
             ZStack {
                 AnatomyDrawing.base(side: side).applying(CGAffineTransform(scaleX: scale, y: scale))
-                    .fill(Color(white: 0.16))
+                    .fill(Self.silhouetteFill)
+                    .shadow(color: AppTheme.ink.opacity(0.08), radius: 10, y: 4)
                 AnatomyDrawing.head.applying(CGAffineTransform(scaleX: scale, y: scale))
-                    .fill(Color(white: 0.16))
+                    .fill(Self.silhouetteFill)
                 ForEach(regions) { region in
                     regionView(region, scale: scale)
                 }
@@ -108,8 +130,13 @@ private struct TrainingMuscleFigure: View {
         let local = path.applying(CGAffineTransform(translationX: -box.minX, y: -box.minY))
         let active = selected.contains(group)
         return local.fill(fill(group))
-            .overlay { local.stroke(active ? AppTheme.accent : Color(white: 0.10),
-                                    style: StrokeStyle(lineWidth: active ? 1.25 : 0.8, lineJoin: .round)) }
+            .overlay {
+                local.stroke(
+                    active ? AppTheme.ink.opacity(0.85) : Self.idleSeamStroke,
+                    style: StrokeStyle(lineWidth: active ? 1.1 : 0.75, lineJoin: .round)
+                )
+            }
+            .shadow(color: active ? AppTheme.accent.opacity(0.45) : .clear, radius: active ? 5 : 0)
             .frame(width: box.width, height: box.height)
             .frame(minWidth: 44, minHeight: 44)
             .position(x: box.midX, y: box.midY)
@@ -125,7 +152,7 @@ private struct TrainingMuscleFigure: View {
         if let count = counts[group], count > 0 {
             return AppTheme.accent.opacity(0.24 + 0.4 * Double(count) / Double(max(1, counts.values.max() ?? 1)))
         }
-        return Color(white: 0.23)
+        return Self.idleMuscleFill
     }
 }
 

@@ -183,6 +183,55 @@ final class AppleWatchCyclingSyncTests: XCTestCase {
         XCTAssertTrue(separate.toReview.isEmpty)
     }
 
+    func testHomeMatchingRecognizesLegacyCombinedSnapshotTitledIndoorCycling() {
+        let indoorSample = AppleWatchCyclingSample(
+            id: UUID(),
+            startDate: cutoff.addingTimeInterval(-2_100),
+            endDate: cutoff,
+            duration: 2_100,
+            distanceMeters: nil,
+            averageHeartRate: 138,
+            timeZoneIdentifier: "Asia/Shanghai",
+            kind: .indoor
+        )
+        let ride = AppleWatchRide(sample: indoorSample, fallbackTimeZone: .gmt)
+
+        let bikeSession = WorkoutSession(templateName: "固定单车连续骑行 · 30分钟",
+            plannedDate: indoorSample.startDate, startedAt: indoorSample.startDate, isStartTimeKnown: false, status: .completed)
+        bikeSession.cardioResistanceLevel = 12
+        let bikeSnapshot = SessionExercise(sessionID: bikeSession.id, exerciseID: ExerciseCatalogService.legacyCombinedCardioID,
+            exerciseName: "轻松单车／椭圆机", order: 0, targetSets: 1, minReps: 1_800, maxReps: 1_800,
+            targetWeight: 0, restSeconds: 0, muscleGroup: "心肺", volumeUnit: .second,
+            equipmentSnapshot: "单车或椭圆机")
+        let bikeLog = SetLog(sessionID: bikeSession.id, sessionExerciseID: bikeSnapshot.id, exerciseID: bikeSnapshot.exerciseID,
+            setNumber: 1, targetWeight: 0, targetReps: 1_800, actualWeight: 0, actualReps: 2_100,
+            isCompleted: true, actualEntrySource: .manual, actualWeightIsBlank: true)
+
+        let ellipticalSession = WorkoutSession(templateName: "椭圆机连续训练 · 30分钟",
+            plannedDate: indoorSample.startDate, startedAt: indoorSample.startDate, isStartTimeKnown: false, status: .completed)
+        let ellipticalSnapshot = SessionExercise(sessionID: ellipticalSession.id, exerciseID: ExerciseCatalogService.legacyCombinedCardioID,
+            exerciseName: "轻松单车／椭圆机", order: 0, targetSets: 1, minReps: 1_800, maxReps: 1_800,
+            targetWeight: 0, restSeconds: 0, muscleGroup: "心肺", volumeUnit: .second,
+            equipmentSnapshot: "单车或椭圆机")
+        let ellipticalLog = SetLog(sessionID: ellipticalSession.id, sessionExerciseID: ellipticalSnapshot.id, exerciseID: ellipticalSnapshot.exerciseID,
+            setNumber: 1, targetWeight: 0, targetReps: 1_800, actualWeight: 0, actualReps: 1_800,
+            isCompleted: true, actualEntrySource: .manual, actualWeightIsBlank: true)
+
+        let projection = HomeAppleWatchCycling(
+            rides: [ride],
+            choices: [:],
+            localDay: ride.localDay,
+            entries: [
+                .session(bikeSession, linkedSchedule: nil),
+                .session(ellipticalSession, linkedSchedule: nil)
+            ],
+            localExercises: [bikeSnapshot, ellipticalSnapshot],
+            logs: [bikeLog, ellipticalLog]
+        )
+
+        XCTAssertEqual(projection.toReview.first?.candidates.map(\.id), [bikeSession.id])
+    }
+
     private func sample(_ id: UUID, end: Date, meters: Double? = nil, bpm: Double? = nil,
                         zone: String? = nil) -> AppleWatchCyclingSample {
         AppleWatchCyclingSample(id: id, startDate: end.addingTimeInterval(-3_600), endDate: end,

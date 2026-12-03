@@ -2086,7 +2086,7 @@ final class FitnessAppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["专项模板入口"].waitForExistence(timeout: 5))
         app.buttons["专项模板入口"].tap()
 
-        XCTAssertTrue(app.staticTexts["模板由你手动安排，不会自动生成日程"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["专项模板"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["本周训练"].exists)
         let pushTemplate = app.buttons.matching(
             NSPredicate(format: "label CONTAINS %@", "推 · 胸肩三头")
@@ -2339,7 +2339,7 @@ final class FitnessAppUITests: XCTestCase {
         let alert = app.alerts["删除这个动作？"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
         XCTAssertTrue(alert.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS %@", "历史训练记录仍会完整保留")
+            NSPredicate(format: "label CONTAINS %@", "可在已归档动作中恢复")
         ).firstMatch.exists)
         alert.buttons["删除"].tap()
         XCTAssertFalse(squatRow.waitForExistence(timeout: 2))

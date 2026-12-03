@@ -286,7 +286,8 @@
     {
       "exerciseID": "4C85BA54-D137-4C8E-9141-A4FD10CD8779",
       "rawNames": [
-        "Pulley Low Row"
+        "Pulley Low Row",
+        "低位滑轮划船"
       ],
       "displayName": "滑轮低位划船",
       "detail": "",
@@ -498,9 +499,24 @@
       ]
     },
     {
+      "exerciseID": "7D5EC7DC-2959-4119-938A-15891521FDAF",
+      "rawNames": [
+        "锤式弯举",
+        "哑铃锤式弯举"
+      ],
+      "displayName": "哑铃锤式弯举",
+      "detail": "",
+      "basis": "ownerConfirmed",
+      "evidence": [
+        "docs/requirements/2026-12-01/171936_plan-first-workout-defaults.md",
+        "FitnessApp/Resources/ExerciseTechniqueCatalog.json"
+      ]
+    },
+    {
       "exerciseID": "7E0AA555-3DC7-4B85-AC39-658B8C8785FB",
       "rawNames": [
-        "Cable arm curl"
+        "Cable arm curl",
+        "绳索弯举"
       ],
       "displayName": "站姿双手绳索弯举",
       "detail": "站姿，双臂使用双头绳索。",
@@ -552,7 +568,8 @@
       "exerciseID": "8C2B39A3-8F47-413E-BC5F-93EC3CB313DA",
       "rawNames": [
         "Smith Bench Press",
-        "史密斯卧推，胸部主项"
+        "史密斯卧推，胸部主项",
+        "史密斯平卧推"
       ],
       "displayName": "史密斯卧推",
       "detail": "",
@@ -782,7 +799,8 @@
       "exerciseID": "C49D988B-D665-4CD8-B7A2-7F317577A59C",
       "rawNames": [
         "Barbell Row",
-        "杠铃划船，背部辅助复合"
+        "杠铃划船，背部辅助复合",
+        "杠铃划船"
       ],
       "displayName": "杠铃划船",
       "detail": "",
@@ -808,7 +826,8 @@
       "exerciseID": "C79CFAC1-F36F-48B4-9414-CFD5DDBA36F5",
       "rawNames": [
         "Dual Pulley Low Row",
-        "双滑轮低位划船，背部主项"
+        "双滑轮低位划船，背部主项",
+        "双滑轮低位划船"
       ],
       "displayName": "双滑轮低位划船",
       "detail": "",
@@ -885,7 +904,8 @@
       "exerciseID": "D500EAB2-975C-490E-8D9E-748ACC80005A",
       "rawNames": [
         "Dual Pulley Pulldown",
-        "双滑轮高位下拉，背阔肌"
+        "双滑轮高位下拉，背阔肌",
+        "双滑轮高位下拉"
       ],
       "displayName": "双滑轮高位下拉",
       "detail": "",
@@ -960,7 +980,8 @@
     {
       "exerciseID": "F4EDE59A-9061-48B9-97E1-C7F3677615F5",
       "rawNames": [
-        "Dumbbell Side Pull"
+        "Dumbbell Side Pull",
+        "站姿双臂哑铃侧平举"
       ],
       "displayName": "站姿哑铃侧平举",
       "detail": "站姿，双臂同时向身体两侧平举哑铃。",

@@ -542,13 +542,288 @@ final class ScheduleAndDataTests: XCTestCase {
         XCTAssertTrue(context.hasChanges)
     }
 
-    func testStartUsesCompatibleHistoryBeforeBlankAndPlanAndDoesNotExtendShortHistory() throws {
+    private func insertUntouchedHistoryWorkout(
+        unit: ExerciseVolumeUnit = .kilogram,
+        notes: String = "保留原说明",
+        plans: [WorkoutSetPlan] = [WorkoutSetPlan(weight: 35, reps: 10, weightSide: .single, repsSide: .single, actualDefaultPolicy: .plan)],
+        historyWeight: Double = 25,
+        historyReps: Int = 12,
+        in context: ModelContext
+    ) -> (session: WorkoutSession, exercise: SessionExercise, logs: [SetLog]) {
+        let session = WorkoutSession(templateName: "旧历史预填进行中", plannedDate: .now, notes: "保留会话备注")
+        let exercise = SessionExercise(sessionID: session.id, exerciseID: UUID(), exerciseName: "已开未改动作",
+            order: 0, targetSets: plans.count, minReps: plans.map(\.reps).min() ?? 1,
+            maxReps: plans.map(\.reps).max() ?? 1, targetWeight: plans.first?.weight ?? 0,
+            restSeconds: 90, exerciseNotes: notes, volumeUnit: unit, plannedSets: plans,
+            exerciseStartedAt: session.startedAt, equipmentSnapshot: "器械A")
+        context.insert(session)
+        context.insert(exercise)
+        let logs = plans.enumerated().map { index, plan in
+            SetLog(sessionID: session.id, sessionExerciseID: exercise.id, exerciseID: exercise.exerciseID,
+                setNumber: index + 1, targetWeight: plan.weight, targetReps: plan.reps,
+                actualWeight: historyWeight, actualReps: historyReps,
+                targetWeightSide: plan.weightSide, targetRepsSide: plan.repsSide,
+                actualWeightSide: .bilateral, actualRepsSide: .bilateral,
+                actualEntrySource: .history, sourceHistorySetID: UUID(), actualWeightIsBlank: false)
+        }
+        for log in logs { context.insert(log) }
+        return (session, exercise, logs)
+    }
+
+    func testAlignUntouchedHistoryActualsToPlanAlignsExplicitAndBlankNoteRowsAndPreservesLegitimateFallbackAcrossReopen() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("xfit-align-history-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("align.store")
+
+        let countPlans = (0..<2).map { _ in
+            WorkoutSetPlan(weight: 0, reps: 10, weightSide: .unknown, repsSide: .single, actualDefaultPolicy: .blank)
+        }
+        let kgPlans = [
+            WorkoutSetPlan(weight: 30, reps: 10, weightSide: .bilateral, repsSide: .bilateral, actualDefaultPolicy: .plan),
+            WorkoutSetPlan(weight: 40, reps: 8, weightSide: .single, repsSide: .single, actualDefaultPolicy: .plan)
+        ]
+        let explicitBlankPlans = [WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank)]
+        let legitimateFallbackPlans = [WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank)]
+
+        var sessionID = UUID()
+        var fallbackLogID = UUID()
+        var otherSessionLogID = UUID()
+        var fallbackHistoryID = UUID()
+
+        var firstStore: ModelContainer? = try makePersistentContainer(at: url)
+        do {
+            let context = try XCTUnwrap(firstStore).mainContext
+            context.autosaveEnabled = false
+            let f = insertUntouchedHistoryWorkout(unit: .count, plans: countPlans, historyWeight: 0, historyReps: 16, in: context)
+            sessionID = f.session.id
+
+            let kgExercise = SessionExercise(sessionID: sessionID, exerciseID: UUID(), exerciseName: "双滑轮高位下拉",
+                order: 1, targetSets: 2, minReps: 8, maxReps: 10, targetWeight: 30, restSeconds: 90,
+                exerciseNotes: "显式负重", volumeUnit: .kilogram, plannedSets: kgPlans, equipmentSnapshot: "器械A")
+            let kgLogs = kgPlans.enumerated().map { index, plan in
+                SetLog(sessionID: sessionID, sessionExerciseID: kgExercise.id, exerciseID: kgExercise.exerciseID,
+                    setNumber: index + 1, targetWeight: plan.weight, targetReps: plan.reps,
+                    actualWeight: 25 + Double(index * 5), actualReps: 12,
+                    targetWeightSide: plan.weightSide, targetRepsSide: plan.repsSide,
+                    actualWeightSide: .bilateral, actualRepsSide: .bilateral,
+                    actualEntrySource: .history, sourceHistorySetID: UUID(), actualWeightIsBlank: false)
+            }
+            let blankNoteExercise = SessionExercise(sessionID: sessionID, exerciseID: UUID(), exerciseName: "热身定重动作",
+                order: 2, targetSets: 1, minReps: 8, maxReps: 8, targetWeight: 0, restSeconds: 90,
+                exerciseNotes: "重量待当天热身确定", volumeUnit: .kilogram, plannedSets: explicitBlankPlans, equipmentSnapshot: "器械A")
+            let blankNoteLog = SetLog(sessionID: sessionID, sessionExerciseID: blankNoteExercise.id,
+                exerciseID: blankNoteExercise.exerciseID, setNumber: 1, targetWeight: 0, targetReps: 8,
+                actualWeight: 25, actualReps: 12, targetWeightSide: .bilateral, targetRepsSide: .bilateral,
+                actualWeightSide: .bilateral, actualRepsSide: .bilateral,
+                actualEntrySource: .history, sourceHistorySetID: UUID(), actualWeightIsBlank: false)
+
+            let fallbackExercise = SessionExercise(sessionID: sessionID, exerciseID: UUID(), exerciseName: "无负重计划回退历史",
+                order: 3, targetSets: 1, minReps: 8, maxReps: 8, targetWeight: 0, restSeconds: 90,
+                exerciseNotes: "普通说明", volumeUnit: .kilogram, plannedSets: legitimateFallbackPlans, equipmentSnapshot: "器械A")
+            fallbackHistoryID = UUID()
+            let fallbackLog = SetLog(sessionID: sessionID, sessionExerciseID: fallbackExercise.id,
+                exerciseID: fallbackExercise.exerciseID, setNumber: 1, targetWeight: 0, targetReps: 8,
+                actualWeight: 25, actualReps: 12, targetWeightSide: .bilateral, targetRepsSide: .bilateral,
+                actualWeightSide: .single, actualRepsSide: .bilateral,
+                actualEntrySource: .history, sourceHistorySetID: fallbackHistoryID, actualWeightIsBlank: false)
+            fallbackLogID = fallbackLog.id
+
+            let other = insertUntouchedHistoryWorkout(in: context)
+            otherSessionLogID = other.logs[0].id
+
+            context.insert(kgExercise); kgLogs.forEach(context.insert)
+            context.insert(blankNoteExercise); context.insert(blankNoteLog)
+            context.insert(fallbackExercise); context.insert(fallbackLog)
+            try context.save()
+
+            let otherBefore = initialBlankRowState(other.logs[0])
+            let fallbackBefore = initialBlankRowState(fallbackLog)
+
+            XCTAssertEqual(try WorkoutService.alignUntouchedHistoryActualsToPlan(sessionID: sessionID, in: context), 5)
+            XCTAssertEqual(f.logs.map(\.actualReps), [10, 10])
+            XCTAssertEqual(f.logs.map(\.actualRepsSide), [.single, .single])
+            XCTAssertTrue(f.logs.allSatisfy { $0.actualEntrySource == .plan && !$0.isActualWeightBlank && $0.sourceHistorySetID == nil })
+            XCTAssertEqual(kgLogs.map(\.actualWeight), [30, 40])
+            XCTAssertEqual(kgLogs.map(\.actualReps), [10, 8])
+            XCTAssertEqual(kgLogs.map(\.actualWeightSide), [.bilateral, .single])
+            XCTAssertEqual(kgLogs.map(\.actualRepsSide), [.bilateral, .single])
+            XCTAssertTrue(kgLogs.allSatisfy { $0.actualEntrySource == .plan && !$0.isActualWeightBlank && $0.sourceHistorySetID == nil })
+            XCTAssertEqual(blankNoteLog.actualWeight, 0)
+            XCTAssertEqual(blankNoteLog.actualReps, 8)
+            XCTAssertEqual(blankNoteLog.actualEntrySource, .blank)
+            XCTAssertTrue(blankNoteLog.isActualWeightBlank)
+            XCTAssertNil(blankNoteLog.sourceHistorySetID)
+            XCTAssertEqual(initialBlankRowState(fallbackLog), fallbackBefore, "合法无负重回退历史的行不能被覆盖")
+            XCTAssertEqual(initialBlankRowState(other.logs[0]), otherBefore, "其他训练场次不能被改写")
+            XCTAssertEqual(try WorkoutService.alignUntouchedHistoryActualsToPlan(sessionID: sessionID, in: context), 0)
+            XCTAssertFalse(context.hasChanges)
+        }
+        firstStore = nil
+
+        let reopened = try makePersistentContainer(at: url)
+        let context = reopened.mainContext
+        context.autosaveEnabled = false
+        let persistedFallback = try XCTUnwrap(context.fetch(FetchDescriptor<SetLog>()).first { $0.id == fallbackLogID })
+        XCTAssertEqual(persistedFallback.actualWeight, 25)
+        XCTAssertEqual(persistedFallback.actualReps, 12)
+        XCTAssertEqual(persistedFallback.actualEntrySource, .history)
+        XCTAssertEqual(persistedFallback.sourceHistorySetID, fallbackHistoryID)
+        let persistedOther = try XCTUnwrap(context.fetch(FetchDescriptor<SetLog>()).first { $0.id == otherSessionLogID })
+        XCTAssertEqual(persistedOther.actualEntrySource, .history)
+        XCTAssertEqual(try WorkoutService.alignUntouchedHistoryActualsToPlan(sessionID: sessionID, in: context), 0)
+    }
+
+    func testAlignUntouchedHistoryActualsToPlanProtectsEveryManualStartedCompletedAndMismatchedRow() throws {
+        let protected: [(String, (SetLog) -> Void)] = [
+            ("manual", { $0.actualEntrySource = .manual }),
+            ("plan", { $0.actualEntrySource = .plan }),
+            ("blank", { $0.actualEntrySource = .blank }),
+            ("legacy", { $0.actualEntrySource = .legacy }),
+            ("missing provenance", { $0.actualEntrySourceRaw = nil }),
+            ("invalid provenance", { $0.actualEntrySourceRaw = "unrecognized" }),
+            ("missing sourceHistorySetID", { $0.sourceHistorySetID = nil }),
+            ("band resistance", { $0.actualBandResistance = "黑带 15-25 lb" }),
+            ("warmup", { $0.isWarmup = true }),
+            ("completed", { $0.isCompleted = true }),
+            ("reduced", { $0.reductionOrder = 0 }),
+            ("started", { $0.startedAt = .now }),
+            ("completion time", { $0.completedAt = .now }),
+            ("rest start", { $0.restStartedAt = .now }),
+            ("rest end", { $0.restEndedAt = .now }),
+            ("rest duration", { $0.restDurationSeconds = 0 }),
+            ("RIR", { $0.rir = 2 }),
+            ("PR test", { $0.isPRTest = true }),
+            ("wrong session", { $0.sessionID = UUID() }),
+            ("wrong snapshot", { $0.sessionExerciseID = UUID() }),
+            ("wrong exercise", { $0.exerciseID = UUID() }),
+            ("zero index", { $0.setNumber = 0 }),
+            ("overflow index", { $0.setNumber = .min }),
+            ("outside plan", { $0.setNumber = 2 }),
+            ("changed target load", { $0.targetWeight = 36 }),
+            ("changed target reps", { $0.targetReps = 9 }),
+            ("changed load side", { $0.targetWeightSide = .bilateral }),
+            ("changed reps side", { $0.targetRepsSide = .bilateral }),
+            ("missing target side", { $0.targetWeightSideRaw = nil })
+        ]
+        for (name, mutate) in protected {
+            let container = try makeContainer(), context = container.mainContext
+            context.autosaveEnabled = false
+            let f = insertUntouchedHistoryWorkout(in: context)
+            mutate(f.logs[0])
+            try context.save()
+            let before = initialBlankRowState(f.logs[0])
+            let plan = f.exercise.plannedSetsJSON
+            XCTAssertEqual(try WorkoutService.alignUntouchedHistoryActualsToPlan(sessionID: f.session.id, in: context), 0, name)
+            XCTAssertEqual(initialBlankRowState(f.logs[0]), before, name)
+            XCTAssertEqual(f.exercise.plannedSetsJSON, plan, name)
+            XCTAssertFalse(context.hasChanges, name)
+        }
+
+        // Duplicate setNumber must also refuse alignment.
+        let dupContainer = try makeContainer(), dupContext = dupContainer.mainContext
+        dupContext.autosaveEnabled = false
+        let dup = insertUntouchedHistoryWorkout(in: dupContext)
+        let extra = SetLog(sessionID: dup.session.id, sessionExerciseID: dup.exercise.id, exerciseID: dup.exercise.exerciseID,
+            setNumber: 1, targetWeight: 35, targetReps: 10, actualWeight: 25, actualReps: 12,
+            targetWeightSide: .single, targetRepsSide: .single,
+            actualEntrySource: .history, sourceHistorySetID: UUID(), actualWeightIsBlank: false)
+        dupContext.insert(extra)
+        try dupContext.save()
+        XCTAssertEqual(try WorkoutService.alignUntouchedHistoryActualsToPlan(sessionID: dup.session.id, in: dupContext), 0)
+    }
+
+    func testAlignUntouchedHistoryActualsToPlanProtectsBandResistanceEditedThenClearedRow() throws {
+        let container = try makeContainer(), context = container.mainContext
+        context.autosaveEnabled = false
+        let f = insertUntouchedHistoryWorkout(in: context)
+        let row = f.logs[0]
+        XCTAssertEqual(row.actualEntrySource, .history)
+        XCTAssertNil(row.actualBandResistance)
+
+        row.actualBandResistance = "黑带 15-25 lb"
+        row.markActualEntryEdited()
+        row.actualBandResistance = nil
+        row.markActualEntryEdited()
+        try context.save()
+
+        XCTAssertEqual(row.actualEntrySource, .manual)
+        XCTAssertTrue(row.hasManualActualInput)
+        XCTAssertNil(row.actualBandResistance)
+        let before = initialBlankRowState(row)
+        XCTAssertEqual(try WorkoutService.alignUntouchedHistoryActualsToPlan(sessionID: f.session.id, in: context), 0)
+        XCTAssertEqual(initialBlankRowState(row), before)
+        XCTAssertFalse(context.hasChanges)
+    }
+
+    func testAlignUntouchedHistoryActualsToPlanRequiresInProgressOwnerAndFrozenPlanShape() throws {
+        let protected: [(String, (WorkoutSession, SessionExercise) -> Void)] = [
+            ("completed session", { session, _ in session.status = .completed }),
+            ("discarded session", { session, _ in session.status = .discarded }),
+            ("invalid status", { session, _ in session.statusRaw = "unknown" }),
+            ("wrong snapshot owner", { _, exercise in exercise.sessionID = UUID() }),
+            ("manually reduced", { _, exercise in exercise.hasManuallyReducedSets = true }),
+            ("missing frozen plan", { _, exercise in exercise.plannedSetsJSON = nil }),
+            ("invalid frozen plan", { _, exercise in exercise.plannedSetsJSON = "invalid" }),
+            ("empty frozen plan", { _, exercise in exercise.plannedSetsJSON = "[]" }),
+            ("wrong plan count", { _, exercise in exercise.targetSets = 2 }),
+            ("invalid planned reps", { _, exercise in
+                var plans = exercise.plannedSets
+                plans[0].reps = 0
+                exercise.plannedSets = plans
+            }),
+            ("negative planned weight", { _, exercise in
+                var plans = exercise.plannedSets
+                plans[0].weight = -5
+                exercise.plannedSets = plans
+            })
+        ]
+        for (name, mutate) in protected {
+            let container = try makeContainer(), context = container.mainContext
+            context.autosaveEnabled = false
+            let f = insertUntouchedHistoryWorkout(in: context)
+            mutate(f.session, f.exercise)
+            try context.save()
+            let before = initialBlankRowState(f.logs[0])
+            XCTAssertEqual(try WorkoutService.alignUntouchedHistoryActualsToPlan(sessionID: f.session.id, in: context), 0, name)
+            XCTAssertEqual(initialBlankRowState(f.logs[0]), before, name)
+            XCTAssertFalse(context.hasChanges, name)
+            XCTAssertEqual(try WorkoutService.alignUntouchedHistoryActualsToPlan(sessionID: UUID(), in: context), 0, name)
+        }
+    }
+
+    func testAlignUntouchedHistoryActualsToPlanSaveFailureRestoresOnlyItsActualFields() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("xfit-align-save-failure-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("align-readonly.store")
+        var sessionID = UUID()
+        do {
+            let store = try makePersistentContainer(at: url)
+            let f = insertUntouchedHistoryWorkout(in: store.mainContext)
+            sessionID = f.session.id
+            try store.mainContext.save()
+        }
+        let readOnlyStore = try makePersistentContainer(at: url, allowsSave: false)
+        let context = readOnlyStore.mainContext
+        context.autosaveEnabled = false
+        let session = try XCTUnwrap(context.fetch(FetchDescriptor<WorkoutSession>()).first { $0.id == sessionID })
+        let row = try XCTUnwrap(context.fetch(FetchDescriptor<SetLog>()).first)
+        let before = initialBlankRowState(row)
+        session.notes = "待保存的其他修改"
+        XCTAssertThrowsError(try WorkoutService.alignUntouchedHistoryActualsToPlan(sessionID: sessionID, in: context))
+        XCTAssertEqual(initialBlankRowState(row), before)
+        XCTAssertEqual(session.notes, "待保存的其他修改")
+        XCTAssertTrue(context.hasChanges)
+    }
+
+    func testStartUsesPlanFirstAndFallsBackToCompatibleHistoryOnlyForBlankLoadWithoutExtendingShortHistory() throws {
         let container = try makeContainer(), date = Date.now.addingTimeInterval(-1000)
         let context = container.mainContext
         let exercise = Exercise(name: "多组默认", muscleGroup: "胸部", equipment: "哑铃")
         let template = WorkoutTemplate(name: "默认边界", weekday: 1)
-        let plans = [WorkoutSetPlan(weight: 24, reps: 8), WorkoutSetPlan(weight: 24, reps: 8, actualDefaultPolicy: .blank),
-            WorkoutSetPlan(weight: 26, reps: 9), WorkoutSetPlan(weight: 27, reps: 10, actualDefaultPolicy: .plan)]
+        let plans = [WorkoutSetPlan(weight: 24, reps: 8), WorkoutSetPlan(weight: 0, reps: 8, actualDefaultPolicy: .blank),
+            WorkoutSetPlan(weight: 0, reps: 9, actualDefaultPolicy: .blank), WorkoutSetPlan(weight: 27, reps: 10, actualDefaultPolicy: .plan)]
         let plan = TemplateExercise(templateID: template.id, exerciseID: exercise.id, order: 0,
             targetSets: 4, minReps: 8, maxReps: 10, targetWeight: 24, restSeconds: 90, plannedSets: plans)
         let old = WorkoutSession(templateName: "历史", plannedDate: date, startedAt: date, completedAt: date, status: .completed)
@@ -564,11 +839,13 @@ final class ScheduleAndDataTests: XCTestCase {
         try context.save()
         let id = try WorkoutService.start(schedule: schedule, in: context)
         let rows = try context.fetch(FetchDescriptor<SetLog>()).filter { $0.sessionID == id }.sorted { $0.setNumber < $1.setNumber }
-        XCTAssertEqual(rows.map(\.actualWeight), [21, 22, 26, 27])
-        XCTAssertEqual(rows.map(\.actualReps), [12, 12, 9, 10])
-        XCTAssertEqual(rows.map(\.actualEntrySource), [.history, .history, .plan, .plan])
-        XCTAssertEqual(rows.first?.actualWeightSide, .single)
-        XCTAssertEqual(rows.first?.actualRepsSide, .bilateral)
+        XCTAssertEqual(rows.map(\.actualWeight), [24, 22, 0, 27])
+        XCTAssertEqual(rows.map(\.actualReps), [8, 12, 9, 10])
+        XCTAssertEqual(rows.map(\.actualEntrySource), [.plan, .history, .blank, .plan])
+        XCTAssertEqual(rows[0].actualWeightSide, .bilateral)
+        XCTAssertEqual(rows[1].actualWeightSide, .single)
+        XCTAssertEqual(rows[1].actualRepsSide, .bilateral)
+        XCTAssertTrue(rows[2].isActualWeightBlank)
         XCTAssertEqual(plan.plannedSets, plans)
         rows[1].actualReps = 10; rows[1].markActualEntryEdited()
         XCTAssertFalse(rows[1].isActualWeightBlank, "Editing reps preserves the compatible historical load")
@@ -776,8 +1053,10 @@ final class ScheduleAndDataTests: XCTestCase {
         let exercise = Exercise(name: "历史整组预填", muscleGroup: "胸部", equipment: "哑铃")
         let template = WorkoutTemplate(name: "默认值回归", weekday: 2)
         let plan = TemplateExercise(templateID: template.id, exerciseID: exercise.id, order: 0,
-            targetSets: 4, minReps: 8, maxReps: 8, targetWeight: 24, restSeconds: 90,
-            plannedSets: (0..<4).map { _ in WorkoutSetPlan(weight: 24, reps: 8, weightSide: .single, repsSide: .single) })
+            targetSets: 4, minReps: 8, maxReps: 8, targetWeight: 0, restSeconds: 90,
+            plannedSets: (0..<4).map { _ in
+                WorkoutSetPlan(weight: 0, reps: 8, weightSide: .single, repsSide: .single, actualDefaultPolicy: .blank)
+            })
         let oldDate = Date.now.addingTimeInterval(-60 * 86_400)
         let oldSchedule = ScheduledWorkout(templateID: template.id, templateName: "上次", plannedDate: oldDate,
             status: .completed, planSnapshot: [ScheduledWorkoutExerciseSnapshot(exerciseID: exercise.id,
@@ -803,7 +1082,7 @@ final class ScheduleAndDataTests: XCTestCase {
         XCTAssertEqual(rows.map(\.actualWeight), [25, 25, 25, 25])
         XCTAssertEqual(rows.map(\.actualReps), [12, 12, 12, 12])
         XCTAssertTrue(rows.allSatisfy { $0.actualWeightSide == .bilateral && $0.actualRepsSide == .bilateral })
-        XCTAssertTrue(rows.allSatisfy { $0.targetWeight == 24 && $0.targetReps == 8 && $0.targetWeightSide == .single })
+        XCTAssertTrue(rows.allSatisfy { $0.targetWeight == 0 && $0.targetReps == 8 && $0.targetWeightSide == .single })
         XCTAssertTrue(rows.allSatisfy { $0.rir == nil && !$0.isCompleted && $0.completedAt == nil })
         rows[0].actualWeight = 22
         XCTAssertEqual(try WorkoutService.start(schedule: schedule, in: context), id)

@@ -248,7 +248,7 @@ struct ScheduleView: View {
                 skipSelected()
             }
         } message: {
-            Text("跳过会保留在日程统计中，但不会计入已完成训练。")
+            Text("跳过后可在日程中恢复。")
         }
         .alert("操作失败", isPresented: Binding(
             get: { errorMessage != nil },
@@ -334,7 +334,7 @@ struct ScheduleView: View {
                     .contentShape(Rectangle())
             }.accessibilityLabel(calendarExpanded ? "收起日历" : "展开日历")
                 .accessibilityValue(calendarExpanded ? "展开" : "折叠").accessibilityIdentifier("日程-折叠日历")
-        }.font(.system(size: 15, weight: .light)).foregroundStyle(AppTheme.ink).buttonStyle(.plain)
+        }.font(AppTheme.Typography.bodyRegular).foregroundStyle(AppTheme.ink).buttonStyle(.plain)
     }
 
     private func calendarPanel(markedDays: Set<String>) -> some View {
@@ -383,12 +383,9 @@ struct ScheduleView: View {
                             displayedMonth = key; locatedLocalDay = ""; calendarExpanded = false; showMonthPicker = false
                         } label: {
                             Text("\(month)月")
-                                .font(.subheadline.weight(selected ? .semibold : .regular))
+                                .font(AppTheme.Typography.bodyRegular.weight(selected ? .semibold : .regular))
                                 .frame(maxWidth: .infinity, minHeight: 48)
-                                .background(selected ? AppTheme.accent : AppTheme.background, in: shape)
-                                .overlay {
-                                    if !selected { shape.strokeBorder(AppTheme.line, lineWidth: 1) }
-                                }
+                                .background(selected ? AppTheme.accent : AppTheme.surface, in: shape)
                         }.accessibilityIdentifier("日程-月份-" + key)
                             .accessibilityAddTraits(selected ? .isSelected : [])
                     }
@@ -528,7 +525,7 @@ struct ScheduleView: View {
     private func supersededScheduleRow(_ schedule: ScheduledWorkout, presentation: TrainingWorkoutPresentation.Upcoming) -> some View {
         DisclosureGroup {
             VStack(alignment: .leading, spacing: 12) {
-                Text("以下为原计划目标，未作为实际训练记录。").font(.caption)
+                Text("原计划目标").font(AppTheme.Typography.caption)
                 if let rope = schedule.jumpRopePlan { Text(rope.summary).font(.subheadline) }
                 ForEach(schedule.planSnapshot) { item in
                     VStack(alignment: .leading, spacing: 5) {
@@ -557,8 +554,8 @@ struct ScheduleView: View {
             }.foregroundStyle(AppTheme.secondaryText).padding(.top, 10)
         } label: {
             VStack(alignment: .leading, spacing: 5) {
-                Text(presentation.title).font(.subheadline.weight(.semibold)).foregroundStyle(AppTheme.ink)
-                Text("已被新版替代 · 原处方保留").font(.caption).foregroundStyle(AppTheme.secondaryText)
+                Text(presentation.title).font(AppTheme.Typography.body).foregroundStyle(AppTheme.ink)
+                Text("已被新版替代").font(AppTheme.Typography.caption).foregroundStyle(AppTheme.secondaryText)
             }.frame(minHeight: 44, alignment: .leading)
         }.accessibilityIdentifier("日程-被替代安排-" + schedule.id.uuidString)
     }
@@ -866,13 +863,27 @@ struct RescheduleWorkoutView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    @Query(sort: \ScheduledWorkout.plannedDate) private var schedules: [ScheduledWorkout]
+    @Query private var sessions: [WorkoutSession]
+    @Query private var jumpRopeEntries: [JumpRopeEntry]
+    @Query private var programWorkoutLinks: [ProgramWorkoutLink]
+    @Query private var programRevisions: [TrainingProgramRevision]
+
     let schedule: ScheduledWorkout
     let validate: ((Date) throws -> Void)?
     let onSave: ((Date) throws -> Void)?
+    let onSwapSaved: (() -> Void)?
     let minimumDate: Date?
     let resultDestination: String
+
     @State private var selectedDate: Date
+    @State private var anchorWeekMonday: String
+    @State private var displayedMonth: String
+    @State private var showsFullMonth = false
+    @State private var isSwapIntent = false
     @State private var cachedValidationMessage: String?
+    @State private var cachedSwapPreview: ScheduleSwapPreview?
+    @State private var activeSwapPreview: ScheduleSwapPreview?
     @State private var errorMessage: String?
     @State private var showPreview = false
     @State private var confirmationDetent = RescheduleWorkoutView.compactConfirmation
@@ -880,8 +891,17 @@ struct RescheduleWorkoutView: View {
     private static let compactConfirmation = PresentationDetent.height(390)
 
     private var scheduleSymbol: String {
+        if let cardio = CardioWorkoutPresentation.plan(schedule) { return cardio.symbolName }
         if schedule.jumpRopePlan != nil || schedule.templateName.contains("跳绳") { return "figure.jumprope" }
-        return TrainingWorkoutPresentation.upcoming(schedule.templateName).symbolName
+        return TrainingWorkoutPresentation.upcoming(schedule).symbolName
+    }
+
+    private var isSourceCardio: Bool {
+        if CardioWorkoutPresentation.plan(schedule) != nil || schedule.jumpRopePlan != nil { return true }
+        let cardioIDs = TrainingDateMenuService.cardioScheduleIDs(
+            schedules: schedules, links: programWorkoutLinks, revisions: programRevisions
+        )
+        return cardioIDs.contains(schedule.id)
     }
 
     private var usesCompactConfirmation: Bool {
@@ -894,93 +914,133 @@ struct RescheduleWorkoutView: View {
         return lower...upper
     }
 
+    private var lowerLocalDay: String { TrainingLocalDate.key(dateRange.lowerBound) }
+    private var upperLocalDay: String { TrainingLocalDate.key(dateRange.upperBound) }
+    private var selectedLocalDay: String { TrainingLocalDate.key(selectedDate) }
+    private var todayLocalDay: String { TrainingLocalDate.key(Date.now) }
+    private var originalLocalDay: String { TrainingScheduleDate.localDay(schedule) }
+
     init(schedule: ScheduledWorkout, minimumDate: Date? = nil, resultDestination: String = "当前训练菜单",
          validate: ((Date) throws -> Void)? = nil,
-         onSave: ((Date) throws -> Void)? = nil) {
+         onSave: ((Date) throws -> Void)? = nil,
+         onSwapSaved: (() -> Void)? = nil) {
         self.schedule = schedule
         self.validate = validate
         self.onSave = onSave
+        self.onSwapSaved = onSwapSaved
         self.minimumDate = minimumDate
         self.resultDestination = resultDestination
         let originalDate = TrainingScheduleDate.displayDate(schedule)
         let lower = minimumDate ?? Date.now.addingDays(-7)
         let upper = max(lower, Date.now.addingDays(90))
         let clamped = min(max(originalDate, lower), upper)
+        let clampedKey = TrainingLocalDate.key(clamped)
         _selectedDate = State(initialValue: clamped)
+        _anchorWeekMonday = State(initialValue: RescheduleCalendarWindow.mondayOfWeek(containing: clampedKey))
+        _displayedMonth = State(initialValue: TrainingScheduleMonth.key(clamped))
     }
+
+    private func buildTwoWeeks() -> RescheduleCalendarWindow {
+        RescheduleCalendarWindow.buildTwoWeeks(
+            anchorMondayLocalDay: anchorWeekMonday,
+            sourceSchedule: schedule,
+            selectedLocalDay: selectedLocalDay,
+            lowerLocalDay: lowerLocalDay,
+            upperLocalDay: upperLocalDay,
+            todayLocalDay: todayLocalDay,
+            checksStrictConflicts: validate != nil,
+            schedules: schedules,
+            sessions: sessions,
+            jumpRopeEntries: jumpRopeEntries,
+            links: programWorkoutLinks,
+            revisions: programRevisions
+        )
+    }
+
+    private func buildMonth(_ monthKey: String) -> RescheduleCalendarMonth {
+        RescheduleCalendarMonth.build(
+            monthKey: monthKey,
+            sourceSchedule: schedule,
+            selectedLocalDay: selectedLocalDay,
+            lowerLocalDay: lowerLocalDay,
+            upperLocalDay: upperLocalDay,
+            todayLocalDay: todayLocalDay,
+            checksStrictConflicts: validate != nil,
+            schedules: schedules,
+            sessions: sessions,
+            jumpRopeEntries: jumpRopeEntries,
+            links: programWorkoutLinks,
+            revisions: programRevisions
+        )
+    }
+
+    private func buildSingleCell(_ localDay: String) -> RescheduleDayCell? {
+        RescheduleCalendarMonth.buildCells(
+            for: [localDay],
+            sourceSchedule: schedule,
+            selectedLocalDay: selectedLocalDay,
+            lowerLocalDay: lowerLocalDay,
+            upperLocalDay: upperLocalDay,
+            todayLocalDay: todayLocalDay,
+            checksStrictConflicts: validate != nil,
+            schedules: schedules,
+            sessions: sessions,
+            jumpRopeEntries: jumpRopeEntries,
+            links: programWorkoutLinks,
+            revisions: programRevisions
+        ).first
+    }
+
+    private struct CalendarDayButtonStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
+        }
+    }
+
+    private static let cardioDotColor = Color(red: 0.549, green: 0.722, blue: 0.0)
 
     var body: some View {
         NavigationStack {
             let originalDate = TrainingScheduleDate.displayDate(schedule)
+            let twoWeeks = buildTwoWeeks()
+            let fullMonth = showsFullMonth ? buildMonth(displayedMonth) : nil
+            let visibleCells = fullMonth?.cells ?? twoWeeks.allCells
+            let selectedCell = visibleCells.first(where: { $0.localDay == selectedLocalDay }) ?? buildSingleCell(selectedLocalDay)
+            let sourceCell = visibleCells.first(where: { $0.localDay == originalLocalDay }) ?? buildSingleCell(originalLocalDay)
+            let isEffectiveSwap = isSwapIntent && cachedSwapPreview != nil
+            let hasMovedAway: Bool = {
+                guard let selectedCell, !selectedCell.isOriginalDay, selectedCell.isSelectable else { return false }
+                if isEffectiveSwap { return true }
+                return !selectedCell.occupancy.isConflict && (onSave == nil || cachedValidationMessage == nil)
+            }()
+
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    HStack(spacing: 14) {
-                        VStack(spacing: 2) {
-                            Text(originalDate, format: .dateTime.month(.defaultDigits).day())
-                                .font(.subheadline.weight(.bold)).monospacedDigit()
-                                .foregroundStyle(.white)
-                            Text(originalDate, format: .dateTime.weekday(.short))
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(AppTheme.accent)
-                        }
-                        .frame(minWidth: 58, minHeight: 50)
-                        .padding(.horizontal, 8)
-                        .background(AppTheme.ink, in: RoundedRectangle(cornerRadius: AppTheme.chipCornerRadius, style: .continuous))
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("当前课次").font(.caption).foregroundStyle(AppTheme.secondaryText)
-                            Text(schedule.templateName)
-                                .font(.headline)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                        SprintIconBadge(systemName: scheduleSymbol, size: 42, tone: .lime)
-                    }
-                    .softCardSurface(padding: 14)
+                VStack(alignment: .leading, spacing: 18) {
+                    currentWorkoutHeader(originalDate: originalDate)
 
-                    SprintFormSection(
-                        title: "新的日期",
-                        footer: onSave != nil && cachedValidationMessage == nil ? "仅调整这一场的日期，训练内容和其他安排保留。" : nil
-                    ) {
-                        HStack(spacing: 12) {
-                            SprintIconBadge(systemName: "calendar", size: 32, tone: .surface)
-                            DatePicker(
-                                "日期",
-                                selection: $selectedDate,
-                                in: dateRange,
-                                displayedComponents: .date
-                            )
-                            .datePickerStyle(.compact)
-                            .font(.subheadline)
-                            .accessibilityIdentifier("计划管理-新日期")
-                        }
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .frame(minHeight: 54)
-                    }
+                    calendarSection(
+                        twoWeeks: twoWeeks,
+                        fullMonth: fullMonth,
+                        hasMovedAway: hasMovedAway,
+                        isEffectiveSwap: isEffectiveSwap
+                    )
 
-                    if onSave != nil, let validationMessage = cachedValidationMessage {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.caption).foregroundStyle(AppTheme.orange).padding(.top, 2)
-                                .accessibilityHidden(true)
-                            Text(validationMessage)
-                                .font(.caption).foregroundStyle(AppTheme.orange)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
-                        .background(AppTheme.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: AppTheme.secondaryButtonCornerRadius, style: .continuous))
-                        .accessibilityIdentifier("计划管理-日期冲突")
+                    if let selectedCell {
+                        targetDayComparisonCard(
+                            selectedCell: selectedCell,
+                            sourceCell: sourceCell,
+                            originalDate: originalDate,
+                            isEffectiveSwap: isEffectiveSwap
+                        )
                     }
-
-                    Button(onSave == nil ? "保存" : "预览") {
-                        if onSave == nil { save() } else { preview() }
-                    }
-                    .buttonStyle(SprintPrimaryButtonStyle())
-                    .disabled(onSave != nil && cachedValidationMessage != nil)
-                    .accessibilityIdentifier("计划管理-预览改期")
                 }
                 .padding(.horizontal, AppTheme.pageMargin)
-                .padding(.vertical, 18)
+                .padding(.top, 8)
+                .padding(.bottom, 16)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                bottomActionBar(selectedCell: selectedCell, isEffectiveSwap: isEffectiveSwap)
             }
             .sprintPage()
             .navigationTitle("调整训练日期")
@@ -989,10 +1049,35 @@ struct RescheduleWorkoutView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(showsFullMonth ? "两周" : "整月") {
+                        var tx = Transaction()
+                        tx.disablesAnimations = true
+                        withTransaction(tx) {
+                            showsFullMonth.toggle()
+                            if showsFullMonth {
+                                displayedMonth = TrainingScheduleMonth.key(selectedDate)
+                            } else {
+                                anchorWeekMonday = RescheduleCalendarWindow.mondayOfWeek(containing: selectedLocalDay)
+                            }
+                        }
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .accessibilityIdentifier("计划管理-切换视图")
+                }
             }
             .onAppear { refreshValidation() }
-            .onChange(of: selectedDate) { _, _ in refreshValidation() }
-            .navigationDestination(isPresented: $showPreview) { confirmation }
+            .onChange(of: selectedDate) { _, _ in
+                isSwapIntent = false
+                refreshValidation()
+            }
+            .navigationDestination(isPresented: $showPreview) {
+                if let swapPreview = activeSwapPreview {
+                    swapConfirmation(swapPreview)
+                } else {
+                    confirmation
+                }
+            }
             .alert("无法改期", isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } }
@@ -1010,26 +1095,583 @@ struct RescheduleWorkoutView: View {
         .presentationContentInteraction(.scrolls)
     }
 
+    private func selectDateInstantly(_ date: Date, syncWindow: Bool = false) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            selectedDate = date
+            if syncWindow {
+                let dayKey = TrainingLocalDate.key(date)
+                anchorWeekMonday = RescheduleCalendarWindow.mondayOfWeek(containing: dayKey)
+                displayedMonth = TrainingScheduleMonth.key(date)
+            }
+        }
+    }
+
+    private func currentWorkoutHeader(originalDate: Date) -> some View {
+        let dayText = originalDate.formatted(.dateTime.month().day().weekday(.abbreviated).locale(Locale(identifier: "zh_CN")))
+        return HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(dayText) · \(isSourceCardio ? "有氧" : "力量")")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(AppTheme.secondaryText)
+                Text(schedule.templateName)
+                    .font(.title2.bold())
+                    .tracking(-0.4)
+                    .foregroundStyle(AppTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            SprintIconBadge(systemName: scheduleSymbol, size: 44, tone: .lime)
+        }
+    }
+
+    private func calendarSection(
+        twoWeeks: RescheduleCalendarWindow,
+        fullMonth: RescheduleCalendarMonth?,
+        hasMovedAway: Bool,
+        isEffectiveSwap: Bool
+    ) -> some View {
+        let canPrev = fullMonth?.canGoPreviousMonth ?? twoWeeks.canGoPrevious
+        let canNext = fullMonth?.canGoNextMonth ?? twoWeeks.canGoNext
+        let title = fullMonth?.title ?? twoWeeks.title
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 4) {
+                Button {
+                    if showsFullMonth {
+                        if let prev = TrainingScheduleMonth.shifted(displayedMonth, by: -1) {
+                            displayedMonth = prev
+                        }
+                    } else {
+                        anchorWeekMonday = twoWeeks.previousAnchorMonday
+                    }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(canPrev ? AppTheme.ink : AppTheme.secondaryText.opacity(0.32))
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canPrev)
+                .accessibilityLabel(showsFullMonth ? "上个月" : "前两周")
+                .accessibilityIdentifier("计划管理-上个月")
+
+                Spacer(minLength: 0)
+
+                Text(title)
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(AppTheme.ink)
+                    .accessibilityIdentifier("计划管理-当前月份")
+
+                Spacer(minLength: 0)
+
+                Button {
+                    if showsFullMonth {
+                        if let next = TrainingScheduleMonth.shifted(displayedMonth, by: 1) {
+                            displayedMonth = next
+                        }
+                    } else {
+                        anchorWeekMonday = twoWeeks.nextAnchorMonday
+                    }
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(canNext ? AppTheme.ink : AppTheme.secondaryText.opacity(0.32))
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canNext)
+                .accessibilityLabel(showsFullMonth ? "下个月" : "后两周")
+                .accessibilityIdentifier("计划管理-下个月")
+            }
+
+            VStack(spacing: 8) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
+                    ForEach(["一", "二", "三", "四", "五", "六", "日"], id: \.self) { label in
+                        Text(label)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(AppTheme.secondaryText.opacity(0.75))
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+
+                if let fullMonth {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 8) {
+                        ForEach(0..<fullMonth.leadingEmptySlots, id: \.self) { _ in
+                            Color.clear.frame(height: 50)
+                        }
+                        ForEach(fullMonth.cells) { cell in
+                            calendarDayCell(
+                                cell,
+                                compact: true,
+                                hasMovedAway: hasMovedAway,
+                                isEffectiveSwap: isEffectiveSwap
+                            )
+                        }
+                    }
+                } else {
+                    VStack(spacing: 12) {
+                        ForEach(Array(twoWeeks.weeks.enumerated()), id: \.element.id) { index, week in
+                            if index > 0 {
+                                Rectangle()
+                                    .fill(AppTheme.line.opacity(0.7))
+                                    .frame(height: 0.5)
+                            }
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(week.label)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(AppTheme.secondaryText.opacity(0.75))
+                                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
+                                    ForEach(week.cells) { cell in
+                                        calendarDayCell(
+                                            cell,
+                                            compact: false,
+                                            hasMovedAway: hasMovedAway,
+                                            isEffectiveSwap: isEffectiveSwap
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+
+            HStack(spacing: 14) {
+                legendDot(color: AppTheme.ink, text: "力量")
+                legendDot(color: Self.cardioDotColor, text: "有氧")
+                Text("留白 空档")
+                Spacer(minLength: 0)
+                Text("✓ 已完成")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.completedGreen)
+            }
+            .font(.caption)
+            .foregroundStyle(AppTheme.secondaryText.opacity(0.85))
+            .padding(.top, 4)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("计划管理-新日期")
+    }
+
+    private func calendarDayCell(
+        _ cell: RescheduleDayCell,
+        compact: Bool,
+        hasMovedAway: Bool,
+        isEffectiveSwap: Bool
+    ) -> some View {
+        let isConflictSelected = cell.isSelected && cell.occupancy.isConflict && !isEffectiveSwap
+        let circleSize: CGFloat = compact ? 32 : 36
+
+        let numberColor: Color = {
+            if isConflictSelected { return .white }
+            if cell.isSelected { return AppTheme.ink }
+            if !cell.isSelectable { return AppTheme.secondaryText.opacity(0.42) }
+            if cell.occupancy.isConflict { return AppTheme.orange }
+            return AppTheme.ink
+        }()
+
+        return Button {
+            selectDateInstantly(cell.date)
+        } label: {
+            VStack(spacing: compact ? 3 : 5) {
+                Text("\(cell.dayNumber)")
+                    .font(.subheadline.weight(cell.isSelected || cell.isOriginalDay ? .bold : .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(numberColor)
+                    .frame(width: circleSize, height: circleSize)
+                    .background {
+                        if isConflictSelected {
+                            Circle().fill(AppTheme.orange)
+                        } else if cell.isSelected {
+                            Circle().fill(AppTheme.accent)
+                        }
+                    }
+                    .overlay {
+                        if cell.isOriginalDay && !cell.isSelected {
+                            Circle().strokeBorder(AppTheme.ink, lineWidth: 1.5)
+                        }
+                    }
+
+                cellSublabel(
+                    cell,
+                    isConflictSelected: isConflictSelected,
+                    hasMovedAway: hasMovedAway,
+                    isEffectiveSwap: isEffectiveSwap
+                )
+                .frame(height: 15)
+            }
+            .frame(maxWidth: .infinity, minHeight: compact ? 50 : 56)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CalendarDayButtonStyle())
+        .transaction { $0.animation = nil }
+        .disabled(!cell.isSelectable)
+        .accessibilityLabel(cell.accessibilitySummary)
+        .accessibilityAddTraits(cell.isSelected ? .isSelected : [])
+        .accessibilityIdentifier("计划管理-日期-" + cell.localDay)
+    }
+
+    @ViewBuilder
+    private func cellSublabel(
+        _ cell: RescheduleDayCell,
+        isConflictSelected: Bool,
+        hasMovedAway: Bool,
+        isEffectiveSwap: Bool
+    ) -> some View {
+        if cell.isSelected {
+            let text: String = {
+                if isConflictSelected { return "冲突" }
+                if cell.isOriginalDay { return "原日" }
+                if isEffectiveSwap { return "互换" }
+                if let primary = cell.primaryOtherItem { return primary.shortBadge + "+" }
+                return "移入"
+            }()
+            Text(text)
+                .font(.caption2.weight(.bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .foregroundStyle(isConflictSelected ? AppTheme.orange : AppTheme.ink)
+        } else if cell.isOriginalDay {
+            Text(hasMovedAway ? "移出" : "原日")
+                .font(.caption2.weight(.semibold))
+                .lineLimit(1)
+                .foregroundStyle(AppTheme.secondaryText)
+        } else if cell.showsCompletedCheck, let badge = cell.primaryOtherItem?.shortBadge {
+            HStack(spacing: 1) {
+                Text(badge)
+                    .foregroundStyle(AppTheme.secondaryText.opacity(cell.isSelectable ? 0.8 : 0.65))
+                Text("✓")
+                    .foregroundStyle(AppTheme.completedGreen)
+            }
+            .font(.caption2.weight(.medium))
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+        } else if cell.occupancy.isConflict {
+            Text("冲突")
+                .font(.caption2.weight(.semibold))
+                .lineLimit(1)
+                .foregroundStyle(AppTheme.orange)
+        } else if let primary = cell.primaryOtherItem {
+            let label = cell.otherItems.count > 1 ? primary.shortBadge + "+" : primary.shortBadge
+            HStack(spacing: 3) {
+                if cell.isSelectable {
+                    Circle()
+                        .fill(primary.isCardio ? Self.cardioDotColor : AppTheme.ink)
+                        .frame(width: 4, height: 4)
+                }
+                Text(label)
+                    .foregroundStyle(
+                        !cell.isSelectable
+                            ? AppTheme.secondaryText.opacity(0.65)
+                            : (primary.isCardio ? AppTheme.secondaryText : AppTheme.ink)
+                    )
+            }
+            .font(.caption2.weight(primary.isCardio || !cell.isSelectable ? .medium : .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+        } else {
+            Color.clear
+        }
+    }
+
+    private func legendDot(color: Color, text: String) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 5, height: 5)
+            Text(text)
+        }
+    }
+
+    @ViewBuilder
+    private func targetDayComparisonCard(
+        selectedCell: RescheduleDayCell,
+        sourceCell: RescheduleDayCell?,
+        originalDate: Date,
+        isEffectiveSwap: Bool
+    ) -> some View {
+        let isUnchangedOriginalDay = selectedCell.isOriginalDay
+            && !selectedCell.occupancy.isConflict
+            && (cachedValidationMessage == nil || cachedValidationMessage == "请选择与原来不同的日期。")
+        let isConflict = !isUnchangedOriginalDay
+            && !isEffectiveSwap
+            && ((onSave != nil && cachedValidationMessage != nil) || selectedCell.occupancy.isConflict)
+        let canSwap = cachedSwapPreview != nil
+
+        if isUnchangedOriginalDay {
+            let dayHeader = selectedCell.date.formatted(.dateTime.month().day().weekday(.abbreviated).locale(Locale(identifier: "zh_CN")))
+            HStack {
+                Text(dayHeader)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.ink)
+                Spacer()
+                Text("当前所在日期")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(AppTheme.secondaryText)
+            }
+            .cardSurface(padding: 16)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("计划管理-目标日详情")
+        } else if isConflict {
+            let dayHeader = selectedCell.date.formatted(.dateTime.month().day().weekday(.abbreviated).locale(Locale(identifier: "zh_CN")))
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Text(dayHeader)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppTheme.ink)
+                    Spacer(minLength: 4)
+                    Text("日期冲突")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppTheme.orange)
+                }
+
+                if !selectedCell.otherItems.isEmpty {
+                    ForEach(selectedCell.otherItems) { item in
+                        HStack(spacing: 10) {
+                            SprintIconBadge(
+                                systemName: item.symbolName,
+                                size: 30,
+                                tone: item.isCardio ? .lime : .ink
+                            )
+                            Text(item.title)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(AppTheme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 4)
+                            Text(item.status.label)
+                                .font(.caption)
+                                .foregroundStyle(item.status == .completed ? AppTheme.completedGreen : AppTheme.secondaryText)
+                        }
+                    }
+                }
+
+                if onSave != nil, let validationMessage = cachedValidationMessage {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.caption).foregroundStyle(AppTheme.orange).padding(.top, 2)
+                            .accessibilityHidden(true)
+                        Text(validationMessage)
+                            .font(.caption.weight(.medium)).foregroundStyle(AppTheme.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityIdentifier("计划管理-日期冲突")
+                }
+
+                if canSwap, let peer = selectedCell.primaryOtherItem {
+                    Button {
+                        var tx = Transaction()
+                        tx.disablesAnimations = true
+                        withTransaction(tx) { isSwapIntent = true }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.left.arrow.right")
+                                .font(.caption.weight(.semibold))
+                            Text("改为与 \(shortMonthDay(selectedCell.date))「\(peer.shortBadge)」互换")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .foregroundStyle(AppTheme.ink)
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                        .background(AppTheme.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(CalendarDayButtonStyle())
+                    .accessibilityIdentifier("计划管理-切换互换")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardSurface(padding: 16)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("计划管理-目标日详情")
+        } else {
+            let stacked = dynamicTypeSize.isAccessibilitySize
+            let columnLayout = stacked
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+
+            let sourceTitle = TrainingWorkoutPresentation.title(schedule.templateName)
+            let remainingOnSource = (sourceCell?.otherItems ?? []).map(\.title)
+            let leftAfterText: String = {
+                if isEffectiveSwap, let swap = cachedSwapPreview {
+                    return swap.second.title
+                }
+                if remainingOnSource.isEmpty { return "空档" }
+                return remainingOnSource.joined(separator: "、")
+            }()
+            let rightAfterText: String = {
+                if isEffectiveSwap { return sourceTitle }
+                if selectedCell.otherItems.isEmpty { return sourceTitle }
+                let existing = selectedCell.otherItems.map(\.title).joined(separator: "、")
+                return "\(existing) + \(sourceTitle)"
+            }()
+            let statusText: String = {
+                if isEffectiveSwap { return "互换两天" }
+                if selectedCell.otherItems.isEmpty { return "移入空档" }
+                return "同日 \(selectedCell.otherItems.count + 1) 项"
+            }()
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Text(canSwap
+                        ? (isEffectiveSwap ? "互换结果" : "调整结果 · \(statusText)")
+                        : (isEffectiveSwap ? "互换结果" : "调整结果"))
+                        .font(AppTheme.Typography.caption.weight(.semibold))
+                        .foregroundStyle(AppTheme.secondaryText)
+                    Spacer(minLength: 4)
+                    if canSwap {
+                        Button {
+                            var tx = Transaction()
+                            tx.disablesAnimations = true
+                            withTransaction(tx) { isSwapIntent.toggle() }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "arrow.left.arrow.right")
+                                    .font(.system(size: 10, weight: .semibold))
+                                Text(isEffectiveSwap ? (selectedCell.occupancy.isConflict ? "取消互换" : "改同日") : "改为互换")
+                                    .font(AppTheme.Typography.caption.weight(.semibold))
+                            }
+                            .foregroundStyle(AppTheme.ink)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(AppTheme.background, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("计划管理-切换互换")
+                    } else {
+                        Text(statusText)
+                            .font(AppTheme.Typography.caption.weight(.semibold))
+                            .foregroundStyle(AppTheme.ink)
+                    }
+                }
+
+                columnLayout {
+                    comparisonColumn(
+                        date: originalDate,
+                        afterTitle: leftAfterText,
+                        afterMuted: !isEffectiveSwap && remainingOnSource.isEmpty
+                    )
+
+                    directionBadge(isSwap: isEffectiveSwap, vertical: stacked)
+                        .accessibilityHidden(true)
+
+                    comparisonColumn(
+                        date: selectedCell.date,
+                        afterTitle: rightAfterText,
+                        afterMuted: false
+                    )
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardSurface(padding: 16)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("计划管理-目标日详情")
+        }
+    }
+
+    private func comparisonColumn(
+        date: Date,
+        afterTitle: String,
+        afterMuted: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(shortMonthDay(date))
+                    .font(.headline.monospacedDigit())
+                    .foregroundStyle(AppTheme.ink)
+                Text(shortWeekday(date))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(AppTheme.secondaryText)
+            }
+            Text(afterTitle)
+                .font(.subheadline.weight(afterMuted ? .medium : .semibold))
+                .foregroundStyle(afterMuted ? AppTheme.secondaryText : AppTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func directionBadge(isSwap: Bool, vertical: Bool) -> some View {
+        let icon: String = isSwap
+            ? (vertical ? "arrow.up.arrow.down" : "arrow.left.arrow.right")
+            : (vertical ? "arrow.down" : "arrow.right")
+        return Image(systemName: icon)
+            .font(.caption.weight(.bold))
+            .foregroundStyle(AppTheme.accent)
+            .frame(width: 28, height: 28)
+            .background(AppTheme.ink, in: Circle())
+    }
+
+    private func bottomActionBar(selectedCell: RescheduleDayCell?, isEffectiveSwap: Bool) -> some View {
+        let canProceed: Bool = {
+            if isEffectiveSwap { return cachedSwapPreview != nil }
+            return onSave == nil || cachedValidationMessage == nil
+        }()
+        let title: String = {
+            if isEffectiveSwap, let cell = selectedCell {
+                return "互换到 \(shortMonthDay(cell.date))"
+            }
+            if onSave == nil { return "保存" }
+            if canProceed, let cell = selectedCell, !cell.isOriginalDay {
+                return "移到 \(shortMonthDay(cell.date))"
+            }
+            return "预览"
+        }()
+
+        return Button(title) {
+            if isEffectiveSwap {
+                previewSwap()
+            } else if onSave == nil {
+                save()
+            } else {
+                preview()
+            }
+        }
+        .buttonStyle(SprintPrimaryButtonStyle())
+        .disabled(!canProceed)
+        .accessibilityIdentifier("计划管理-预览改期")
+        .padding(.horizontal, AppTheme.pageMargin)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
+        .background(AppTheme.background)
+    }
+
+    private func shortMonthDay(_ date: Date) -> String {
+        date.formatted(.dateTime.month(.defaultDigits).day())
+    }
+
+    private func shortWeekday(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.abbreviated).locale(Locale(identifier: "zh_CN")))
+    }
+
     private func refreshValidation() {
-        guard let validate else {
+        if let validate {
+            do {
+                try validate(selectedDate)
+                cachedValidationMessage = nil
+            } catch {
+                cachedValidationMessage = error.localizedDescription
+            }
+        } else {
             cachedValidationMessage = nil
+        }
+
+        guard onSave != nil,
+              schedule.status == .planned,
+              originalLocalDay >= todayLocalDay,
+              selectedLocalDay != originalLocalDay,
+              let cell = buildSingleCell(selectedLocalDay),
+              let peerID = cell.singleSwappableScheduleID,
+              let preview = try? ScheduleService.previewSwap(firstID: schedule.id, secondID: peerID, in: modelContext) else {
+            cachedSwapPreview = nil
             return
         }
-        do {
-            try validate(selectedDate)
-            cachedValidationMessage = nil
-        } catch {
-            cachedValidationMessage = error.localizedDescription
-        }
+        cachedSwapPreview = preview
     }
 
     private var confirmation: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("本次训练")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppTheme.secondaryText)
-                    .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
                         SprintIconBadge(systemName: scheduleSymbol, size: 40, tone: .lime)
@@ -1053,11 +1695,8 @@ struct RescheduleWorkoutView: View {
                     .accessibilityIdentifier("计划管理-新日期预览")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .softCardSurface(padding: 16)
-                Text("动作、组数和重量目标保留。其他计划日期保留。保存后返回\(resultDestination)，可查看改期后的计划或撤销。")
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                .cardSurface(padding: 16)
+
                 Button("确认改期") { save() }
                     .buttonStyle(SprintPrimaryButtonStyle())
                     .accessibilityIdentifier("计划管理-确认改期")
@@ -1069,12 +1708,54 @@ struct RescheduleWorkoutView: View {
         .navigationTitle("确认改期").navigationBarTitleDisplayMode(.inline)
     }
 
+    private func swapConfirmation(_ preview: ScheduleSwapPreview) -> some View {
+        let stacked = dynamicTypeSize.isAccessibilitySize
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+        let firstDate = TrainingLocalDate.date(preview.first.localDay) ?? TrainingScheduleDate.displayDate(schedule)
+        let secondDate = TrainingLocalDate.date(preview.second.localDay) ?? selectedDate
+
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                layout {
+                    comparisonColumn(date: firstDate, afterTitle: preview.second.title, afterMuted: false)
+                    directionBadge(isSwap: true, vertical: stacked).accessibilityHidden(true)
+                    comparisonColumn(date: secondDate, afterTitle: preview.first.title, afterMuted: false)
+                }
+                .cardSurface(padding: 16)
+
+                Button("确认互换") { commitSwap(preview) }
+                    .buttonStyle(SprintPrimaryButtonStyle())
+                    .accessibilityIdentifier("计划管理-确认互换")
+            }
+            .padding(.horizontal, AppTheme.pageMargin)
+            .padding(.vertical, 16)
+        }
+        .sprintPage()
+        .navigationTitle("互换预览").navigationBarTitleDisplayMode(.inline)
+    }
+
     private func preview() {
         do {
             try validate?(selectedDate)
+            activeSwapPreview = nil
             confirmationDetent = Self.compactConfirmation
             showPreview = true
         } catch { errorMessage = error.localizedDescription }
+    }
+
+    private func previewSwap() {
+        guard let cached = cachedSwapPreview else { return }
+        do {
+            let fresh = try ScheduleService.previewSwap(firstID: cached.first.id, secondID: cached.second.id, in: modelContext)
+            cachedSwapPreview = fresh
+            activeSwapPreview = fresh
+            confirmationDetent = Self.compactConfirmation
+            showPreview = true
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func save() {
@@ -1085,5 +1766,122 @@ struct RescheduleWorkoutView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func commitSwap(_ preview: ScheduleSwapPreview) {
+        do {
+            try ScheduleService.swap(preview, in: modelContext)
+            onSwapSaved?()
+            dismiss()
+        } catch {
+            activeSwapPreview = nil
+            showPreview = false
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+struct EarlyExecutionStartRequest: Identifiable {
+    let id = UUID()
+    let schedule: ScheduledWorkout
+    let plan: EarlyExecutionShiftPlan
+}
+
+struct EarlyExecutionShiftBanner: View {
+    let plan: EarlyExecutionShiftPlan
+
+    private func formattedDay(_ key: String) -> String {
+        guard let date = TrainingLocalDate.date(key) else { return key }
+        return date.formatted(.dateTime.month().day().weekday(.abbreviated).locale(Locale(identifier: "zh_CN")))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("提前到今天执行", systemImage: "calendar.badge.clock")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppTheme.ink)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(plan.targetTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("原计划 \(formattedDay(plan.originalLocalDay)) → 移至今天（\(formattedDay(plan.targetLocalDay))）")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !plan.shiftedItems.isEmpty {
+                Rectangle().fill(AppTheme.line).frame(height: 0.5)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("以下未开始计划将顺延")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppTheme.secondaryText)
+                    ForEach(plan.shiftedItems) { item in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.title)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(AppTheme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text("\(formattedDay(item.fromLocalDay)) → \(formattedDay(item.toLocalDay))")
+                                .font(.caption2)
+                                .foregroundStyle(AppTheme.secondaryText)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("提前训练-顺延项-" + item.scheduleID.uuidString)
+                    }
+                }
+            } else {
+                Text("无其他待练安排受影响。")
+                    .font(AppTheme.Typography.caption)
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .softCardSurface(padding: 14)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("提前训练-顺延预览")
+    }
+}
+
+struct EarlyExecutionStartSheet: View {
+    let plan: EarlyExecutionShiftPlan
+    var confirmTitle: String = "确认并开始训练"
+    let onConfirm: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    EarlyExecutionShiftBanner(plan: plan)
+                    Text("完成本次训练后生效，放弃则保持原排期。")
+                        .font(AppTheme.Typography.caption)
+                        .foregroundStyle(AppTheme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(confirmTitle) {
+                        dismiss()
+                        onConfirm()
+                    }
+                    .buttonStyle(SprintPrimaryButtonStyle())
+                    .accessibilityIdentifier("提前训练-确认开始")
+                }
+                .padding(.horizontal, AppTheme.pageMargin)
+                .padding(.vertical, 18)
+            }
+            .sprintPage()
+            .navigationTitle("提前到今天开练")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                        .accessibilityIdentifier("提前训练-取消")
+                }
+            }
+        }
+        .tint(AppTheme.ink)
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }

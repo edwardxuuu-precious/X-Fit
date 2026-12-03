@@ -42,6 +42,7 @@ enum SeedDataService {
         try ExerciseCatalogService.consolidateConfirmedSquatDuplicate(in: context)
         try ExerciseCatalogService.consolidateConfirmedAliases(in: context)
         try ExerciseCatalogService.consolidateConfirmedCatalogAndCardioSplit(in: context)
+        try ScheduleService.reconcileConfirmedEarlyBackSession20261201(in: context)
         try BodyweightVolumeMigration.applyConfirmedAllowlist(in: context)
         // A cloud-restore placeholder must remain empty when initial seeding is
         // disabled. Supplements extend an existing catalog; they cannot seed one.

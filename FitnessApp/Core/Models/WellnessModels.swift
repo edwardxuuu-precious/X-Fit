@@ -692,13 +692,18 @@ enum WellnessToolService {
     static func recordJumpRope(
         count: Int?, activeDurationSeconds: Int?, elapsedDurationSeconds: Int?,
         at date: Date, scheduledWorkoutID: UUID? = nil, totalSetCount: Int? = nil,
-        recordedTimeKnown: Bool = true, in context: ModelContext
+        recordedTimeKnown: Bool = true, allowEarlyCompletionToToday: Bool = false,
+        now: Date = .now, timeZone: TimeZone = .current, in context: ModelContext,
+        commit: (ModelContext) throws -> Void = { try $0.save() }
     ) throws -> WellnessToolResult {
         guard JumpRopeDurationValidation.isValidRecord(count: count, active: activeDurationSeconds, elapsed: elapsedDurationSeconds),
               totalSetCount.map({ (1...10_000).contains($0) }) ?? true else {
             throw WellnessToolError.invalidValue("请至少记录次数或时长；次数为 1 到 100000，组数为 1 到 10000，时长为 1 到 86400 秒，有效时长不能超过总时长。")
         }
         let schedule: ScheduledWorkout?
+        var isEarlyFuture = false
+        let recordDay = TrainingLocalDate.key(date, timeZone: timeZone)
+        let todayDay = TrainingLocalDate.key(now, timeZone: timeZone)
         if let scheduledWorkoutID {
             guard let matched = try context.fetch(FetchDescriptor<ScheduledWorkout>()).first(where: {
                 $0.id == scheduledWorkoutID
@@ -708,47 +713,83 @@ enum WellnessToolService {
             guard try !ConfirmedDailyTrainingPlanService.isSuperseded(matched.id, in: context) else {
                 throw WellnessToolError.invalidValue("这项安排已由确认修订替代，请从训练菜单选择当前安排。")
             }
-            guard TrainingScheduleDate.localDay(matched) == TrainingLocalDate.key(date) else {
+            let scheduleDay = TrainingScheduleDate.localDay(matched, timeZone: timeZone)
+            if scheduleDay == recordDay {
+                guard scheduleDay <= todayDay else {
+                    throw WellnessToolError.invalidValue("未来的安排尚不能记录完成。")
+                }
+                guard matched.status == .planned || matched.status == .skipped else {
+                    throw WellnessToolError.invalidValue("只有待完成或已跳过的跳绳日程可以补录。")
+                }
+            } else if allowEarlyCompletionToToday,
+                      scheduleDay > todayDay,
+                      recordDay == todayDay,
+                      date <= now {
+                guard matched.status == .planned else {
+                    throw WellnessToolError.invalidValue("只有待完成的未来跳绳日程可以提前到今天记录。")
+                }
+                isEarlyFuture = true
+            } else {
                 throw WellnessToolError.invalidValue("跳绳记录日期需与所选日程同一天。")
-            }
-            guard matched.status == .planned || matched.status == .skipped else {
-                throw WellnessToolError.invalidValue("只有待完成或已跳过的跳绳日程可以补录。")
             }
             schedule = matched
         } else {
             schedule = nil
         }
-        let entry = JumpRopeEntry(count: count, activeDurationSeconds: activeDurationSeconds,
-                                  elapsedDurationSeconds: elapsedDurationSeconds, date: date)
-        entry.scheduledWorkoutID = schedule?.id
-        entry.totalSetCount = totalSetCount
-        entry.recordedTimeKnown = recordedTimeKnown
-        entry.trainingLocalDay = TrainingLocalDate.key(date)
-        entry.trainingTimeZoneIdentifier = TimeZone.current.identifier
+
+        let hadChanges = context.hasChanges
+        let autosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = autosave }
+
         let previousStatus = schedule?.status
         let previousReason = schedule?.skipReason
         let previousUpdate = schedule?.updatedAt
-        context.insert(entry)
-        schedule?.status = .completed
-        schedule?.skipReason = ""
-        schedule?.updatedAt = .now
-        do { try context.save() }
-        catch {
-            context.delete(entry)
+        var stagedShift: StagedEarlyExecutionShift?
+        var insertedEntry: JumpRopeEntry?
+        do {
+            if isEarlyFuture, let schedule {
+                stagedShift = try ScheduleService.stageEarlyExecutionShift(
+                    for: schedule,
+                    toToday: date,
+                    timeZone: timeZone,
+                    in: context
+                )
+            }
+            let entry = JumpRopeEntry(count: count, activeDurationSeconds: activeDurationSeconds,
+                                      elapsedDurationSeconds: elapsedDurationSeconds, date: date)
+            entry.scheduledWorkoutID = schedule?.id
+            entry.totalSetCount = totalSetCount
+            entry.recordedTimeKnown = recordedTimeKnown
+            entry.trainingLocalDay = recordDay
+            entry.trainingTimeZoneIdentifier = timeZone.identifier
+            insertedEntry = entry
+            context.insert(entry)
+            schedule?.status = .completed
+            schedule?.skipReason = ""
+            schedule?.updatedAt = now
+            try commit(context)
+            if stagedShift != nil {
+                ScheduleService.refreshReminders(in: context)
+            }
+            return WellnessToolResult(
+                message: "已记录跳绳：\(entry.displaySummary)" + (schedule == nil ? "" : "，并完成日程"),
+                recordID: entry.id,
+                // A scheduled completion is one atomic action; the generic jump-rope
+                // undo cannot safely restore the schedule state, so it is not offered.
+                undoAction: schedule == nil ? .deleteJumpRope(entry.id) : nil
+            )
+        } catch {
+            if let insertedEntry { context.delete(insertedEntry) }
+            stagedShift?.restore()
             if let schedule, let previousStatus {
                 schedule.status = previousStatus
                 schedule.skipReason = previousReason ?? ""
                 if let previousUpdate { schedule.updatedAt = previousUpdate }
             }
+            if !hadChanges { context.rollback() }
             throw error
         }
-        return WellnessToolResult(
-            message: "已记录跳绳：\(entry.displaySummary)" + (schedule == nil ? "" : "，并完成日程"),
-            recordID: entry.id,
-            // A scheduled completion is one atomic action; the generic jump-rope
-            // undo cannot safely restore the schedule state, so it is not offered.
-            undoAction: schedule == nil ? .deleteJumpRope(entry.id) : nil
-        )
     }
 
     static func execute(_ command: WellnessToolCommand, in context: ModelContext) throws -> WellnessToolResult {

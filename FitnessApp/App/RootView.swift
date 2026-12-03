@@ -82,14 +82,14 @@ struct RootView: View {
                         emergencyBackupError = nil
                         Task { await runStartupPreparation() }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(SprintPrimaryButtonStyle())
                     .accessibilityIdentifier("重试载入训练数据")
 
                     if let emergencyBackupURL {
                         ShareLink(item: emergencyBackupURL) {
                             Label("分享紧急备份", systemImage: "square.and.arrow.up")
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(SprintSecondaryButtonStyle())
                         .accessibilityIdentifier("分享紧急备份")
                     } else {
                         Button("导出当前数据备份") {
@@ -100,7 +100,7 @@ struct RootView: View {
                                 emergencyBackupError = error.localizedDescription
                             }
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(SprintSecondaryButtonStyle())
                         .accessibilityIdentifier("导出紧急备份")
                     }
                 }

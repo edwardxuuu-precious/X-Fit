@@ -27,10 +27,8 @@ struct MealAssessmentCard: View {
                     }
                 }.font(.caption).foregroundStyle(AppTheme.secondaryText)
             }
-            Text("来源：\(assessment.provider) · \(assessment.reviewedAt.formatted(date: .abbreviated, time: .omitted))")
-                .font(.caption2).foregroundStyle(AppTheme.secondaryText)
-            Text("照片估算，不是称重或实测；不覆盖本人记录。")
-                .font(.caption2).foregroundStyle(AppTheme.secondaryText)
+            Text("照片估算 · \(assessment.provider) · \(assessment.reviewedAt.formatted(date: .abbreviated, time: .omitted))")
+                .font(AppTheme.Typography.caption).foregroundStyle(AppTheme.secondaryText)
         }.frame(maxWidth: .infinity, alignment: .leading).cardSurface()
     }
 

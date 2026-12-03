@@ -106,7 +106,7 @@ enum ScheduledPlanEditService {
             let isCombined = descriptor.contains("单车") && descriptor.contains("椭圆机")
             let names: [String]
             if isCombined {
-                names = ["单车有氧", "椭圆机"]
+                names = [ExerciseCatalogService.indoorBikeCanonicalName, "椭圆机"]
             } else if exercise.name == "跑步机坡度走" {
                 names = ["跑步机爬坡"]
             } else {
@@ -146,7 +146,11 @@ enum ScheduledPlanEditService {
         }
         if (trimmed.contains("单车") || trimmed.contains("骑行")),
            let bike = catalog.first(where: {
-               !$0.isArchived && ($0.id == ExerciseCatalogService.indoorBikeExerciseID || $0.name == "单车有氧")
+               !$0.isArchived && (
+                   $0.id == ExerciseCatalogService.indoorBikeExerciseID
+                       || $0.name == ExerciseCatalogService.indoorBikeCanonicalName
+                       || $0.name == "单车有氧"
+               )
            }) {
             return (bike.id, bike.name)
         }

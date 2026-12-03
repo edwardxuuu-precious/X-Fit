@@ -410,7 +410,7 @@ final class TrainingDateMenuUITests: XCTestCase {
         let retired = app.buttons.matching(identifier: "日程-被替代安排-F53446EA-1488-43C4-93BD-C6842CCD8101")
             .matching(NSPredicate(format: "label CONTAINS %@", "已被新版替代")).firstMatch
         show(retired, app: app, fullyVisible: true); retired.tap()
-        XCTAssertTrue(app.staticTexts["已被新版替代 · 原处方保留"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["已被新版替代"].firstMatch.exists)
         let source = app.staticTexts["隔离菜单跳绳"]
         show(source, app: app); XCTAssertTrue(source.isHittable)
         show(retired, app: app, fullyVisible: true)
@@ -426,7 +426,7 @@ final class TrainingDateMenuUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["训练日程"].waitForExistence(timeout: 5))
         let retired = app.buttons["日程-被替代安排-F53446EA-1488-43C4-93BD-C6842CCD8101"]
         show(retired, app: app, fullyVisible: true); retired.tap()
-        for text in ["以下为原计划目标，未作为实际训练记录。", "隔离原计划推胸",
+        for text in ["原计划目标", "隔离原计划推胸",
                      "第 1 组计划 · 20 kg × 8 次", "第 2 组计划 · 25 kg × 8 次",
                      "负重口径 · 单边 · 次数口径 · 双边", "负重口径 · 双边 · 次数口径 · 未注明"] {
             let target = app.staticTexts[text].firstMatch
@@ -987,41 +987,41 @@ final class TrainingDateMenuUITests: XCTestCase {
     }
 
     private func selectManagedPlanDate(_ targetDate: Date, app: XCUIApplication) {
-        let picker = app.descendants(matching: .any)["计划管理-新日期"].firstMatch
-        XCTAssertTrue(picker.waitForExistence(timeout: 5))
-        show(picker, app: app)
-        let fieldButton = picker.buttons.firstMatch
-        if fieldButton.exists { fieldButton.tap() } else { picker.tap() }
-        if !Calendar.current.isDate(Date(), equalTo: targetDate, toGranularity: .month) {
-            let nextMonth = app.buttons.matching(NSPredicate(format: "label IN %@", ["下个月", "下月", "Next Month", "Next month"]))
-                .allElementsBoundByIndex.first(where: \.isHittable)
-            guard let nextMonth else { return XCTFail("系统日期选择器缺少可访问的下个月按钮：\(app.debugDescription)") }
-            nextMonth.tap()
-        }
+        let calendar = app.descendants(matching: .any)["计划管理-新日期"].firstMatch
+        XCTAssertTrue(calendar.waitForExistence(timeout: 5))
+        show(calendar, app: app)
+
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN"); formatter.dateFormat = "yyyy年M月d日"
-        let chineseDate = formatter.string(from: targetDate)
-        formatter.locale = Locale(identifier: "en_US"); formatter.dateFormat = "MMMM d, yyyy"
-        let englishDate = formatter.string(from: targetDate)
-        let fullDate = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", chineseDate, englishDate))
-            .allElementsBoundByIndex.first(where: \.isHittable)
-        let number = String(Calendar.current.component(.day, from: targetDate))
-        let dayButton = app.buttons.matching(NSPredicate(format: "label IN %@", [number, number + "日"]))
-            .allElementsBoundByIndex.first(where: \.isHittable)
-        let dayText = app.staticTexts.matching(NSPredicate(format: "label IN %@", [number, number + "日"]))
-            .allElementsBoundByIndex.first(where: \.isHittable)
-        guard let target = fullDate ?? dayButton ?? dayText else {
-            return XCTFail("系统日期选择器中无法找到目标日期的可访问日期：\(app.debugDescription)")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        let targetKey = formatter.string(from: targetDate)
+        let targetDayButton = app.buttons["计划管理-日期-" + targetKey]
+
+        if !targetDayButton.exists {
+            let modeToggle = app.buttons["计划管理-切换视图"]
+            if modeToggle.waitForExistence(timeout: 2), modeToggle.isHittable {
+                modeToggle.tap()
+            }
         }
-        target.tap()
-        // The system compact picker keeps its popup open after choosing a day.
-        let dismissPopup = app.buttons["PopoverDismissRegion"]
-        if dismissPopup.exists && dismissPopup.isHittable {
-            dismissPopup.tap()
-        } else if let dismissRegion = app.descendants(matching: .any)
-            .matching(identifier: "PopoverDismissRegion").allElementsBoundByIndex.first(where: \.isHittable) {
-            dismissRegion.tap()
+        if !targetDayButton.exists {
+            let todayKey = formatter.string(from: Date())
+            let isForward = targetKey >= todayKey
+            let stepButton = app.buttons[isForward ? "计划管理-下个月" : "计划管理-上个月"]
+            for _ in 0..<5 where !targetDayButton.exists {
+                guard stepButton.waitForExistence(timeout: 2), stepButton.isEnabled else { break }
+                stepButton.tap()
+            }
         }
+        guard targetDayButton.waitForExistence(timeout: 5) else {
+            return XCTFail("内联改期月历中无法找到目标日期 \(targetKey)：\(app.debugDescription)")
+        }
+        show(targetDayButton, app: app)
+        targetDayButton.tap()
+
+        let detailCard = app.descendants(matching: .any)["计划管理-目标日详情"].firstMatch
+        XCTAssertTrue(detailCard.waitForExistence(timeout: 5), "选中日期后必须展示目标日当天安排详情")
+
         let preview = app.buttons["计划管理-预览改期"]
         if !preview.isHittable {
             capture("managed-picker-dismiss-failure", app: app)
@@ -1029,6 +1029,6 @@ final class TrainingDateMenuUITests: XCTestCase {
             tree.name = "managed-picker-dismiss-failure-tree"
             tree.lifetime = .keepAlways; add(tree)
         }
-        XCTAssertTrue(preview.isHittable, "选日后系统弹层应关闭，原生预览按钮必须可操作")
+        XCTAssertTrue(preview.isHittable, "内联月历选日后底部预览按钮必须始终可操作")
     }
 }

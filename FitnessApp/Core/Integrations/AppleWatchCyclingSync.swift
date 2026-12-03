@@ -111,7 +111,7 @@ final class AppleWatchCyclingSync {
 
         var label: String {
             switch self {
-            case .idle: return "会在打开渐强时检查"
+            case .idle: return "会在打开 PeakEra 时检查"
             case .checking: return "正在检查 Apple 健康"
             case .noVisibleRides: return "暂未读到新的 Apple Watch 骑行"
             case .upToDate: return "已检查 Apple Watch 骑行"

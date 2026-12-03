@@ -14,8 +14,8 @@ enum AppTheme {
     static let primaryButtonCornerRadius: CGFloat = 15
     static let secondaryButtonCornerRadius: CGFloat = 14
     static let chipCornerRadius: CGFloat = 10
-    static let pageTitle = Font.title2.bold()
-    static let metricValue = Font.title.bold().monospacedDigit()
+    static let pageTitle = Typography.pageTitle
+    static let metricValue = Typography.heroMetric
 
     static let ink = Color(red: 0.067, green: 0.082, blue: 0.094)
     static let accent = Color(red: 0.773, green: 0.957, blue: 0.259)
@@ -29,6 +29,33 @@ enum AppTheme {
     static let posterBackground = surface
     static let posterWarmWhite = ink
     static let orange = Color(red: 0.851, green: 0.365, blue: 0.086)
+    static let completedGreen = Color(red: 0.051, green: 0.478, blue: 0.322)
+    static let danger = Color(red: 0.863, green: 0.149, blue: 0.149)
+    static let dangerSoft = Color(red: 0.863, green: 0.149, blue: 0.149).opacity(0.09)
+
+    /// 6-level upright tabular typography scale (SF Pro / PingFang SC).
+    /// All levels stay strictly upright (`design: .default`, non-italic) with a 12pt floor.
+    /// The only registered kinetic italic exception is the `TR-01` training home hero.
+    enum Typography {
+        /// L1: Hero metrics & key totals (28pt Bold, upright, tabular).
+        static let heroMetric = Font.system(.title, design: .default).weight(.bold).monospacedDigit()
+        /// L2: Context & page titles (22pt Bold, upright).
+        static let pageTitle = Font.system(.title2, design: .default).weight(.bold)
+        /// L3: Section & card headings (17pt Semibold, upright).
+        static let sectionTitle = Font.system(.headline, design: .default).weight(.semibold)
+        /// L4: List titles & button labels (15pt Semibold, upright).
+        static let body = Font.system(.subheadline, design: .default).weight(.semibold)
+        /// L4 Regular: Body paragraphs & text inputs (15pt Regular, upright).
+        static let bodyRegular = Font.system(.subheadline, design: .default)
+        /// L5: Subtitles, filter chips & secondary labels (13pt Medium, upright).
+        static let subheadline = Font.system(.footnote, design: .default).weight(.medium)
+        /// L6: Metadata, units & calendar subtitles (12pt Medium, upright, tabular).
+        static let caption = Font.system(.caption, design: .default).weight(.medium).monospacedDigit()
+
+        static func metric(_ style: Font.TextStyle = .title3, weight: Font.Weight = .bold) -> Font {
+            Font.system(style, design: .default).weight(weight).monospacedDigit()
+        }
+    }
 }
 
 struct CardSurface: ViewModifier {
@@ -45,14 +72,12 @@ struct CardSurface: ViewModifier {
 struct BorderedCardSurface: ViewModifier {
     var padding: CGFloat = 16
     var cornerRadius: CGFloat = AppTheme.cardCornerRadius
-    var fill: Color = AppTheme.background
+    var fill: Color = AppTheme.surface
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .padding(padding)
-            .background(fill, in: shape)
-            .overlay { shape.strokeBorder(AppTheme.line, lineWidth: 1) }
+            .background(fill, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 }
 
@@ -84,11 +109,11 @@ extension View {
     }
 
     func borderedCardSurface(padding: CGFloat = 16, cornerRadius: CGFloat = AppTheme.cardCornerRadius) -> some View {
-        modifier(BorderedCardSurface(padding: padding, cornerRadius: cornerRadius, fill: AppTheme.background))
+        modifier(CardSurface(padding: padding, cornerRadius: cornerRadius))
     }
 
     func softCardSurface(padding: CGFloat = 16, cornerRadius: CGFloat = AppTheme.cardCornerRadius) -> some View {
-        modifier(BorderedCardSurface(padding: padding, cornerRadius: cornerRadius, fill: AppTheme.surface))
+        modifier(CardSurface(padding: padding, cornerRadius: cornerRadius))
     }
 
     func screenBackground() -> some View {
@@ -148,7 +173,7 @@ struct SprintSectionHeading: View {
 
     var body: some View {
         Label(title, systemImage: icon)
-            .font(.subheadline.weight(.semibold))
+            .font(AppTheme.Typography.body)
             .foregroundStyle(AppTheme.ink)
             .padding(.top, 8)
             .accessibilityAddTraits(.isHeader)
@@ -164,10 +189,10 @@ struct SprintPageHeader: View {
         VStack(alignment: .leading, spacing: 16) {
             SprintIcon(systemName: icon, size: 56, prominent: true)
             VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.title.bold()).tracking(-0.6)
+                Text(title).font(AppTheme.Typography.heroMetric).tracking(-0.4)
                     .accessibilityIdentifier("页标题-" + title).accessibilityAddTraits(.isHeader)
                 if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle).font(.subheadline).foregroundStyle(AppTheme.secondaryText)
+                    Text(subtitle).font(AppTheme.Typography.bodyRegular).foregroundStyle(AppTheme.secondaryText)
                 }
             }
         }
@@ -180,7 +205,7 @@ struct SprintPrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold))
+            .font(AppTheme.Typography.body)
             .foregroundStyle(.white)
             .padding(.horizontal, 18).padding(.vertical, 15)
             .frame(maxWidth: .infinity, minHeight: 54)
@@ -199,12 +224,12 @@ struct SprintPrimaryLabel: View {
         HStack(spacing: 8) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.subheadline.weight(.semibold))
+                    .font(AppTheme.Typography.body)
                     .accessibilityHidden(true)
             }
             Text(title)
         }
-        .font(.subheadline.weight(.semibold))
+        .font(AppTheme.Typography.body)
         .foregroundStyle(.white)
         .padding(.horizontal, 18).padding(.vertical, 15)
         .frame(maxWidth: .infinity, minHeight: 54)
@@ -218,7 +243,7 @@ struct SprintSecondaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.medium))
+            .font(AppTheme.Typography.body)
             .foregroundStyle(AppTheme.ink)
             .padding(.horizontal, 16).padding(.vertical, 13)
             .frame(maxWidth: .infinity, minHeight: 48)
@@ -228,19 +253,216 @@ struct SprintSecondaryButtonStyle: ButtonStyle {
     }
 }
 
+struct SprintDestructiveButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(AppTheme.Typography.body)
+            .foregroundStyle(AppTheme.danger)
+            .padding(.horizontal, 16).padding(.vertical, 13)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(AppTheme.dangerSoft, in: RoundedRectangle(cornerRadius: AppTheme.secondaryButtonCornerRadius, style: .continuous))
+            .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.72 : 1)
+            .contentShape(RoundedRectangle(cornerRadius: AppTheme.secondaryButtonCornerRadius))
+    }
+}
+
 struct SprintOutlineButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: AppTheme.secondaryButtonCornerRadius, style: .continuous)
         configuration.label
-            .font(.subheadline.weight(.medium))
+            .font(AppTheme.Typography.body)
             .foregroundStyle(AppTheme.ink)
-            .padding(.horizontal, 16).padding(.vertical, 12)
+            .padding(.horizontal, 16).padding(.vertical, 13)
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(AppTheme.background, in: shape)
-            .overlay { shape.strokeBorder(AppTheme.line, lineWidth: 1) }
+            .background(AppTheme.surface, in: shape)
             .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
             .contentShape(shape)
+    }
+}
+
+/// Unified borderless capsule filter chip (idle `#F4F6F8`, selected Volt Lime `#C5F442`).
+struct SprintFilterChip: View {
+    let title: String
+    let isSelected: Bool
+    var icon: String? = nil
+    var fullWidth = false
+    var minHeight: CGFloat = 36
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(title)
+                    .lineLimit(1)
+                if let icon {
+                    Image(systemName: icon)
+                        .font(AppTheme.Typography.caption)
+                        .accessibilityHidden(true)
+                }
+            }
+            .font(AppTheme.Typography.subheadline.weight(isSelected ? .semibold : .medium))
+            .foregroundStyle(isSelected ? AppTheme.ink : AppTheme.secondaryText)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 8)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: minHeight)
+            .background(isSelected ? AppTheme.accent : AppTheme.surface, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityValue(isSelected ? "已选择" : "未选择")
+    }
+}
+
+/// Unified borderless capsule search bar for SwiftUI screens.
+struct SprintSearchBar: View {
+    let placeholder: String
+    @Binding var text: String
+    var accessibilityIdentifier: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(AppTheme.Typography.bodyRegular.weight(.medium))
+                .foregroundStyle(AppTheme.secondaryText)
+                .accessibilityHidden(true)
+            TextField(placeholder, text: $text)
+                .font(AppTheme.Typography.bodyRegular)
+                .textFieldStyle(.plain)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .foregroundStyle(AppTheme.ink)
+                .accessibilityIdentifier(accessibilityIdentifier)
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(AppTheme.Typography.bodyRegular)
+                        .foregroundStyle(AppTheme.secondaryText)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清除搜索")
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: AppTheme.minimumTouchTarget)
+        .background(AppTheme.surface, in: Capsule())
+    }
+}
+
+/// Unified borderless capsule search bar backed by `UISearchBar` for heavy catalogs.
+/// Preserves native search-field accessibility (`app.searchFields`) and Chinese IME composition buffering.
+struct SprintBufferedSearchBar: View {
+    let placeholder: String
+    @Binding var text: String
+    @Binding var isEditing: Bool
+    var accessibilityIdentifier: String
+
+    var body: some View {
+        BufferedUISearchBarRepresentable(
+            placeholder: placeholder,
+            text: $text,
+            isEditing: $isEditing,
+            accessibilityIdentifier: accessibilityIdentifier
+        )
+        .frame(minHeight: AppTheme.minimumTouchTarget)
+        .padding(.horizontal, 4)
+        .background(AppTheme.surface, in: Capsule())
+    }
+}
+
+private struct BufferedUISearchBarRepresentable: UIViewRepresentable {
+    let placeholder: String
+    @Binding var text: String
+    @Binding var isEditing: Bool
+    let accessibilityIdentifier: String
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    func makeUIView(context: Context) -> UISearchBar {
+        let bar = UISearchBar()
+        bar.searchBarStyle = .minimal
+        bar.backgroundImage = UIImage()
+        bar.setSearchFieldBackgroundImage(UIImage(), for: .normal)
+        bar.placeholder = placeholder
+        bar.searchTextField.backgroundColor = .clear
+        bar.searchTextField.borderStyle = .none
+        bar.searchTextField.font = .preferredFont(forTextStyle: .subheadline)
+        bar.searchTextField.adjustsFontForContentSizeCategory = true
+        bar.searchTextField.textColor = UIColor(AppTheme.ink)
+        bar.searchTextField.tintColor = UIColor(AppTheme.ink)
+        bar.searchTextField.accessibilityLabel = placeholder
+        bar.searchTextField.accessibilityIdentifier = accessibilityIdentifier
+        bar.autocapitalizationType = .none
+        bar.text = text
+        bar.delegate = context.coordinator
+        return bar
+    }
+
+    func updateUIView(_ bar: UISearchBar, context: Context) {
+        context.coordinator.parent = self
+        bar.placeholder = placeholder
+        bar.searchTextField.accessibilityLabel = placeholder
+        bar.searchTextField.accessibilityIdentifier = accessibilityIdentifier
+        guard !bar.searchTextField.isFirstResponder, bar.searchTextField.markedTextRange == nil,
+              bar.text != text else { return }
+        bar.text = text
+        context.coordinator.input = ExerciseSearchInputState(initialQuery: text)
+    }
+
+    static func dismantleUIView(_ bar: UISearchBar, coordinator: Coordinator) {
+        coordinator.pending?.cancel()
+        bar.delegate = nil
+    }
+
+    final class Coordinator: NSObject, UISearchBarDelegate {
+        var parent: BufferedUISearchBarRepresentable
+        var input: ExerciseSearchInputState
+        var pending: DispatchWorkItem?
+
+        init(parent: BufferedUISearchBarRepresentable) {
+            self.parent = parent
+            input = ExerciseSearchInputState(initialQuery: parent.text)
+        }
+
+        func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
+            WorkoutInputProfiler.shared.inputReceived()
+            pending?.cancel()
+            let composing = searchBar.searchTextField.markedTextRange != nil
+            input.receive(searchText, isComposing: composing, at: ProcessInfo.processInfo.systemUptime)
+            guard !composing else { return }
+            let work = DispatchWorkItem { [weak self] in self?.publish(force: false) }
+            pending = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(300), execute: work)
+        }
+
+        func searchBarTextDidBeginEditing(_ searchBar: UISearchBar) { parent.isEditing = true }
+
+        func searchBarTextDidEndEditing(_ searchBar: UISearchBar) {
+            pending?.cancel()
+            input.receive(
+                searchBar.text ?? "",
+                isComposing: searchBar.searchTextField.markedTextRange != nil,
+                at: ProcessInfo.processInfo.systemUptime
+            )
+            publish(force: true)
+            parent.isEditing = false
+        }
+
+        func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
+            searchBar.searchTextField.resignFirstResponder()
+        }
+
+        private func publish(force: Bool) {
+            if let value = input.publishIfReady(at: ProcessInfo.processInfo.systemUptime, force: force) {
+                parent.text = value
+            }
+        }
     }
 }
 
@@ -262,7 +484,7 @@ struct SprintIconBadge: View {
         let fill: Color = switch tone {
         case .lime: AppTheme.accent
         case .ink: AppTheme.ink
-        case .surface: AppTheme.surface
+        case .surface: AppTheme.elevatedSurface
         case .white: AppTheme.background
         }
         let defaultForeground: Color = switch tone {
@@ -277,11 +499,6 @@ struct SprintIconBadge: View {
             .foregroundStyle(fg)
             .frame(width: size, height: size)
             .background(fill, in: shape)
-            .overlay {
-                if tone == .surface || tone == .white {
-                    shape.strokeBorder(AppTheme.line, lineWidth: 1)
-                }
-            }
             .accessibilityHidden(true)
     }
 }
@@ -290,7 +507,7 @@ struct SprintActionButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold))
+            .font(AppTheme.Typography.body)
             .foregroundStyle(.white)
             .padding(.horizontal, 10).padding(.vertical, 9)
             .frame(maxWidth: .infinity, minHeight: 54)
@@ -313,7 +530,7 @@ struct SprintActionButtonLabel: View {
             Spacer(minLength: 8)
             if showsChevron {
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
+                    .font(AppTheme.Typography.caption.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.82))
                     .padding(.trailing, 8)
                     .accessibilityHidden(true)
@@ -330,7 +547,7 @@ struct SprintActionLinkLabel: View {
 
     var body: some View {
         SprintActionButtonLabel(title: title, icon: icon, showsChevron: showsChevron)
-            .font(.subheadline.weight(.semibold))
+            .font(AppTheme.Typography.body)
             .foregroundStyle(.white)
             .padding(.horizontal, 10).padding(.vertical, 9)
             .frame(maxWidth: .infinity, minHeight: 54)
@@ -354,21 +571,21 @@ struct SprintContextHeader: View {
                 if let eyebrow, !eyebrow.isEmpty {
                     HStack(spacing: 5) {
                         if let eyebrowIcon {
-                            Image(systemName: eyebrowIcon).font(.caption).accessibilityHidden(true)
+                            Image(systemName: eyebrowIcon).font(AppTheme.Typography.caption).accessibilityHidden(true)
                         }
-                        Text(eyebrow).font(.caption.weight(.medium))
+                        Text(eyebrow).font(AppTheme.Typography.caption)
                     }
                     .foregroundStyle(AppTheme.secondaryText)
                 }
                 Text(title)
-                    .font(.title2.bold())
-                    .tracking(-0.4)
+                    .font(AppTheme.Typography.pageTitle)
+                    .tracking(-0.3)
                     .foregroundStyle(AppTheme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.subheadline)
+                        .font(AppTheme.Typography.bodyRegular)
                         .foregroundStyle(AppTheme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -392,7 +609,7 @@ struct SprintFormSection<Content: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             if let title, !title.isEmpty {
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(AppTheme.Typography.subheadline.weight(.semibold))
                     .foregroundStyle(AppTheme.secondaryText)
                     .accessibilityAddTraits(.isHeader)
             }
@@ -400,10 +617,10 @@ struct SprintFormSection<Content: View>: View {
                 content()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .modifier(BorderedCardSurface(padding: 0, cornerRadius: AppTheme.cardCornerRadius, fill: soft ? AppTheme.surface : AppTheme.background))
+            .cardSurface(padding: 0, cornerRadius: AppTheme.cardCornerRadius)
             if let footer, !footer.isEmpty {
                 Text(footer)
-                    .font(.caption)
+                    .font(AppTheme.Typography.caption)
                     .foregroundStyle(AppTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -421,6 +638,210 @@ struct SprintFormDivider: View {
             .accessibilityHidden(true)
     }
 }
+
+/// Authoritative registry of the 6 specialized UI modules exempted from generic public components.
+enum DesignSystemSpecializedRegistry {
+    struct Entry: Identifiable {
+        let id: String
+        let title: String
+        let location: String
+        let reason: String
+    }
+
+    static let entries: [Entry] = [
+        Entry(id: "TR-01", title: "训练首页动感英雄区", location: "EditorialHomeViews.swift", reason: "保留首屏 Kinetic 品牌氛围与周日历动感胶囊"),
+        Entry(id: "TR-06", title: "日程感知调期月历", location: "ScheduleView.swift", reason: "纯白无框周行网格、单一亮绿圆选中态与互换对照卡"),
+        Entry(id: "TR-10", title: "互换双列结果卡", location: "ScheduledPlanEditor.swift", reason: "两天并排互换预览与独立日期签布局"),
+        Entry(id: "TR-14", title: "进行中训练组表", location: "ActiveWorkoutView.swift", reason: "健身房高频大触控完成圈、快速加减组与计时条"),
+        Entry(id: "ART", title: "动作精确图示", location: "ExerciseArtworkView.swift", reason: "按 UUID + 完整原名精确绑定离线插图资源"),
+        Entry(id: "MAP", title: "300×600 解剖肌群图", location: "MuscleSelectionView.swift", reason: "矢量解剖路径同步承担渲染与点击命中判定")
+    ]
+}
+
+#if DEBUG
+struct DesignSystemGalleryView: View {
+    @State private var demoQuery = ""
+    @State private var selectedChip = "肩部"
+    private let demoChips = ["全部", "胸部", "背部", "肩部", "手臂", "腿部"]
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 28) {
+                SprintContextHeader(
+                    eyebrow: "PeakEra Design System",
+                    eyebrowIcon: "square.grid.2x2.fill",
+                    title: "UI 组件与字体图鉴",
+                    subtitle: "Carbon & Volt · 无框轻层 · 6 级直体等宽字阶",
+                    trailingSymbol: "swatchpalette.fill"
+                )
+
+                colorSwatchesSection
+                typographySection
+                searchAndChipsSection
+                buttonsSection
+                cardsAndBadgesSection
+                specializedRegistrySection
+            }
+            .padding(.horizontal, AppTheme.pageMargin)
+            .padding(.top, 12)
+            .padding(.bottom, 32)
+        }
+        .sprintPage()
+        .navigationTitle("UI 组件图鉴")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .accessibilityIdentifier("UI组件图鉴页")
+    }
+
+    private var colorSwatchesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "色彩 Token", actionTitle: "Carbon & Volt")
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                swatch("Ink", "#111518", AppTheme.ink, lightText: true)
+                swatch("Volt", "#C5F442", AppTheme.accent, lightText: false)
+                swatch("Surface", "#F4F6F8", AppTheme.surface, lightText: false)
+                swatch("Secondary", "#5E6670", AppTheme.secondaryText, lightText: true)
+                swatch("Completed", "#0D7A52", AppTheme.completedGreen, lightText: true)
+                swatch("Danger", "#DC2626", AppTheme.danger, lightText: true)
+            }
+        }
+    }
+
+    private func swatch(_ name: String, _ hex: String, _ color: Color, lightText: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(name)
+                .font(AppTheme.Typography.subheadline.weight(.semibold))
+                .foregroundStyle(lightText ? .white : AppTheme.ink)
+            Text(hex)
+                .font(AppTheme.Typography.caption)
+                .foregroundStyle(lightText ? .white.opacity(0.78) : AppTheme.secondaryText)
+        }
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .bottomLeading)
+        .padding(10)
+        .background(color, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var typographySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "6 级直体等宽字阶", actionTitle: "最小 12pt")
+            VStack(alignment: .leading, spacing: 14) {
+                typeRow("L1 · Hero", "24 组 · 12,480 kg", AppTheme.Typography.heroMetric)
+                SprintFormDivider()
+                typeRow("L2 · Page Title", "调整训练日期", AppTheme.Typography.pageTitle)
+                SprintFormDivider()
+                typeRow("L3 · Section", "肩部专项 · 6 个动作", AppTheme.Typography.sectionTitle)
+                SprintFormDivider()
+                typeRow("L4 · Body", "固定器械侧平举 · 4 组 × 12 次", AppTheme.Typography.body)
+                SprintFormDivider()
+                typeRow("L5 · Subheadline", "肩中束 · 固定器械 · 休息 90 秒", AppTheme.Typography.subheadline)
+                SprintFormDivider()
+                typeRow("L6 · Caption", "12月03日 周四 · 上次 25 kg × 12", AppTheme.Typography.caption)
+            }
+            .cardSurface(padding: 16)
+        }
+    }
+
+    private func typeRow(_ tag: String, _ sample: String, _ font: Font) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(tag)
+                .font(AppTheme.Typography.caption)
+                .foregroundStyle(AppTheme.secondaryText)
+            Text(sample)
+                .font(font)
+                .foregroundStyle(AppTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var searchAndChipsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "搜索栏与筛选胶囊", actionTitle: "无框胶囊")
+            SprintSearchBar(
+                placeholder: "搜索动作或肌群…",
+                text: $demoQuery,
+                accessibilityIdentifier: "组件图鉴-示例搜索"
+            )
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(demoChips, id: \.self) { chip in
+                        SprintFilterChip(title: chip, isSelected: selectedChip == chip) {
+                            selectedChip = chip
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var buttonsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "4 级无框按钮体系", actionTitle: "统一规范")
+            VStack(spacing: 10) {
+                Button("L1 · 主操作（确认调整日期）") {}
+                    .buttonStyle(SprintPrimaryButtonStyle())
+                Button {} label: {
+                    SprintActionButtonLabel(title: "L1b · 引导操作（开始今日训练）", icon: "play.fill")
+                }
+                .buttonStyle(SprintActionButtonStyle())
+                Button("L2 · 次操作（查看全部记录）") {}
+                    .buttonStyle(SprintSecondaryButtonStyle())
+                Button("L3 · 危险操作（删除本次安排）") {}
+                    .buttonStyle(SprintDestructiveButtonStyle())
+            }
+        }
+    }
+
+    private var cardsAndBadgesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "无框卡片与语义徽章", actionTitle: "0 灰框线")
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    SprintIconBadge(systemName: "dumbbell.fill", size: 42, tone: .lime)
+                    SprintIconBadge(systemName: "calendar", size: 42, tone: .ink)
+                    SprintIconBadge(systemName: "figure.stand", size: 42, tone: .surface, iconColor: AppTheme.ink)
+                    SprintIconBadge(systemName: "checkmark", size: 42, tone: .white, iconColor: AppTheme.completedGreen)
+                }
+                Text("中性卡片统一使用 #F4F6F8 实色软底区分层级，取消嵌套灰线边框。")
+                    .font(AppTheme.Typography.subheadline)
+                    .foregroundStyle(AppTheme.secondaryText)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardSurface()
+        }
+    }
+
+    private var specializedRegistrySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "专门组件登记表", actionTitle: "\(DesignSystemSpecializedRegistry.entries.count) 项")
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(DesignSystemSpecializedRegistry.entries.enumerated()), id: \.element.id) { index, entry in
+                    if index > 0 { SprintFormDivider() }
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 8) {
+                            Text(entry.id)
+                                .font(AppTheme.Typography.caption.weight(.bold))
+                                .foregroundStyle(AppTheme.ink)
+                            Text(entry.title)
+                                .font(AppTheme.Typography.body)
+                                .foregroundStyle(AppTheme.ink)
+                            Spacer(minLength: 8)
+                            Text(entry.location)
+                                .font(AppTheme.Typography.caption)
+                                .foregroundStyle(AppTheme.secondaryText)
+                        }
+                        Text(entry.reason)
+                            .font(AppTheme.Typography.caption)
+                            .foregroundStyle(AppTheme.secondaryText)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
+            }
+            .cardSurface(padding: 0)
+        }
+    }
+}
+#endif
 
 @MainActor
 enum KeyboardDismissal {
@@ -1004,13 +1425,13 @@ struct SectionHeader: View {
     var body: some View {
         HStack {
             Text(title)
-                .font(.headline.bold())
+                .font(AppTheme.Typography.sectionTitle)
                 .foregroundStyle(AppTheme.ink)
             Spacer()
             if let actionTitle {
                 Text(actionTitle)
-                    .font(.caption.bold())
-                    .foregroundStyle(AppTheme.ink)
+                    .font(AppTheme.Typography.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.secondaryText)
             }
         }
     }

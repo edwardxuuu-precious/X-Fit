@@ -154,6 +154,8 @@ struct SavedSchedulePlanView: View {
                             let dateLabel = TrainingScheduleDate.displayDate(schedule)
                                 .formatted(.dateTime.month().day().locale(Locale(identifier: "zh_CN")))
                             saveResult = SaveResult("已改期至" + dateLabel, rescheduleUndo: undo)
+                        }, onSwapSaved: {
+                            saveResult = SaveResult("已互换两天计划")
                         }).tint(AppTheme.ink)
                 case .swap:
                     TrainingPlanDateSwapSheet(firstID: schedule.id) { saveResult = SaveResult("已互换两天计划") }

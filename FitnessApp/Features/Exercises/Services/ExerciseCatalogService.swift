@@ -630,7 +630,34 @@ enum ExerciseCatalogService {
     static let secondJumpRopeID = UUID(uuidString: "0CF14BFA-29C7-4154-9BC4-74FB4AD3F1EB")!
     static let legacyCombinedCardioID = UUID(uuidString: "B14AEC6E-5425-444A-A00E-82DFE44C54EA")!
     static let indoorBikeExerciseID = UUID(uuidString: "A91B4C2E-7D6F-4E81-9A30-5C1E2B4F8D11")!
+    static let indoorBikeCanonicalName = "室内单车骑行"
     static let ellipticalExerciseID = UUID(uuidString: "E42C8A9F-3B51-4D72-8E19-6A4F9C2D7B22")!
+
+    private static let confirmedIndoorBikeSessionRenames: [UUID: (from: String, to: String)] = [
+        UUID(uuidString: "2F285FCD-8306-4EEB-A16E-ECDC337C7357")!: ("固定单车连续骑行 · 30分钟", "室内单车骑行 · 30分钟"),
+        UUID(uuidString: "2FFB2917-9D3A-4234-9CE7-ED5DC1593BAB")!: ("固定单车 · 稳定有氧35分钟 · R1", "室内单车骑行 · 稳定有氧35分钟 · R1")
+    ]
+
+    private static let confirmedIndoorBikeSessionExerciseRenames: [UUID: (from: String, to: String)] = [
+        UUID(uuidString: "48E8DFD6-3DE9-4A78-BB9B-5AF5F1D4F37A")!: ("轻松单车／椭圆机", "室内单车骑行"),
+        UUID(uuidString: "E20089F2-B1A4-4696-A289-98F619490FE9")!: ("固定单车 · 稳定有氧35分钟", "室内单车骑行 · 稳定有氧35分钟")
+    ]
+
+    private static let confirmedIndoorBikeScheduleRenames: [UUID: (fromTitle: String, toTitle: String, fromExercise: String, toExercise: String)] = [
+        UUID(uuidString: "AE8A04C4-7897-5F86-B8DE-C33F27AA0B53")!: ("单车有氧 · 30分钟", "室内单车骑行 · 30分钟", "单车有氧", "室内单车骑行"),
+        UUID(uuidString: "A576E59B-C71E-4159-963B-A03381CD1EFE")!: ("固定单车连续骑行 · 30分钟", "室内单车骑行 · 30分钟", "轻松单车／椭圆机", "室内单车骑行"),
+        UUID(uuidString: "772C5937-8448-503C-A762-3D2B8D3F904C")!: ("固定单车 · 稳定有氧35分钟 · R1", "室内单车骑行 · 稳定有氧35分钟 · R1", "固定单车 · 稳定有氧35分钟", "室内单车骑行 · 稳定有氧35分钟"),
+        UUID(uuidString: "311D5B5E-0B26-5BEB-8A24-710AE4C0B0AF")!: ("固定单车连续骑行 · 30分钟", "室内单车骑行 · 30分钟", "固定单车连续骑行", "室内单车骑行"),
+        UUID(uuidString: "84EACD86-2CC7-5D53-BE1E-CBD87AD6B931")!: ("固定单车连续骑行 · 40分钟", "室内单车骑行 · 40分钟", "固定单车连续骑行", "室内单车骑行")
+    ]
+
+    private static let confirmedIndoorBikeTemplateRenames: [UUID: (from: String, to: String)] = [
+        UUID(uuidString: "0CE4AD73-7536-47E6-8BEF-7B233596932E")!: ("单车有氧 · 30分钟", "室内单车骑行 · 30分钟"),
+        UUID(uuidString: "E496FD8A-5B61-41C8-AFCF-B4608EC5AFE2")!: ("固定单车连续骑行 · 30分钟", "室内单车骑行 · 30分钟"),
+        UUID(uuidString: "ACED3921-1CCE-42F2-854F-707E36CB0E3F")!: ("固定单车连续骑行 · 30分钟", "室内单车骑行 · 30分钟"),
+        UUID(uuidString: "E0868209-A890-4F4B-A492-5C82127ED1D0")!: ("固定单车连续骑行 · 40分钟", "室内单车骑行 · 40分钟"),
+        UUID(uuidString: "FD9D94A8-1A14-4D0B-9ECD-784447652F84")!: ("固定单车 · 稳定有氧35分钟 · R1", "室内单车骑行 · 稳定有氧35分钟 · R1")
+    ]
 
     private static let confirmedDumbbellEquipmentBackfillIDs: Set<UUID> = [
         UUID(uuidString: "D3ECDF2D-9BEF-4573-AA4C-350B906DD845")!, // 哑铃上摇
@@ -638,18 +665,18 @@ enum ExerciseCatalogService {
         UUID(uuidString: "CE264CE5-4550-4CD8-BF89-9FB59B2A9FB8")!  // 转体火箭推
     ]
 
-    /// Idempotent startup cleanup confirmed under REQ-20261201-131338:
+    /// Idempotent startup cleanup confirmed under REQ-20261201-131338 & REQ-20261201-214621:
     /// 1) Rewires duplicate pull-up templates (`C633E59A`) to primary `4FD39257` and archives `C633E59A`.
     /// 2) Unifies active jump rope to count-based `7833AE55` (muscleGroup -> "心肺") and archives second-based `0CF14BFA`
     ///    without mutating historical second-based one-off templates.
-    /// 3) Splits combined `B14AEC6E` ("轻松单车／椭圆机") into standalone `单车有氧` and `椭圆机`, archiving `B14AEC6E`
-    ///    while preserving historical session snapshots and past templates untouched.
+    /// 3) Splits combined `B14AEC6E` ("轻松单车／椭圆机") into standalone `室内单车骑行` and `椭圆机`, archiving `B14AEC6E`.
     /// 4) Backfills missing `"哑铃"` equipment on the three confirmed dumbbell functional exercises.
+    /// 5) Renames confirmed explicit indoor-bike active exercise (`A91B4C2E`) and allowlisted historical/current records
+    ///    to `室内单车骑行` via exact compare-and-swap (leaving outdoor cycling, combined bike/elliptical, and metrics untouched).
+    @MainActor
     static func consolidateConfirmedCatalogAndCardioSplit(in modelContext: ModelContext) throws {
-        let hasSessionsEntity = modelContext.container.schema.entities.contains {
-            $0.name == String(describing: WorkoutSession.self)
-        }
-        if hasSessionsEntity {
+        let entityNames = Set(modelContext.container.schema.entities.map(\.name))
+        if entityNames.contains(String(describing: WorkoutSession.self)) {
             let hasInProgress = try modelContext.fetch(FetchDescriptor<WorkoutSession>())
                 .contains { $0.status == .inProgress }
             if hasInProgress { return }
@@ -661,10 +688,7 @@ enum ExerciseCatalogService {
 
         // 1. 引体向上 duplicate consolidation (C633E59A -> 4FD39257)
         if let primaryPullUp = byID[primaryPullUpID], let duplicatePullUp = byID[duplicatePullUpID] {
-            let hasTemplatesEntity = modelContext.container.schema.entities.contains {
-                $0.name == String(describing: TemplateExercise.self)
-            }
-            if hasTemplatesEntity {
+            if entityNames.contains(String(describing: TemplateExercise.self)) {
                 let templateItems = try modelContext.fetch(FetchDescriptor<TemplateExercise>())
                 for item in templateItems where item.exerciseID == duplicatePullUp.id {
                     let alreadyHasPrimary = templateItems.contains {
@@ -695,13 +719,18 @@ enum ExerciseCatalogService {
             }
         }
 
-        // 3. Split legacy combined "轻松单车／椭圆机" (B14AEC6E) into standalone 单车有氧 & 椭圆机
+        // 3. Split legacy combined "轻松单车／椭圆机" (B14AEC6E) into standalone 室内单车骑行 & 椭圆机
         if let combinedCardio = byID[legacyCombinedCardioID] {
-            let bikeNameKey = normalizedName("单车有氧")
-            if !exercises.contains(where: { $0.id == indoorBikeExerciseID || normalizedName($0.name) == bikeNameKey }) {
+            let bikeNameKey = normalizedName(indoorBikeCanonicalName)
+            let legacyBikeNameKey = normalizedName("单车有氧")
+            if !exercises.contains(where: {
+                $0.id == indoorBikeExerciseID
+                    || normalizedName($0.name) == bikeNameKey
+                    || normalizedName($0.name) == legacyBikeNameKey
+            }) {
                 modelContext.insert(Exercise(
                     id: indoorBikeExerciseID,
-                    name: "单车有氧",
+                    name: indoorBikeCanonicalName,
                     muscleGroup: "心肺",
                     equipment: "固定单车",
                     isBuiltIn: false,
@@ -731,6 +760,56 @@ enum ExerciseCatalogService {
             if trimmed.isEmpty || trimmed == "未记录" {
                 exercise.equipment = "哑铃"
                 exercise.updatedAt = .now
+            }
+        }
+
+        // 5. Rename confirmed indoor-bike exercise and allowlisted records to 室内单车骑行 (REQ-20261201-214621)
+        if let existingBike = byID[indoorBikeExerciseID], existingBike.name == "单车有氧" {
+            existingBike.name = indoorBikeCanonicalName
+            existingBike.updatedAt = .now
+        }
+        if entityNames.contains(String(describing: WorkoutSession.self)) {
+            let sessions = try modelContext.fetch(FetchDescriptor<WorkoutSession>())
+            for session in sessions {
+                if let rule = confirmedIndoorBikeSessionRenames[session.id], session.templateName == rule.from {
+                    session.templateName = rule.to
+                }
+            }
+        }
+        if entityNames.contains(String(describing: SessionExercise.self)) {
+            let sessionExercises = try modelContext.fetch(FetchDescriptor<SessionExercise>())
+            for item in sessionExercises {
+                if let rule = confirmedIndoorBikeSessionExerciseRenames[item.id], item.exerciseName == rule.from {
+                    item.exerciseName = rule.to
+                }
+            }
+        }
+        if entityNames.contains(String(describing: ScheduledWorkout.self)) {
+            let schedules = try modelContext.fetch(FetchDescriptor<ScheduledWorkout>())
+            for schedule in schedules {
+                guard let rule = confirmedIndoorBikeScheduleRenames[schedule.id] else { continue }
+                let willRenameTitle = schedule.templateName == rule.fromTitle
+                var snapshot = schedule.planSnapshot
+                let willRenameSnapshot = snapshot.count == 1 && snapshot[0].exerciseName == rule.fromExercise
+                guard willRenameTitle || willRenameSnapshot else { continue }
+                let capture = try ConfirmedTrainingPlanService.captureScheduleAdjustment(schedule, in: modelContext)
+                if willRenameTitle {
+                    schedule.templateName = rule.toTitle
+                }
+                if willRenameSnapshot {
+                    snapshot[0].exerciseName = rule.toExercise
+                    schedule.planSnapshot = snapshot
+                }
+                try ConfirmedTrainingPlanService.appendScheduleAdjustment(schedule, capture: capture, kind: "rename", in: modelContext)
+                schedule.updatedAt = .now
+            }
+        }
+        if entityNames.contains(String(describing: WorkoutTemplate.self)) {
+            let templates = try modelContext.fetch(FetchDescriptor<WorkoutTemplate>())
+            for template in templates {
+                if let rule = confirmedIndoorBikeTemplateRenames[template.id], template.name == rule.from {
+                    template.name = rule.to
+                }
             }
         }
     }

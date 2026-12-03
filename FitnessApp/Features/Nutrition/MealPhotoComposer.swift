@@ -66,11 +66,9 @@ struct MealPhotoComposer: View {
                     if isLoading { ProgressView("正在读取所选照片…") }
                     if !mode.isAppending { mealFields }
                     else {
-                        Text("追加到这一餐，原用餐时间、餐次与营养保持不变。还可添加 \(mode.capacity - photos.count) 张。")
-                            .font(.subheadline).foregroundStyle(AppTheme.secondaryText)
+                        Text("追加到这一餐，还可添加 \(mode.capacity - photos.count) 张。")
+                            .font(AppTheme.Typography.bodyRegular).foregroundStyle(AppTheme.secondaryText)
                     }
-                    Label("离线保存 · 不自动上传", systemImage: "lock.shield")
-                        .font(.caption).foregroundStyle(AppTheme.secondaryText)
                 }.padding(20)
             }
             .sprintPage()

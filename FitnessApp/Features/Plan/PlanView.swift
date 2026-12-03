@@ -536,7 +536,7 @@ private struct TrainingSetupView: View {
                 }
             }
         } message: {
-            Text("历史训练不会被删除，尚未开始的未来安排会同步移除。")
+            Text("尚未开始的未来安排会同步移除。")
         }
         .alert("删除这个动作？", isPresented: Binding(
             get: { pendingDeleteExercise != nil },
@@ -550,7 +550,7 @@ private struct TrainingSetupView: View {
                 pendingDeleteExercise = nil
             }
         } message: {
-            Text("动作会从搜索和新计划中移除，但历史训练记录仍会完整保留；之后可在已删除动作中恢复。")
+            Text("移除后可在已归档动作中恢复。")
         }
         .alert("操作未完成", isPresented: Binding(
             get: { operationErrorMessage != nil },
@@ -569,8 +569,7 @@ private struct TrainingSetupView: View {
             modeButton("动作库", value: 2)
         }
         .padding(4)
-        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 13))
-        .overlay(RoundedRectangle(cornerRadius: 13).stroke(AppTheme.line, lineWidth: 1))
+        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
     }
 
     private func modeButton(_ title: String, value: Int) -> some View {
@@ -580,11 +579,11 @@ private struct TrainingSetupView: View {
             }
         } label: {
             Text(title)
-                .font(.subheadline.bold())
-                .foregroundStyle(selectedMode == value ? .black : AppTheme.secondaryText)
+                .font(AppTheme.Typography.body)
+                .foregroundStyle(selectedMode == value ? AppTheme.ink : AppTheme.secondaryText)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 44)
-                .background(selectedMode == value ? AppTheme.accent : .clear, in: RoundedRectangle(cornerRadius: 10))
+                .background(selectedMode == value ? AppTheme.accent : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
     }
 
@@ -602,14 +601,14 @@ private struct TrainingSetupView: View {
                     .frame(width: 40, height: 44)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(template.name)
-                        .font(.headline).foregroundStyle(AppTheme.ink)
+                        .font(AppTheme.Typography.sectionTitle).foregroundStyle(AppTheme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("\(items.count) 个动作 · \(items.reduce(0) { $0 + $1.targetSets }) 个工作组")
-                        .font(.caption).foregroundStyle(AppTheme.secondaryText)
+                        .font(AppTheme.Typography.caption).foregroundStyle(AppTheme.secondaryText)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.bold)).foregroundStyle(AppTheme.secondaryText)
+                    .font(AppTheme.Typography.caption.weight(.bold)).foregroundStyle(AppTheme.secondaryText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardSurface(padding: 16, cornerRadius: 12)
@@ -621,12 +620,6 @@ private struct TrainingSetupView: View {
         VStack(alignment: .leading, spacing: 12) {
             SprintPageHeader(title: setupTitle, icon: selectedMode == 2 ? "dumbbell" : "calendar")
             modePicker
-            if selectedMode == 1 {
-                Text("模板由你手动安排，不会自动生成日程")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(AppTheme.secondaryText)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
         }
     }
 
@@ -643,18 +636,11 @@ private struct TrainingSetupView: View {
         let grouped = groupedExercises(from: visible)
         let performanceByExerciseID = latestPerformanceByExerciseID()
         return VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(AppTheme.secondaryText)
-                TextField("搜索动作…", text: $searchText)
-                    .textInputAutocapitalization(.never)
-                    .foregroundStyle(AppTheme.ink)
-                    .accessibilityIdentifier("exercise-library-search")
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 46)
-            .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 13))
-            .overlay(RoundedRectangle(cornerRadius: 13).stroke(AppTheme.line, lineWidth: 1))
+            SprintSearchBar(
+                placeholder: "搜索动作…",
+                text: $searchText,
+                accessibilityIdentifier: "exercise-library-search"
+            )
 
             VStack(alignment: .leading, spacing: 12) {
                 muscleFilterRow(
@@ -690,7 +676,7 @@ private struct TrainingSetupView: View {
                     showArchivedExercises ? "返回可用动作" : "查看已归档动作",
                     systemImage: showArchivedExercises ? "arrow.uturn.backward" : "archivebox"
                 )
-                .font(.caption.bold())
+                .font(AppTheme.Typography.caption.weight(.semibold))
                 .foregroundStyle(showArchivedExercises ? AppTheme.ink : AppTheme.secondaryText)
             }
 
@@ -717,23 +703,15 @@ private struct TrainingSetupView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(title)
-                .font(.caption2.bold())
+                .font(AppTheme.Typography.caption.weight(.semibold))
                 .foregroundStyle(AppTheme.secondaryText)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(groups, id: \.self) { group in
-                        Button(group) {
+                        SprintFilterChip(title: group, isSelected: selectedGroup == group) {
                             onSelect(group)
                         }
-                        .font(.caption.bold())
-                        .foregroundStyle(selectedGroup == group ? .black : AppTheme.secondaryText)
-                        .padding(.horizontal, 15)
-                        .padding(.vertical, 8)
-                        .background(
-                            selectedGroup == group ? AppTheme.accent : AppTheme.surface,
-                            in: Capsule()
-                        )
                         .accessibilityIdentifier("\(accessibilityPrefix)-\(group)")
                     }
                 }
@@ -742,17 +720,23 @@ private struct TrainingSetupView: View {
     }
 
     private func exerciseRow(_ exercise: Exercise, latest: ExerciseLatestPerformance?) -> some View {
+        let artwork = ExerciseArtworkView(
+            exerciseID: exercise.id,
+            name: exercise.name,
+            size: 48
+        )
+
         let label = VStack(alignment: .leading, spacing: 4) {
                 Text(exercise.displayName)
-                    .font(.subheadline.bold())
+                    .font(AppTheme.Typography.body)
                     .foregroundStyle(AppTheme.ink)
                     .accessibilityIdentifier("exercise-name-\(exercise.name)")
                 Text(latest?.dateText ?? "还没有训练记录")
-                    .font(.caption2)
+                    .font(AppTheme.Typography.caption)
                     .foregroundStyle(AppTheme.secondaryText)
                 if let summary = ExerciseCatalogService.muscleSummary(for: exercise) {
                     Text(summary)
-                        .font(.caption2)
+                        .font(AppTheme.Typography.caption)
                         .foregroundStyle(AppTheme.secondaryText)
                 }
             }
@@ -794,13 +778,14 @@ private struct TrainingSetupView: View {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top, spacing: 12) {
+                        artwork
                         label.frame(maxWidth: .infinity, alignment: .leading)
                         actions.frame(minWidth: 44, minHeight: 44)
                     }
                     if let latest {
                         HStack(spacing: 12) {
                             Text("\(Int(latest.volume).formatted()) \(latest.unit)")
-                                .font(.caption.bold().monospacedDigit())
+                                .font(AppTheme.Typography.caption.weight(.semibold))
                                 .foregroundStyle(AppTheme.secondaryText)
                             Text(latest.feelingEmoji)
                                 .font(.title3)
@@ -809,12 +794,13 @@ private struct TrainingSetupView: View {
                     }
                 }
             } else {
-                HStack(spacing: 13) {
+                HStack(spacing: 12) {
+                    artwork
                     label
                     Spacer()
                     if let latest {
                         Text("\(Int(latest.volume).formatted()) \(latest.unit)")
-                            .font(.caption.bold().monospacedDigit())
+                            .font(AppTheme.Typography.caption.weight(.semibold))
                             .foregroundStyle(AppTheme.secondaryText)
                         Text(latest.feelingEmoji)
                             .font(.title3)
@@ -1020,8 +1006,6 @@ struct TemplateEditorView: View {
                     .disabled(!hasAvailableExercises)
                 } header: {
                     Text("动作与目标")
-                } footer: {
-                    Text("完成全部计划组数后，已有动作会沿用本次完成的工作组、次数与重量；提前结束不会缩减原模板组数，历史记录仍保留当时的独立快照。")
                 }
             }
             .scrollContentBackground(.hidden)

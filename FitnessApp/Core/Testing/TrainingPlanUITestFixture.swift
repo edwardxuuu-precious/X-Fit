@@ -6,6 +6,11 @@ import SwiftData
 enum TrainingPlanUITestFixture {
     static func prepare(in context: ModelContext) throws {
         if CloudSyncRuntime.isUITesting, !CloudSyncRuntime.usesPersistentUITestStore,
+           CommandLine.arguments.contains("--ui-testing-early-shift") {
+            try prepareEarlyShift(in: context)
+            return
+        }
+        if CloudSyncRuntime.isUITesting, !CloudSyncRuntime.usesPersistentUITestStore,
            CommandLine.arguments.contains("--ui-testing-editable-plan") {
             try prepareEditablePlan(in: context)
             return
@@ -669,6 +674,94 @@ enum TrainingPlanUITestFixture {
         }
         try context.save()
         TrainingDateSelection.shared.select(localDay: localDay)
+    }
+
+    private static func prepareEarlyShift(in context: ModelContext) throws {
+        let strengthID = UUID(uuidString: "E0120100-2026-4121-8000-000000000002")!
+        guard try context.fetch(FetchDescriptor<ScheduledWorkout>()).allSatisfy({ $0.id != strengthID }) else { return }
+        for row in try context.fetch(FetchDescriptor<SetLog>()) { context.delete(row) }
+        for row in try context.fetch(FetchDescriptor<SessionExercise>()) { context.delete(row) }
+        for row in try context.fetch(FetchDescriptor<WorkoutSession>()) { context.delete(row) }
+        for row in try context.fetch(FetchDescriptor<JumpRopeEntry>()) { context.delete(row) }
+        for row in try context.fetch(FetchDescriptor<ScheduledWorkout>()) { context.delete(row) }
+
+        let today = Date.now.startOfDay
+        let tomorrow = today.addingDays(1)
+        let dayAfter = today.addingDays(2)
+
+        let bike = Exercise(name: "固定单车", muscleGroup: "心肺", equipment: "固定单车", volumeUnit: .second)
+        let back = Exercise(name: "高位下拉", muscleGroup: "背部", equipment: "器械", volumeUnit: .kilogram)
+        let elliptical = Exercise(name: "椭圆机", muscleGroup: "心肺", equipment: "椭圆机", volumeUnit: .second)
+        [bike, back, elliptical].forEach(context.insert)
+
+        let todayCardio = ScheduledWorkout(
+            id: UUID(uuidString: "E0120100-2026-4121-8000-000000000001")!,
+            templateID: UUID(),
+            templateName: "单车有氧 · 30分钟",
+            plannedDate: MealLocalDay.date(TrainingLocalDate.key(today)) ?? today,
+            isManuallyScheduled: true,
+            planSnapshot: [
+                ScheduledWorkoutExerciseSnapshot(
+                    exerciseID: bike.id, exerciseName: bike.name, muscleGroup: "心肺",
+                    equipment: bike.equipment, exerciseNotes: "", referenceURL: "", volumeUnit: .second,
+                    order: 0, targetSets: 1, minReps: 1_800, maxReps: 1_800, targetWeight: 0, restSeconds: 0,
+                    plannedSets: [WorkoutSetPlan(weight: 0, reps: 1_800, actualDefaultPolicy: .blank)],
+                    planPattern: .fixed, patternSource: .exerciseOverride
+                )
+            ]
+        )
+        todayCardio.plannedLocalDay = TrainingLocalDate.key(today)
+        todayCardio.plannedTimeZoneIdentifier = TimeZone.current.identifier
+
+        let strengthTemplate = WorkoutTemplate(name: "背部专项＋二头", weekday: tomorrow.weekdayNumber, isActive: false, isOneOff: true)
+        context.insert(strengthTemplate)
+        let setPlan = WorkoutSetPlan(weight: 40, reps: 10)
+        let strengthItem = TemplateExercise(
+            templateID: strengthTemplate.id, exerciseID: back.id, order: 0,
+            targetSets: 1, minReps: 10, maxReps: 10, targetWeight: 40, restSeconds: 90,
+            plannedSets: [setPlan], planPattern: .fixed, patternSource: .exerciseOverride
+        )
+        context.insert(strengthItem)
+        let tomorrowStrength = ScheduledWorkout(
+            id: strengthID,
+            templateID: strengthTemplate.id,
+            templateName: strengthTemplate.name,
+            plannedDate: MealLocalDay.date(TrainingLocalDate.key(tomorrow)) ?? tomorrow,
+            isManuallyScheduled: true,
+            planSnapshot: [
+                ScheduledWorkoutExerciseSnapshot(
+                    id: strengthItem.id, exerciseID: back.id, exerciseName: back.name, muscleGroup: "背部",
+                    equipment: back.equipment, exerciseNotes: "", referenceURL: "", volumeUnit: .kilogram,
+                    order: 0, targetSets: 1, minReps: 10, maxReps: 10, targetWeight: 40, restSeconds: 90,
+                    plannedSets: [setPlan], planPattern: .fixed, patternSource: .exerciseOverride
+                )
+            ]
+        )
+        tomorrowStrength.plannedLocalDay = TrainingLocalDate.key(tomorrow)
+        tomorrowStrength.plannedTimeZoneIdentifier = TimeZone.current.identifier
+
+        let dayAfterCardio = ScheduledWorkout(
+            id: UUID(uuidString: "E0120100-2026-4121-8000-000000000003")!,
+            templateID: UUID(),
+            templateName: "椭圆机 · 30分钟",
+            plannedDate: MealLocalDay.date(TrainingLocalDate.key(dayAfter)) ?? dayAfter,
+            isManuallyScheduled: true,
+            planSnapshot: [
+                ScheduledWorkoutExerciseSnapshot(
+                    exerciseID: elliptical.id, exerciseName: elliptical.name, muscleGroup: "心肺",
+                    equipment: elliptical.equipment, exerciseNotes: "", referenceURL: "", volumeUnit: .second,
+                    order: 0, targetSets: 1, minReps: 1_800, maxReps: 1_800, targetWeight: 0, restSeconds: 0,
+                    plannedSets: [WorkoutSetPlan(weight: 0, reps: 1_800, actualDefaultPolicy: .blank)],
+                    planPattern: .fixed, patternSource: .exerciseOverride
+                )
+            ]
+        )
+        dayAfterCardio.plannedLocalDay = TrainingLocalDate.key(dayAfter)
+        dayAfterCardio.plannedTimeZoneIdentifier = TimeZone.current.identifier
+
+        [todayCardio, tomorrowStrength, dayAfterCardio].forEach(context.insert)
+        try context.save()
+        TrainingDateSelection.shared.select(localDay: TrainingLocalDate.key(today))
     }
 }
 #endif

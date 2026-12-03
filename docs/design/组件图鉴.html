@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PeakEra UI 组件与字体图鉴</title>
+  <style>
+    :root {
+      --bg: #FFFFFF;
+      --surface: #F4F6F8;
+      --elevated: #EAEFF3;
+      --line: #E2E7EC;
+      --ink: #111518;
+      --secondary: #5E6670;
+      --accent: #C5F442;
+      --completed: #0D7A52;
+      --orange: #D95D16;
+      --danger: #DC2626;
+      --danger-soft: rgba(220, 38, 38, 0.09);
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font);
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.45;
+    }
+    .page {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 40px 24px 72px;
+    }
+    .hero {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 36px;
+    }
+    .eyebrow {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--secondary);
+      letter-spacing: 0.02em;
+      margin-bottom: 6px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 0;
+      font-size: 15px;
+      color: var(--secondary);
+    }
+    .badge-hero {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: var(--accent);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    section {
+      margin-top: 36px;
+    }
+    .sec-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 14px;
+    }
+    .sec-head h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 600;
+    }
+    .sec-head span {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--secondary);
+    }
+    .card {
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .swatches {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+      gap: 12px;
+    }
+    .swatch {
+      border-radius: 14px;
+      padding: 14px;
+      min-height: 76px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+    .swatch strong { font-size: 13px; font-weight: 600; }
+    .swatch span { font-size: 12px; opacity: 0.78; margin-top: 2px; }
+    .type-list { display: flex; flex-direction: column; }
+    .type-row {
+      padding: 14px 0;
+      border-bottom: 0.5px solid var(--line);
+    }
+    .type-row:first-child { padding-top: 0; }
+    .type-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .type-meta {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--secondary);
+      margin-bottom: 4px;
+    }
+    .t-l1 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+    .t-l2 { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
+    .t-l3 { font-size: 17px; font-weight: 600; }
+    .t-l4 { font-size: 15px; font-weight: 600; }
+    .t-l5 { font-size: 13px; font-weight: 500; color: var(--secondary); }
+    .t-l6 { font-size: 12px; font-weight: 500; color: var(--secondary); }
+    .search-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      border-radius: 999px;
+      padding: 0 14px;
+      height: 44px;
+      max-width: 440px;
+    }
+    .search-bar input {
+      border: 0;
+      background: transparent;
+      outline: none;
+      font-family: var(--font);
+      font-size: 15px;
+      color: var(--ink);
+      width: 100%;
+    }
+    .search-bar button {
+      border: 0;
+      background: transparent;
+      color: var(--secondary);
+      font-size: 16px;
+      cursor: pointer;
+      display: none;
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .chip {
+      border: 0;
+      background: var(--surface);
+      color: var(--secondary);
+      border-radius: 999px;
+      padding: 8px 16px;
+      min-height: 36px;
+      font-family: var(--font);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--accent);
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .btn {
+      border: 0;
+      font-family: var(--font);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 0 18px;
+    }
+    .btn-primary {
+      background: var(--ink);
+      color: #FFFFFF;
+      border-radius: 15px;
+      height: 54px;
+    }
+    .btn-action {
+      background: var(--ink);
+      color: #FFFFFF;
+      border-radius: 15px;
+      height: 54px;
+      justify-content: space-between;
+      padding: 0 14px 0 10px;
+    }
+    .btn-action .lime-pill {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: var(--ink);
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 14px;
+      height: 48px;
+    }
+    .btn-destructive {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-radius: 14px;
+      height: 48px;
+    }
+    .badges {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .icon-badge {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .registry {
+      background: var(--surface);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .reg-row {
+      display: grid;
+      grid-template-columns: 76px 180px 1fr 200px;
+      gap: 12px;
+      padding: 14px 18px;
+      border-bottom: 0.5px solid var(--line);
+      font-size: 13px;
+      align-items: baseline;
+    }
+    .reg-row:last-child { border-bottom: 0; }
+    .reg-id { font-weight: 700; }
+    .reg-title { font-weight: 600; }
+    .reg-reason { color: var(--secondary); }
+    .reg-file { font-size: 12px; color: var(--secondary); text-align: right; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    @media (max-width: 720px) {
+      .reg-row { grid-template-columns: 1fr; gap: 4px; }
+      .reg-file { text-align: left; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <div>
+        <div class="eyebrow">PeakEra Design System · 单一真源（AppTheme.swift）</div>
+        <h1>UI 组件与字体图鉴</h1>
+        <p class="subtitle">Carbon &amp; Volt · 纯白无框轻层 · 6 级直体等宽字阶 · 6 项专门组件白名单</p>
+      </div>
+      <div class="badge-hero" aria-hidden="true">PE</div>
+    </header>
+
+    <section>
+      <div class="sec-head">
+        <h2>色彩 Token</h2>
+        <span>禁用发虚浅黄绿与嵌套灰框线</span>
+      </div>
+      <div class="swatches">
+        <div class="swatch" style="background:#FFFFFF; box-shadow: inset 0 0 0 0.5px #E2E7EC;"><strong>Background</strong><span>#FFFFFF</span></div>
+        <div class="swatch" style="background:#F4F6F8;"><strong>Surface</strong><span>#F4F6F8</span></div>
+        <div class="swatch" style="background:#EAEFF3;"><strong>Elevated</strong><span>#EAEFF3</span></div>
+        <div class="swatch" style="background:#111518; color:#FFF;"><strong>Ink</strong><span>#111518</span></div>
+        <div class="swatch" style="background:#C5F442;"><strong>Volt Accent</strong><span>#C5F442</span></div>
+        <div class="swatch" style="background:#5E6670; color:#FFF;"><strong>Secondary</strong><span>#5E6670</span></div>
+        <div class="swatch" style="background:#0D7A52; color:#FFF;"><strong>Completed</strong><span>#0D7A52</span></div>
+        <div class="swatch" style="background:#D95D16; color:#FFF;"><strong>Warning</strong><span>#D95D16</span></div>
+        <div class="swatch" style="background:#DC2626; color:#FFF;"><strong>Danger</strong><span>#DC2626</span></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="sec-head">
+        <h2>6 级直体等宽字阶（AppTheme.Typography）</h2>
+        <span>SF Pro / PingFang SC · 最小 12pt · 非斜体</span>
+      </div>
+      <div class="card type-list">
+        <div class="type-row">
+          <div class="type-meta">L1 · heroMetric · .title Bold · tabular</div>
+          <div class="t-l1">24 组 · 12,480 kg</div>
+        </div>
+        <div class="type-row">
+          <div class="type-meta">L2 · pageTitle · .title2 Bold</div>
+          <div class="t-l2">调整训练日期</div>
+        </div>
+        <div class="type-row">
+          <div class="type-meta">L3 · sectionTitle · .headline Semibold</div>
+          <div class="t-l3">肩部专项 · 6 个动作</div>
+        </div>
+        <div class="type-row">
+          <div class="type-meta">L4 · body / bodyRegular · .subheadline Semibold / Regular</div>
+          <div class="t-l4">固定器械侧平举 · 4 组 × 12 次</div>
+        </div>
+        <div class="type-row">
+          <div class="type-meta">L5 · subheadline · .footnote Medium</div>
+          <div class="t-l5">肩中束 · 固定器械 · 休息 90 秒</div>
+        </div>
+        <div class="type-row">
+          <div class="type-meta">L6 · caption · .caption Medium · tabular（下限 12pt）</div>
+          <div class="t-l6">12月03日 周四 · 上次 25 kg × 12</div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="sec-head">
+        <h2>公共搜索栏与筛选胶囊</h2>
+        <span>SprintSearchBar / SprintBufferedSearchBar / SprintFilterChip</span>
+      </div>
+      <div class="search-bar">
+        <span style="color:var(--secondary)">⌕</span>
+        <input id="q" type="text" placeholder="搜索动作或肌群…" />
+        <button id="clr" type="button" aria-label="清除搜索">✕</button>
+      </div>
+      <div class="chips" id="chips">
+        <button class="chip" data-chip="全部">全部</button>
+        <button class="chip" data-chip="胸部">胸部</button>
+        <button class="chip" data-chip="背部">背部</button>
+        <button class="chip active" data-chip="肩部">肩部</button>
+        <button class="chip" data-chip="手臂">手臂</button>
+        <button class="chip" data-chip="腿部">腿部</button>
+      </div>
+    </section>
+
+    <section>
+      <div class="sec-head">
+        <h2>4 级无框按钮体系</h2>
+        <span>全面禁用 .bordered / .borderedProminent</span>
+      </div>
+      <div class="btn-grid">
+        <button class="btn btn-primary" type="button">L1 · SprintPrimary（确认调整）</button>
+        <button class="btn btn-action" type="button">
+          <span style="display:inline-flex;align-items:center;gap:12px;">
+            <span class="lime-pill">▶</span>
+            <span>L1b · SprintAction（开始训练）</span>
+          </span>
+          <span style="opacity:.8">›</span>
+        </button>
+        <button class="btn btn-secondary" type="button">L2 · SprintSecondary（编辑辅助重量）</button>
+        <button class="btn btn-destructive" type="button">L3 · SprintDestructive（删除这条记录）</button>
+      </div>
+    </section>
+
+    <section>
+      <div class="sec-head">
+        <h2>无框卡片与语义图标徽章</h2>
+        <span>CardSurface · SprintIconBadge（0 灰框线）</span>
+      </div>
+      <div class="card">
+        <div class="badges">
+          <div class="icon-badge" style="background:#C5F442; color:#111518;">●</div>
+          <div class="icon-badge" style="background:#111518; color:#C5F442;">◆</div>
+          <div class="icon-badge" style="background:#EAEFF3; color:#111518;">▲</div>
+          <div class="icon-badge" style="background:#FFFFFF; color:#0D7A52;">✓</div>
+        </div>
+        <div class="t-l5">中性容器统一采用 <code>#F4F6F8</code> 实色软底区分层级，取消灰线描边；仅卡片内部分隔线与周行横线保留 <code>0.5pt #E2E7EC</code>。</div>
+      </div>
+    </section>
+
+    <section>
+      <div class="sec-head">
+        <h2>专门组件白名单（DesignSystemSpecializedRegistry）</h2>
+        <span>6 项显式登记例外</span>
+      </div>
+      <div class="registry">
+        <div class="reg-row"><div class="reg-id">TR-01</div><div class="reg-title">训练首页动感英雄区</div><div class="reg-reason">保留首屏 Kinetic 品牌氛围与周日历动感胶囊</div><div class="reg-file">EditorialHomeViews.swift</div></div>
+        <div class="reg-row"><div class="reg-id">TR-06</div><div class="reg-title">日程感知调期月历</div><div class="reg-reason">纯白无框周行网格、单一亮绿圆选中态与互换对照卡</div><div class="reg-file">ScheduleView.swift</div></div>
+        <div class="reg-row"><div class="reg-id">TR-10</div><div class="reg-title">互换双列结果卡</div><div class="reg-reason">两天并排互换预览与独立日期签布局</div><div class="reg-file">ScheduledPlanEditor.swift</div></div>
+        <div class="reg-row"><div class="reg-id">TR-14</div><div class="reg-title">进行中训练组表</div><div class="reg-reason">健身房高频大触控完成圈、快速加减组与计时条</div><div class="reg-file">ActiveWorkoutView.swift</div></div>
+        <div class="reg-row"><div class="reg-id">ART</div><div class="reg-title">动作精确图示</div><div class="reg-reason">按 UUID + 完整原名精确绑定离线插图资源</div><div class="reg-file">ExerciseArtworkView.swift</div></div>
+        <div class="reg-row"><div class="reg-id">MAP</div><div class="reg-title">300×600 解剖肌群图</div><div class="reg-reason">矢量解剖路径同步承担渲染与点击命中判定</div><div class="reg-file">MuscleSelectionView.swift</div></div>
+      </div>
+    </section>
+  </main>
+  <script>
+    const q = document.getElementById('q');
+    const clr = document.getElementById('clr');
+    q.addEventListener('input', () => { clr.style.display = q.value ? 'inline-block' : 'none'; });
+    clr.addEventListener('click', () => { q.value = ''; clr.style.display = 'none'; q.focus(); });
+    document.getElementById('chips').addEventListener('click', (e) => {
+      const btn = e.target.closest('.chip');
+      if (!btn) return;
+      document.querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  </script>
+</body>
+</html>

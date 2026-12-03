@@ -483,7 +483,8 @@ final class ConfirmedTrainingPlanTests: XCTestCase {
 
     func testStartUsesCompatibleHistoryWithoutChangingBlankPlanAndPublicBackupRestoresBothGenerations() throws {
         let store = try container(), context = store.mainContext
-        let input = try packet(in: context)
+        var input = try packet(in: context)
+        input.snapshot.strengthWorkouts[0].exercises[0].note = "不力竭；疼痛则停止"
         let exerciseID = try XCTUnwrap(input.snapshot.strengthWorkouts.first?.exercises.first?.catalogExerciseID)
         let history = WorkoutSession(templateName: "已完成历史", plannedDate: FatLossCalendar.date(2026, 10, 5),
             startedAt: FatLossCalendar.date(2026, 10, 5), completedAt: FatLossCalendar.date(2026, 10, 5).addingTimeInterval(3600),
@@ -555,6 +556,36 @@ final class ConfirmedTrainingPlanTests: XCTestCase {
         XCTAssertEqual(restoredHistory.map(\.prTestRIR), [nil, 2, nil, nil])
         XCTAssertEqual(try DataExportService.importBackup(data, into: restored).imported, 0)
         XCTAssertEqual(try DataExportService.preview(data).sessions, 2)
+    }
+
+    func testStartRespectsExplicitBlankWeightNoteInConfirmedProgramEvenWithHistory() throws {
+        let store = try container(), context = store.mainContext
+        let input = try packet(in: context)
+        let exerciseID = try XCTUnwrap(input.snapshot.strengthWorkouts.first?.exercises.first?.catalogExerciseID)
+        let history = WorkoutSession(templateName: "已完成历史", plannedDate: FatLossCalendar.date(2026, 10, 5),
+            startedAt: FatLossCalendar.date(2026, 10, 5), completedAt: FatLossCalendar.date(2026, 10, 5).addingTimeInterval(3600),
+            status: .completed)
+        let historicalExercise = SessionExercise(sessionID: history.id, exerciseID: exerciseID, exerciseName: "测试推胸",
+            order: 0, targetSets: 2, minReps: 8, maxReps: 12, targetWeight: 25, restSeconds: 180,
+            muscleGroup: "胸部", equipmentSnapshot: "测试器械")
+        context.insert(history); context.insert(historicalExercise)
+        for number in 1...2 {
+            context.insert(SetLog(sessionID: history.id, sessionExerciseID: historicalExercise.id,
+                exerciseID: exerciseID, setNumber: number, targetWeight: 25, targetReps: 12,
+                actualWeight: 25, actualReps: 12, isCompleted: true, completedAt: history.completedAt))
+        }
+        try context.save()
+        let imported = try ConfirmedTrainingPlanService.apply(
+            expectedPreview: ConfirmedTrainingPlanService.preview(input, in: context), in: context)
+        let schedule = try XCTUnwrap(context.fetch(FetchDescriptor<ScheduledWorkout>()).first {
+            $0.id == imported.readback.scheduleIDs.first
+        })
+        let sessionID = try WorkoutService.start(schedule: schedule, in: context)
+        let startedLogs = try context.fetch(FetchDescriptor<SetLog>()).filter { $0.sessionID == sessionID }
+            .sorted { $0.setNumber < $1.setNumber }
+        XCTAssertEqual(startedLogs.map(\.actualWeight), [0, 0])
+        XCTAssertEqual(startedLogs.map(\.actualReps), [8, 10])
+        XCTAssertTrue(startedLogs.allSatisfy { $0.actualEntrySource == .blank && $0.isActualWeightBlank && $0.sourceHistorySetID == nil })
     }
 
     func testPublicRestorePreservesExactScheduledInstantNotOnlyDisplayedDay() throws {
@@ -1209,8 +1240,21 @@ extension ConfirmedTrainingPlanTests {
         let schedule = try XCTUnwrap(context.fetch(FetchDescriptor<ScheduledWorkout>()).first { $0.id == input.id })
         _ = try WorkoutService.start(schedule: schedule, in: context)
         let logs = try context.fetch(FetchDescriptor<SetLog>())
+        let sessionExercisesByID = Dictionary(
+            try context.fetch(FetchDescriptor<SessionExercise>()).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         XCTAssertEqual(logs.count, 20)
-        XCTAssertTrue(logs.allSatisfy { !$0.isCompleted && $0.actualReps == $0.targetReps && ($0.targetWeight == 0 ? $0.isActualWeightBlank : $0.actualWeight == $0.targetWeight) && $0.rir == nil })
+        XCTAssertTrue(logs.allSatisfy { log in
+            let unit = sessionExercisesByID[log.sessionExerciseID]?.volumeUnit ?? .kilogram
+            let loadMatches = unit.recordsNumericLoad && log.targetWeight == 0
+                ? log.isActualWeightBlank
+                : (!log.isActualWeightBlank && log.actualWeight == log.targetWeight)
+            return !log.isCompleted && log.actualReps == log.targetReps && loadMatches && log.rir == nil
+        })
+        let countLogs = logs.filter { sessionExercisesByID[$0.sessionExerciseID]?.volumeUnit == .count }
+        XCTAssertEqual(countLogs.count, 3)
+        XCTAssertTrue(countLogs.allSatisfy { $0.actualEntrySource == .plan && !$0.isActualWeightBlank && $0.actualReps == 6 })
         XCTAssertEqual(logs.filter { $0.targetWeight == 15 }.count, 7)
         let activeExercise = try XCTUnwrap(context.fetch(FetchDescriptor<SessionExercise>()).first)
         try WorkoutService.restorePlanDefaults(for: activeExercise, in: context)

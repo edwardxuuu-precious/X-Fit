@@ -351,20 +351,24 @@ struct ScheduledPlanEditor: View {
         }
     }
 
-    private func cardioSymbol(for name: String) -> String {
+    static func cardioSymbol(for name: String) -> String {
         if name.contains("椭圆") { return "figure.elliptical" }
         if name.contains("跑") || name.contains("爬坡") || name.contains("走") { return "figure.run" }
+        if name.contains("单车") { return "figure.indoor.cycle" }
         if name.contains("户外") || name.contains("骑行") { return "figure.outdoor.cycle" }
         return CardioWorkoutPresentation.symbol(name: name, muscle: "有氧", equipment: "", unit: .second) ?? "figure.indoor.cycle"
     }
 
-    private func cardioSubtitle(for name: String) -> String {
+    static func cardioSubtitle(for name: String) -> String {
         if name.contains("椭圆") { return "低冲击全身有氧 · 关节友好" }
         if name.contains("跑") || name.contains("爬坡") || name.contains("走") { return "坡度有氧 · 持续燃脂与下肢耐力" }
-        if name.contains("户外") || name.contains("骑行") { return "户外耐力骑行 · 同步心率与距离" }
         if name.contains("单车") { return "室内固定单车 · 稳定心率与阻力控制" }
+        if name.contains("户外") || name.contains("骑行") { return "户外耐力骑行 · 同步心率与距离" }
         return "常规有氧训练"
     }
+
+    private func cardioSymbol(for name: String) -> String { Self.cardioSymbol(for: name) }
+    private func cardioSubtitle(for name: String) -> String { Self.cardioSubtitle(for: name) }
 
     private func exerciseSubtitle(_ input: DailyPlanExerciseInput, equipment: String?) -> String {
         let count = "\(input.plannedSets.count) 组"
@@ -880,17 +884,12 @@ struct TrainingPlanDateSwapSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text("互换后的安排")
-                    .font(.subheadline.weight(.semibold))
+                    .font(AppTheme.Typography.body)
                     .foregroundStyle(AppTheme.secondaryText)
                     .accessibilityAddTraits(.isHeader)
                 swapPair(preview)
-                Text("仅交换这两堂课的日期")
-                    .font(.subheadline)
-                    .foregroundStyle(AppTheme.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 8)
                 commitButton(preview)
+                    .padding(.top, 8)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, AppTheme.pageMargin)
@@ -1057,7 +1056,6 @@ struct ScheduledPlanExerciseOrderEditor: View {
                     )
                     SprintFormSection(
                         title: previewing ? "排序结果" : "点按箭头调整顺序",
-                        footer: previewing ? "仅更新这堂课的动作顺序，原有重量与次数目标保留。" : nil,
                         soft: previewing
                     ) {
                         ForEach(Array(draft.exercises.enumerated()), id: \.element.exerciseID) { index, input in

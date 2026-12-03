@@ -493,3 +493,550 @@ enum TrainingWorkingSetProgressLoader {
         }
     }
 }
+
+struct RescheduleDayItem: Identifiable, Equatable {
+    enum Status: Equatable {
+        case planned
+        case inProgress
+        case completed
+
+        var label: String {
+            switch self {
+            case .planned: return "待练"
+            case .inProgress: return "进行中"
+            case .completed: return "已完成"
+            }
+        }
+    }
+
+    let id: String
+    let scheduleID: UUID?
+    let title: String
+    let shortBadge: String
+    let symbolName: String
+    let status: Status
+    let isSourceSchedule: Bool
+    let isCardio: Bool
+
+    static func shortBadge(for rawTitle: String) -> String {
+        let cleaned = TrainingWorkoutPresentation.title(rawTitle)
+        if cleaned.contains("椭圆机") { return "椭圆" }
+        if cleaned.contains("跳绳") { return "跳绳" }
+        if cleaned.contains("单车") || cleaned.contains("骑行") { return "单车" }
+        if cleaned.contains("爬坡") || cleaned.contains("跑步") { return "跑步" }
+        if cleaned.contains("快走") || cleaned.contains("步行") { return "步行" }
+        if cleaned.contains("上肢综合") || cleaned.contains("胸背肩") { return "综合" }
+        if cleaned.contains("前链") { return "前链" }
+        if cleaned.contains("后链") { return "后链" }
+        if cleaned.contains("下肢综合") || cleaned.contains("腿部综合") { return "腿综" }
+        if cleaned.contains("胸肩") { return "胸肩" }
+        if cleaned.contains("胸背") { return "胸背" }
+        if cleaned.contains("综合") { return "综合" }
+        if cleaned.hasPrefix("胸") || cleaned.contains("胸部") || cleaned.contains("卧推") { return "胸" }
+        if cleaned.hasPrefix("背") || cleaned.contains("背部") || cleaned.contains("下拉") || cleaned.contains("划船") { return "背" }
+        if cleaned.hasPrefix("肩") || cleaned.contains("肩部") { return "肩" }
+        if cleaned.hasPrefix("腿") || cleaned.hasPrefix("下肢") || cleaned.contains("腿部")
+            || cleaned.contains("臀") || cleaned.contains("深蹲") || cleaned.contains("硬拉") { return "腿" }
+        if cleaned.hasPrefix("手臂") || cleaned.contains("二头") || cleaned.contains("三头") { return "手臂" }
+        if cleaned.hasPrefix("核心") || cleaned.hasPrefix("腹") || cleaned.contains("核心") { return "核心" }
+        let fallback = TrainingWorkoutPresentation.upcoming(cleaned).title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !fallback.isEmpty else { return "训练" }
+        return String(fallback.prefix(2))
+    }
+}
+
+struct RescheduleDayCell: Identifiable, Equatable {
+    enum Occupancy: Equatable {
+        case outOfRange
+        case original
+        case available
+        case occupiedAllowed
+        case conflict(String)
+
+        var conflictMessage: String? {
+            if case let .conflict(message) = self { return message }
+            return nil
+        }
+
+        var isConflict: Bool {
+            if case .conflict = self { return true }
+            return false
+        }
+    }
+
+    let localDay: String
+    let date: Date
+    let dayNumber: Int
+    let isSelectable: Bool
+    let isToday: Bool
+    let isOriginalDay: Bool
+    let isSelected: Bool
+    let items: [RescheduleDayItem]
+    let occupancy: Occupancy
+
+    var id: String { localDay }
+    var otherItems: [RescheduleDayItem] { items.filter { !$0.isSourceSchedule } }
+
+    /// Prefers planned/in-progress strength first, then any planned/in-progress item, then completed.
+    var primaryOtherItem: RescheduleDayItem? {
+        let active = otherItems.filter { $0.status != .completed }
+        if let activeStrength = active.first(where: { !$0.isCardio }) { return activeStrength }
+        if let firstActive = active.first { return firstActive }
+        return otherItems.first
+    }
+
+    var singleSwappableScheduleID: UUID? {
+        guard isSelectable, !isOriginalDay, otherItems.count == 1,
+              let only = otherItems.first, only.status == .planned else { return nil }
+        return only.scheduleID
+    }
+
+    var cellBadgeText: String? {
+        if isOriginalDay && otherItems.isEmpty { return "当前" }
+        guard let primary = primaryOtherItem else { return nil }
+        return otherItems.count > 1 ? primary.shortBadge + "+" : primary.shortBadge
+    }
+
+    var showsCompletedCheck: Bool {
+        !otherItems.isEmpty && otherItems.allSatisfy { $0.status == .completed }
+    }
+
+    var accessibilitySummary: String {
+        let dayLabel = date.formatted(.dateTime.year().month().day().weekday().locale(Locale(identifier: "zh_CN")))
+        var parts = [dayLabel]
+        if isOriginalDay { parts.append("当前原日期") }
+        if otherItems.isEmpty {
+            parts.append("暂无其他安排")
+        } else {
+            let names = otherItems.map { "\($0.title)（\($0.status.label)）" }.joined(separator: "、")
+            parts.append(names)
+        }
+        switch occupancy {
+        case .outOfRange: parts.append("不可选")
+        case .original: break
+        case .available: parts.append("空档可移入")
+        case .occupiedAllowed: parts.append("可移入")
+        case .conflict(let reason): parts.append(reason)
+        }
+        return parts.joined(separator: "，")
+    }
+}
+
+struct RescheduleQuickOption: Identifiable, Equatable {
+    let localDay: String
+    let date: Date
+    let label: String
+
+    var id: String { localDay }
+}
+
+struct RescheduleCalendarWeek: Identifiable, Equatable {
+    let mondayLocalDay: String
+    let label: String
+    let cells: [RescheduleDayCell]
+
+    var id: String { mondayLocalDay }
+}
+
+struct RescheduleCalendarWindow: Equatable {
+    let anchorMondayLocalDay: String
+    let title: String
+    let weeks: [RescheduleCalendarWeek]
+    let canGoPrevious: Bool
+    let canGoNext: Bool
+    let previousAnchorMonday: String
+    let nextAnchorMonday: String
+    let quickOptions: [RescheduleQuickOption]
+
+    var allCells: [RescheduleDayCell] { weeks.flatMap(\.cells) }
+
+    static func mondayOfWeek(containing localDay: String, timeZone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        guard let date = TrainingLocalDate.date(localDay, timeZone: timeZone) else { return localDay }
+        let offset = (calendar.component(.weekday, from: date) + 5) % 7
+        guard let monday = calendar.date(byAdding: .day, value: -offset, to: date) else { return localDay }
+        return TrainingLocalDate.key(monday, timeZone: timeZone)
+    }
+
+    static func shiftedDay(_ localDay: String, by days: Int, timeZone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        guard let date = TrainingLocalDate.date(localDay, timeZone: timeZone),
+              let shifted = calendar.date(byAdding: .day, value: days, to: date) else { return localDay }
+        return TrainingLocalDate.key(shifted, timeZone: timeZone)
+    }
+
+    @MainActor
+    static func buildTwoWeeks(
+        anchorMondayLocalDay: String,
+        sourceSchedule: ScheduledWorkout,
+        selectedLocalDay: String,
+        lowerLocalDay: String,
+        upperLocalDay: String,
+        todayLocalDay: String,
+        checksStrictConflicts: Bool,
+        schedules: [ScheduledWorkout],
+        sessions: [WorkoutSession],
+        jumpRopeEntries: [JumpRopeEntry],
+        links: [ProgramWorkoutLink] = [],
+        revisions: [TrainingProgramRevision] = [],
+        timeZone: TimeZone = .current
+    ) -> RescheduleCalendarWindow {
+        let monday = mondayOfWeek(containing: anchorMondayLocalDay, timeZone: timeZone)
+        let fourteenDays = (0..<14).map { shiftedDay(monday, by: $0, timeZone: timeZone) }
+        let cells = RescheduleCalendarMonth.buildCells(
+            for: fourteenDays,
+            sourceSchedule: sourceSchedule,
+            selectedLocalDay: selectedLocalDay,
+            lowerLocalDay: lowerLocalDay,
+            upperLocalDay: upperLocalDay,
+            todayLocalDay: todayLocalDay,
+            checksStrictConflicts: checksStrictConflicts,
+            schedules: schedules,
+            sessions: sessions,
+            jumpRopeEntries: jumpRopeEntries,
+            links: links,
+            revisions: revisions,
+            timeZone: timeZone
+        )
+
+        let thisWeekMonday = mondayOfWeek(containing: todayLocalDay, timeZone: timeZone)
+        let nextWeekMonday = shiftedDay(thisWeekMonday, by: 7, timeZone: timeZone)
+        let weeks: [RescheduleCalendarWeek] = [0, 7].compactMap { start in
+            guard cells.count >= start + 7 else { return nil }
+            let slice = Array(cells[start..<(start + 7)])
+            let weekMonday = slice[0].localDay
+            let label: String
+            if weekMonday == thisWeekMonday {
+                label = "本周"
+            } else if weekMonday == nextWeekMonday {
+                label = "下周"
+            } else {
+                label = "\(shortMonthDay(slice[0].localDay))–\(shortMonthDay(slice[6].localDay))"
+            }
+            return RescheduleCalendarWeek(mondayLocalDay: weekMonday, label: label, cells: slice)
+        }
+
+        let lowerMonday = mondayOfWeek(containing: lowerLocalDay, timeZone: timeZone)
+        let upperMonday = mondayOfWeek(containing: upperLocalDay, timeZone: timeZone)
+        let prevMonday = max(shiftedDay(monday, by: -14, timeZone: timeZone), lowerMonday)
+        let nextMonday = min(shiftedDay(monday, by: 14, timeZone: timeZone), upperMonday)
+        let rangeEnd = fourteenDays.last ?? monday
+        let title = "\(shortMonthDay(monday)) – \(shortMonthDay(rangeEnd))"
+
+        let originalDay = TrainingScheduleDate.localDay(sourceSchedule, timeZone: timeZone)
+        let quickStart = max(lowerLocalDay, todayLocalDay)
+        let quickHorizonDays = (0..<21).map { shiftedDay(quickStart, by: $0, timeZone: timeZone) }
+            .filter { $0 >= lowerLocalDay && $0 <= upperLocalDay }
+        let quickCells = RescheduleCalendarMonth.buildCells(
+            for: quickHorizonDays,
+            sourceSchedule: sourceSchedule,
+            selectedLocalDay: selectedLocalDay,
+            lowerLocalDay: lowerLocalDay,
+            upperLocalDay: upperLocalDay,
+            todayLocalDay: todayLocalDay,
+            checksStrictConflicts: checksStrictConflicts,
+            schedules: schedules,
+            sessions: sessions,
+            jumpRopeEntries: jumpRopeEntries,
+            links: links,
+            revisions: revisions,
+            timeZone: timeZone
+        )
+        let quickOptions = buildQuickOptions(
+            from: quickCells,
+            originalLocalDay: originalDay,
+            todayLocalDay: todayLocalDay,
+            timeZone: timeZone
+        )
+
+        return RescheduleCalendarWindow(
+            anchorMondayLocalDay: monday,
+            title: title,
+            weeks: weeks,
+            canGoPrevious: prevMonday < monday,
+            canGoNext: shiftedDay(monday, by: 13, timeZone: timeZone) < upperLocalDay && nextMonday > monday,
+            previousAnchorMonday: prevMonday,
+            nextAnchorMonday: nextMonday,
+            quickOptions: quickOptions
+        )
+    }
+
+    private static func buildQuickOptions(
+        from cells: [RescheduleDayCell],
+        originalLocalDay: String,
+        todayLocalDay: String,
+        timeZone: TimeZone
+    ) -> [RescheduleQuickOption] {
+        let valid = cells.filter { $0.isSelectable && !$0.isOriginalDay && !$0.occupancy.isConflict }
+        var options: [RescheduleQuickOption] = []
+        var used = Set<String>()
+
+        func append(_ cell: RescheduleDayCell?, label: String) {
+            guard let cell, used.insert(cell.localDay).inserted else { return }
+            options.append(RescheduleQuickOption(localDay: cell.localDay, date: cell.date, label: label))
+        }
+
+        // 1. If rescheduling a past workout, offer "今天" first if non-conflicting.
+        if originalLocalDay < todayLocalDay,
+           let todayCell = valid.first(where: { $0.localDay == todayLocalDay }) {
+            append(todayCell, label: "移至今天 · \(shortMonthDay(todayCell.localDay))")
+        }
+
+        // 2. +1 day from source (if selectable & valid)
+        let plusOne = shiftedDay(originalLocalDay, by: 1, timeZone: timeZone)
+        if let plusOneCell = valid.first(where: { $0.localDay == plusOne }) {
+            append(plusOneCell, label: "后移 1 天 · \(shortMonthDay(plusOneCell.localDay))")
+        }
+
+        // 3. Nearest open slot (pure available day)
+        let openSlots = valid.filter { $0.occupancy == .available }
+        if let firstOpen = openSlots.first {
+            append(firstOpen, label: "最近空档 · \(shortWeekday(firstOpen.date, timeZone: timeZone)) \(shortMonthDay(firstOpen.localDay))")
+        }
+
+        // 4. Second open slot if room
+        if options.count < 3,
+           let secondOpen = openSlots.first(where: { !used.contains($0.localDay) }) {
+            append(secondOpen, label: "空档 · \(shortWeekday(secondOpen.date, timeZone: timeZone)) \(shortMonthDay(secondOpen.localDay))")
+        }
+
+        // 5. Same weekday next week (+7d) if room
+        if options.count < 3 {
+            let plusSeven = shiftedDay(originalLocalDay, by: 7, timeZone: timeZone)
+            if let nextWeekCell = valid.first(where: { $0.localDay == plusSeven }) {
+                append(nextWeekCell, label: "下周同天 · \(shortMonthDay(nextWeekCell.localDay))")
+            }
+        }
+
+        return Array(options.prefix(3))
+    }
+
+    private static func shortMonthDay(_ localDay: String) -> String {
+        let parts = localDay.split(separator: "-")
+        guard parts.count == 3, let m = Int(parts[1]), let d = Int(parts[2]) else { return localDay }
+        return "\(m)/\(d)"
+    }
+
+    private static func shortWeekday(_ date: Date, timeZone: TimeZone) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "zh_CN")
+        calendar.timeZone = timeZone
+        let idx = max(0, min(6, calendar.component(.weekday, from: date) - 1))
+        return calendar.shortWeekdaySymbols[idx]
+    }
+}
+
+struct RescheduleCalendarMonth: Equatable {
+    let monthKey: String
+    let leadingEmptySlots: Int
+    let cells: [RescheduleDayCell]
+    let canGoPreviousMonth: Bool
+    let canGoNextMonth: Bool
+
+    var title: String {
+        let parts = monthKey.split(separator: "-")
+        return "\(parts.first ?? "")年\(Int(parts.last ?? "") ?? 1)月"
+    }
+
+    @MainActor
+    static func build(
+        monthKey: String,
+        sourceSchedule: ScheduledWorkout,
+        selectedLocalDay: String,
+        lowerLocalDay: String,
+        upperLocalDay: String,
+        todayLocalDay: String,
+        checksStrictConflicts: Bool,
+        schedules: [ScheduledWorkout],
+        sessions: [WorkoutSession],
+        jumpRopeEntries: [JumpRopeEntry],
+        links: [ProgramWorkoutLink] = [],
+        revisions: [TrainingProgramRevision] = [],
+        timeZone: TimeZone = .current
+    ) -> RescheduleCalendarMonth {
+        let days = TrainingScheduleMonth.days(monthKey, timeZone: timeZone)
+        let firstDate = TrainingLocalDate.date(days.first ?? "", timeZone: timeZone) ?? Date.now
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let leading = (calendar.component(.weekday, from: firstDate) + 5) % 7
+
+        let cells = buildCells(
+            for: days,
+            sourceSchedule: sourceSchedule,
+            selectedLocalDay: selectedLocalDay,
+            lowerLocalDay: lowerLocalDay,
+            upperLocalDay: upperLocalDay,
+            todayLocalDay: todayLocalDay,
+            checksStrictConflicts: checksStrictConflicts,
+            schedules: schedules,
+            sessions: sessions,
+            jumpRopeEntries: jumpRopeEntries,
+            links: links,
+            revisions: revisions,
+            timeZone: timeZone
+        )
+
+        let prevMonth = TrainingScheduleMonth.shifted(monthKey, by: -1, timeZone: timeZone)
+        let nextMonth = TrainingScheduleMonth.shifted(monthKey, by: 1, timeZone: timeZone)
+        let lowerMonth = String(lowerLocalDay.prefix(7))
+        let upperMonth = String(upperLocalDay.prefix(7))
+
+        return RescheduleCalendarMonth(
+            monthKey: monthKey,
+            leadingEmptySlots: leading,
+            cells: cells,
+            canGoPreviousMonth: prevMonth.map { $0 >= lowerMonth } ?? false,
+            canGoNextMonth: nextMonth.map { $0 <= upperMonth } ?? false
+        )
+    }
+
+    @MainActor
+    static func buildCells(
+        for days: [String],
+        sourceSchedule: ScheduledWorkout,
+        selectedLocalDay: String,
+        lowerLocalDay: String,
+        upperLocalDay: String,
+        todayLocalDay: String,
+        checksStrictConflicts: Bool,
+        schedules: [ScheduledWorkout],
+        sessions: [WorkoutSession],
+        jumpRopeEntries: [JumpRopeEntry],
+        links: [ProgramWorkoutLink] = [],
+        revisions: [TrainingProgramRevision] = [],
+        timeZone: TimeZone = .current
+    ) -> [RescheduleDayCell] {
+        let superseded = ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: schedules)
+        let cardioIDs = TrainingDateMenuService.cardioScheduleIDs(schedules: schedules, links: links, revisions: revisions)
+            .union(schedules.filter { CardioWorkoutPresentation.plan($0) != nil || $0.jumpRopePlan != nil }.map(\.id))
+        let isSourceCardio = cardioIDs.contains(sourceSchedule.id)
+        let originalLocalDay = TrainingScheduleDate.localDay(sourceSchedule, timeZone: timeZone)
+
+        var seenPlans = Set<UUID>()
+        let uniquePlans = schedules.filter { seenPlans.insert($0.id).inserted }
+        let activePeersByDay = Dictionary(grouping: uniquePlans.filter {
+            $0.id != sourceSchedule.id && !superseded.contains($0.id) && $0.status != .skipped
+        }) { TrainingScheduleDate.localDay($0, timeZone: timeZone) }
+
+        let nonDiscardedSessionsByDay = Dictionary(grouping: sessions.filter {
+            $0.status != .discarded && $0.scheduledWorkoutID != sourceSchedule.id
+        }) { session -> String in
+            let linked = uniquePlans.first { $0.id == session.scheduledWorkoutID }
+            return TrainingHistoryDate.localDay(session, schedule: linked, timeZone: timeZone)
+        }
+
+        return days.compactMap { localDay in
+            guard let date = TrainingLocalDate.date(localDay, timeZone: timeZone) else { return nil }
+            let dayNum = Int(localDay.suffix(2)) ?? 1
+            let isSelectable = localDay >= lowerLocalDay && localDay <= upperLocalDay
+            let entries = TrainingLocalDayEntries(
+                localDay: localDay,
+                schedules: schedules,
+                sessions: sessions,
+                jumpRopeEntries: jumpRopeEntries,
+                excludedScheduleIDs: superseded,
+                timeZone: timeZone
+            ).entries
+
+            let items: [RescheduleDayItem] = entries.map { entry in
+                switch entry {
+                case .arrangement(let row):
+                    let cardioPlan = CardioWorkoutPresentation.plan(row)
+                    let isCardio = cardioIDs.contains(row.id) || cardioPlan != nil
+                    let symbol = cardioPlan?.symbolName
+                        ?? (row.jumpRopePlan != nil ? "figure.jumprope" : TrainingWorkoutPresentation.upcoming(row).symbolName)
+                    let status: RescheduleDayItem.Status = row.status == .completed ? .completed
+                        : (row.status == .inProgress ? .inProgress : .planned)
+                    return RescheduleDayItem(
+                        id: entry.id,
+                        scheduleID: row.id,
+                        title: TrainingWorkoutPresentation.title(row.templateName),
+                        shortBadge: RescheduleDayItem.shortBadge(for: row.templateName),
+                        symbolName: symbol,
+                        status: status,
+                        isSourceSchedule: row.id == sourceSchedule.id,
+                        isCardio: isCardio
+                    )
+                case .session(let session, let linked):
+                    let linkedCardio = linked.flatMap { CardioWorkoutPresentation.plan($0) }
+                    let nameCardioSymbol = CardioWorkoutPresentation.symbol(
+                        name: session.templateName, muscle: "", equipment: "", unit: .second
+                    )
+                    let isCardio = (session.scheduledWorkoutID.map { cardioIDs.contains($0) } ?? false)
+                        || linkedCardio != nil || nameCardioSymbol != nil
+                    let symbol = linkedCardio?.symbolName
+                        ?? nameCardioSymbol
+                        ?? TrainingWorkoutPresentation.upcoming(session.templateName).symbolName
+                    let status: RescheduleDayItem.Status = session.status == .inProgress ? .inProgress : .completed
+                    return RescheduleDayItem(
+                        id: entry.id,
+                        scheduleID: linked?.id,
+                        title: TrainingWorkoutPresentation.title(session.templateName),
+                        shortBadge: RescheduleDayItem.shortBadge(for: session.templateName),
+                        symbolName: symbol,
+                        status: status,
+                        isSourceSchedule: session.scheduledWorkoutID == sourceSchedule.id,
+                        isCardio: isCardio
+                    )
+                case .jumpRope(let rope, let linked):
+                    return RescheduleDayItem(
+                        id: entry.id,
+                        scheduleID: linked?.id,
+                        title: "跳绳 · \(rope.displaySummary)",
+                        shortBadge: "跳绳",
+                        symbolName: "figure.jumprope",
+                        status: .completed,
+                        isSourceSchedule: linked?.id == sourceSchedule.id,
+                        isCardio: true
+                    )
+                }
+            }
+
+            let peers = activePeersByDay[localDay] ?? []
+            let daySessions = nonDiscardedSessionsByDay[localDay] ?? []
+            let hasDuplicateTemplate = peers.contains {
+                $0.templateID == sourceSchedule.templateID && ($0.status == .planned || $0.status == .inProgress)
+            }
+            let hasBlockingStrength: Bool = {
+                guard checksStrictConflicts && !isSourceCardio else { return false }
+                if peers.contains(where: { !cardioIDs.contains($0.id) }) { return true }
+                return daySessions.contains { session in
+                    let linkedIsCardio = session.scheduledWorkoutID.map { cardioIDs.contains($0) } ?? false
+                    let nameIsCardio = CardioWorkoutPresentation.symbol(
+                        name: session.templateName, muscle: "", equipment: "", unit: .second
+                    ) != nil
+                    return !linkedIsCardio && !nameIsCardio
+                }
+            }()
+
+            let occupancy: RescheduleDayCell.Occupancy
+            if !isSelectable {
+                occupancy = .outOfRange
+            } else if localDay == originalLocalDay {
+                occupancy = .original
+            } else if hasDuplicateTemplate {
+                occupancy = .conflict(ScheduleServiceError.duplicateSchedule.localizedDescription)
+            } else if hasBlockingStrength {
+                occupancy = .conflict(ScheduleServiceError.occupiedDay.localizedDescription)
+            } else if items.contains(where: { !$0.isSourceSchedule }) {
+                occupancy = .occupiedAllowed
+            } else {
+                occupancy = .available
+            }
+
+            return RescheduleDayCell(
+                localDay: localDay,
+                date: date,
+                dayNumber: dayNum,
+                isSelectable: isSelectable,
+                isToday: localDay == todayLocalDay,
+                isOriginalDay: localDay == originalLocalDay,
+                isSelected: localDay == selectedLocalDay,
+                items: items,
+                occupancy: occupancy
+            )
+        }
+    }
+}

@@ -122,7 +122,7 @@ struct BodyMeasurementsView: View {
                 icon: "scalemass.fill"
             )
             bodyMetric(
-                title: latestBodyFat.map { "\($0.source == .healthKit ? "Apple 健康" : "渐强") · 体脂" } ?? "体脂",
+                title: latestBodyFat.map { "\($0.source == .healthKit ? "Apple 健康" : "PeakEra") · 体脂" } ?? "体脂",
                 value: latestBodyFat?.bodyFatPercent.map { "\(TrainingFormatters.weight($0))%" } ?? "—",
                 icon: "percent"
             )
@@ -147,7 +147,7 @@ struct BodyMeasurementsView: View {
     }
 
     private func sourceAndDate(_ value: BodyWeightDailyValue) -> String {
-        let source = value.source == .healthKit ? "Apple 健康" : "渐强"
+        let source = value.source == .healthKit ? "Apple 健康" : "PeakEra"
         return "\(source) · \(value.date.formatted(.dateTime.month().day()))"
     }
 }
@@ -172,7 +172,7 @@ private struct BodyMeasurementHistoryRow: View {
                     Text(measurement.date, format: .dateTime.year().month().day().hour().minute())
                         .font(.subheadline.bold())
                     Text(values).font(.subheadline.monospacedDigit())
-                    Text(measurement.sourceRaw == BodyMeasurementSource.healthKit.rawValue ? "Apple 健康" : measurement.sourceRaw == BodyMeasurementSource.manual.rawValue ? "渐强手动" : measurement.sourceRaw)
+                    Text(measurement.sourceRaw == BodyMeasurementSource.healthKit.rawValue ? "Apple 健康" : measurement.sourceRaw == BodyMeasurementSource.manual.rawValue ? "PeakEra 手动" : measurement.sourceRaw)
                         .font(.caption).foregroundStyle(AppTheme.secondaryText)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -286,7 +286,7 @@ private struct BodyMeasurementDetailView: View {
     private func localizedSource(_ raw: String) -> String {
         switch raw {
         case BodyMeasurementSource.healthKit.rawValue: return "Apple 健康"
-        case BodyMeasurementSource.manual.rawValue: return "渐强手动"
+        case BodyMeasurementSource.manual.rawValue: return "PeakEra 手动"
         default: return raw
         }
     }
@@ -347,7 +347,7 @@ struct BodyWeightTrendCard: View {
                         .foregroundStyle(AppTheme.ink)
                     if let latest = currentDailyValues.last {
                         Text("\(TrainingFormatters.weight(latest.weightKg)) kg")
-                            .font(.title2.weight(.black).monospacedDigit())
+                            .font(AppTheme.Typography.pageTitle.monospacedDigit())
                             .foregroundStyle(AppTheme.ink)
                     } else {
                         Text("暂无记录")

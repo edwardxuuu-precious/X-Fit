@@ -34,24 +34,60 @@ enum CardioWorkoutPresentation {
         return nil
     }
 
+    private static func isCombinedBikeElliptical(_ text: String) -> Bool {
+        text.contains("椭圆机") && (text.contains("单车") || text.contains("骑行"))
+    }
+
+    private static func unambiguousSymbol(in text: String) -> String? {
+        let hasElliptical = text.contains("椭圆机")
+        let hasCycle = text.contains("单车") || text.contains("骑行")
+        if hasElliptical && hasCycle { return nil }
+        if text.contains("户外骑行") { return "figure.outdoor.cycle" }
+        if hasElliptical { return "figure.elliptical" }
+        if hasCycle { return "figure.indoor.cycle" }
+        if text.contains("步行") || text.contains("快走") { return "figure.walk" }
+        if text.contains("跑步") { return "figure.run" }
+        return nil
+    }
+
+    private static func resolvedSymbol(
+        templateName: String,
+        title: String,
+        exerciseName: String,
+        muscle: String,
+        equipment: String,
+        unit: ExerciseVolumeUnit
+    ) -> String? {
+        guard let fallback = symbol(name: exerciseName, muscle: muscle, equipment: equipment, unit: unit) else {
+            return nil
+        }
+        let snapshotAmbiguous = isCombinedBikeElliptical(exerciseName)
+            || (unambiguousSymbol(in: exerciseName) == nil && isCombinedBikeElliptical(equipment))
+        guard snapshotAmbiguous else { return fallback }
+        return unambiguousSymbol(in: title) ?? unambiguousSymbol(in: templateName) ?? fallback
+    }
+
     static func plan(_ schedule: ScheduledWorkout) -> CardioWorkoutSummary? {
         let items = schedule.planSnapshot
+        let title = TrainingWorkoutPresentation.upcoming(schedule.templateName).title
         guard items.count == 1, let item = items.first, item.targetSets == 1, item.plannedSets.count == 1,
-              let symbol = symbol(name: item.exerciseName, muscle: item.muscleGroup, equipment: item.equipment, unit: item.volumeUnit) else { return nil }
+              let symbol = resolvedSymbol(templateName: schedule.templateName, title: title,
+                  exerciseName: item.exerciseName, muscle: item.muscleGroup,
+                  equipment: item.equipment, unit: item.volumeUnit) else { return nil }
         let seconds = item.plannedSets.reduce(0) { $0 + max(0, $1.reps) }
-        return .init(title: TrainingWorkoutPresentation.upcoming(schedule.templateName).title,
-            symbolName: symbol, durationSeconds: seconds > 0 ? seconds : nil)
+        return .init(title: title, symbolName: symbol, durationSeconds: seconds > 0 ? seconds : nil)
     }
 
     static func actual(_ session: WorkoutSession, exercises: [SessionExercise], logs: [SetLog]) -> CardioWorkoutSummary? {
         let items = exercises.filter { $0.sessionID == session.id }
+        let title = TrainingWorkoutPresentation.upcoming(session.templateName).title
         guard items.count == 1, let item = items.first,
-              let symbol = symbol(name: item.exerciseName, muscle: item.muscleGroup,
+              let symbol = resolvedSymbol(templateName: session.templateName, title: title,
+                  exerciseName: item.exerciseName, muscle: item.muscleGroup,
                   equipment: item.equipmentSnapshot ?? "", unit: item.volumeUnit) else { return nil }
         let actuals = logs.filter { $0.sessionID == session.id && $0.sessionExerciseID == item.id && $0.isCompleted && !$0.isWarmup }
         let seconds = actuals.reduce(0) { $0 + max(0, $1.actualReps) }
-        return .init(title: TrainingWorkoutPresentation.upcoming(session.templateName).title,
-            symbolName: symbol, durationSeconds: seconds > 0 ? seconds : nil, level: session.cardioResistanceLevel)
+        return .init(title: title, symbolName: symbol, durationSeconds: seconds > 0 ? seconds : nil, level: session.cardioResistanceLevel)
     }
 }
 
@@ -114,12 +150,17 @@ enum CardioWorkoutService {
     /// Repeating the same completion returns its record. Changes require an explicit edit of that record.
     @discardableResult
     static func record(schedule: ScheduledWorkout, seconds: Int, level: Double?, editingSessionID: UUID? = nil,
-                       in context: ModelContext) throws -> UUID {
+                       allowEarlyCompletionToToday: Bool = false, now: Date = .now,
+                       timeZone: TimeZone = .current, in context: ModelContext,
+                       commit: (ModelContext) throws -> Void = { try $0.save() }) throws -> UUID {
         guard (1...86_400).contains(seconds), level.map({ $0.isFinite && $0 >= 0 }) ?? true else {
             throw WellnessToolError.invalidValue("请填写有效的实际时长和 Level。")
         }
-        let day = TrainingScheduleDate.localDay(schedule)
-        guard TrainingLocalDate.date(day) != nil, day <= TrainingLocalDate.key(.now),
+        let day = TrainingScheduleDate.localDay(schedule, timeZone: timeZone)
+        let todayDay = TrainingLocalDate.key(now, timeZone: timeZone)
+        let isEarlyFuture = day > todayDay
+        guard TrainingLocalDate.date(day, timeZone: timeZone) != nil,
+              (!isEarlyFuture || (allowEarlyCompletionToToday && editingSessionID == nil)),
               CardioWorkoutPresentation.plan(schedule) != nil,
               let plan = schedule.planSnapshot.first, plan.targetSets == 1, plan.plannedSets.count == 1 else {
             throw WellnessToolError.invalidValue("只能记录已到日期的单段有氧安排。")
@@ -144,7 +185,7 @@ enum CardioWorkoutService {
                   let summary = CardioWorkoutPresentation.actual(existing, exercises: snapshots, logs: logs) else {
                 throw WellnessToolError.invalidValue("这项安排已有其他实际记录，请先查看原记录。")
             }
-            guard TrainingHistoryDate.localDay(existing, schedule: schedule) == day else {
+            guard TrainingHistoryDate.localDay(existing, schedule: schedule, timeZone: timeZone) == day else {
                 throw WellnessToolError.invalidValue("实际记录与所选日期不一致。")
             }
             if editingSessionID == nil {
@@ -161,7 +202,7 @@ enum CardioWorkoutService {
             log.actualReps = seconds
             log.actualEntrySource = .manual
             existing.cardioResistanceLevel = level
-            do { try context.save() }
+            do { try commit(context) }
             catch {
                 log.actualReps = previous.0; log.actualEntrySourceRaw = previous.1
                 existing.cardioResistanceLevel = previous.2
@@ -173,32 +214,58 @@ enum CardioWorkoutService {
               try !ConfirmedDailyTrainingPlanService.isSuperseded(schedule.id, in: context) else {
             throw WellnessToolError.invalidValue("安排状态已改变，请返回训练菜单核对。")
         }
-        let date = TrainingScheduleDate.displayDate(schedule)
-        let session = WorkoutSession(scheduledWorkoutID: schedule.id, templateID: schedule.templateID,
-            templateName: schedule.templateName, plannedDate: date, startedAt: date,
-            isStartTimeKnown: false, status: .completed)
-        TrainingHistoryDate.capture(session, date: date, schedule: schedule)
-        session.cardioResistanceLevel = level
-        let snapshot = SessionExercise(sessionID: session.id, exerciseID: plan.exerciseID,
-            exerciseName: plan.exerciseName, order: plan.order, targetSets: plan.targetSets,
-            minReps: plan.minReps, maxReps: plan.maxReps, targetWeight: plan.targetWeight,
-            restSeconds: plan.restSeconds, muscleGroup: plan.muscleGroup, exerciseNotes: plan.exerciseNotes,
-            referenceURL: plan.referenceURL, volumeUnit: plan.volumeUnit, plannedSets: plan.plannedSets,
-            planPattern: plan.planPattern, patternSource: plan.patternSource, equipmentSnapshot: plan.equipment)
-        let log = SetLog(sessionID: session.id, sessionExerciseID: snapshot.id, exerciseID: plan.exerciseID,
-            setNumber: 1, targetWeight: plan.targetWeight, targetReps: plan.plannedSets[0].reps,
-            actualWeight: 0, actualReps: seconds, isCompleted: true,
-            targetWeightSide: .unknown, targetRepsSide: .unknown, actualWeightSide: .unknown,
-            actualRepsSide: .unknown, actualEntrySource: .manual, actualWeightIsBlank: true)
+        let hadChanges = context.hasChanges
+        let autosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = autosave }
+
         let previousStatus = schedule.statusRaw, previousUpdate = schedule.updatedAt
-        context.insert(session); context.insert(snapshot); context.insert(log)
-        schedule.status = .completed; schedule.updatedAt = .now
-        do { try context.save() }
-        catch {
-            context.delete(log); context.delete(snapshot); context.delete(session)
+        var stagedShift: StagedEarlyExecutionShift?
+        var insertedSession: WorkoutSession?
+        var insertedSnapshot: SessionExercise?
+        var insertedLog: SetLog?
+        do {
+            if isEarlyFuture {
+                stagedShift = try ScheduleService.stageEarlyExecutionShift(
+                    for: schedule,
+                    toToday: now,
+                    timeZone: timeZone,
+                    in: context
+                )
+            }
+            let date = TrainingScheduleDate.displayDate(schedule, timeZone: timeZone)
+            let session = WorkoutSession(scheduledWorkoutID: schedule.id, templateID: schedule.templateID,
+                templateName: schedule.templateName, plannedDate: date, startedAt: date,
+                isStartTimeKnown: false, status: .completed)
+            TrainingHistoryDate.capture(session, date: date, schedule: schedule, timeZone: timeZone)
+            session.cardioResistanceLevel = level
+            let snapshot = SessionExercise(sessionID: session.id, exerciseID: plan.exerciseID,
+                exerciseName: plan.exerciseName, order: plan.order, targetSets: plan.targetSets,
+                minReps: plan.minReps, maxReps: plan.maxReps, targetWeight: plan.targetWeight,
+                restSeconds: plan.restSeconds, muscleGroup: plan.muscleGroup, exerciseNotes: plan.exerciseNotes,
+                referenceURL: plan.referenceURL, volumeUnit: plan.volumeUnit, plannedSets: plan.plannedSets,
+                planPattern: plan.planPattern, patternSource: plan.patternSource, equipmentSnapshot: plan.equipment)
+            let log = SetLog(sessionID: session.id, sessionExerciseID: snapshot.id, exerciseID: plan.exerciseID,
+                setNumber: 1, targetWeight: plan.targetWeight, targetReps: plan.plannedSets[0].reps,
+                actualWeight: 0, actualReps: seconds, isCompleted: true,
+                targetWeightSide: .unknown, targetRepsSide: .unknown, actualWeightSide: .unknown,
+                actualRepsSide: .unknown, actualEntrySource: .manual, actualWeightIsBlank: true)
+            insertedSession = session; insertedSnapshot = snapshot; insertedLog = log
+            context.insert(session); context.insert(snapshot); context.insert(log)
+            schedule.status = .completed; schedule.updatedAt = now
+            try commit(context)
+            if stagedShift != nil {
+                ScheduleService.refreshReminders(in: context)
+            }
+            return session.id
+        } catch {
+            if let insertedLog { context.delete(insertedLog) }
+            if let insertedSnapshot { context.delete(insertedSnapshot) }
+            if let insertedSession { context.delete(insertedSession) }
+            stagedShift?.restore()
             schedule.statusRaw = previousStatus; schedule.updatedAt = previousUpdate
+            if !hadChanges { context.rollback() }
             throw error
         }
-        return session.id
     }
 }
