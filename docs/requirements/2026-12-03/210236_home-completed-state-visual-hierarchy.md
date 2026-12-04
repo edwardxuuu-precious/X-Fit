@@ -6,7 +6,7 @@
 - 用户确认状态：`已确认`
 - 用户确认时间：`2026-12-03 21:00:56 +0800`（真机覆盖安装与 `C-04` 选 A 于 `2026-12-03 21:35 / 21:43` 明确授权）
 - 用户确认摘要：`用户于 2026-12-03 21:00 确认方案 A（A1 深翠实底＋当天项目真实 icon＋完成圆章＋满格进度条＋纯白降阶查看记录次按钮）、满额「已完成」与未满组琥珀「已记录」，并一并统一多场卡片、单场英雄区与日期条完成勾；审阅原生实拍后于 21:35 授权覆盖安装手机，并于 21:43 就 C-04 确认选 A（基于 HEAD 96ca5a6 纯净隔离交付 Build 111，不带入并发未完成需求 REQ-20261203-210531），不提交 Git。`
-- 状态：`真机待验收`
+- 状态：`已验收`
 - 关联需求：[同日多场运动首页与独立记录](../2026-11-16/180331_same-day-workouts-home.md)、[首页日期标记按训练结束状态显示](../2026-11-23/115239_home-date-finished-marker.md)、[全 App 公共 UI 组件、6 级直体字体与去防御性文案大一统](113512_ui-components-typography-and-copy-unification.md)
 - 目标版本/阶段：PeakEra `0.5.0`（Build `111`）已纯净隔离覆盖安装至 `Edward_iPhone`，待本人体验验收（未提交 Git）
 
@@ -82,15 +82,15 @@
 | AC-05 / 真机覆盖安装与启动回读 | `Edward_iPhone` 纯净隔离覆盖安装 Build `111`（不卸载不清容器）并自动启动回读 | `D00–D05C` 全通：签名与 entitlements 校验通过，覆盖安装后回读 `PeakEra 0.5.0 (111)` 并成功自动拉起 | PASS | [summary.md](../../../outputs/stage-validation/20261203-home-completed-build111/summary.md)、[D05B.log](../../../artifacts/stage-validation/20261203-home-completed-build111/D05B.log)、[D05C.log](../../../artifacts/stage-validation/20261203-home-completed-build111/D05C.log) | 隔离 worktree 仅含 `EditorialHomeViews.swift` + Build `111` |
 | AC-05 / 活动 App Group 数据回读 | 安装前后全库 25 表 WAL 完整性与记录/原图守恒 | `D01/D02/D06A/D06B/D06C` 全通：`tables=25->25, rows=3809->3809, photos=9->9`（25 张表逐表零增减，无并发迁移副作用） | PASS | [pre-install-to-post-install.txt](../../../artifacts/stage-validation/20261203-home-completed-build111/device-audit/pre-install-to-post-install.txt)、[D06C.log](../../../artifacts/stage-validation/20261203-home-completed-build111/D06C.log) | 安装前后完整只读备份已留存 |
 | 真机自动化 | 未授权本次运行真机 XCTest | `D07 NOT_RUN` | NOT_RUN | [summary.md](../../../outputs/stage-validation/20261203-home-completed-build111/summary.md) | 需要阶段固化时开启 `XFIT_ALLOW_DEVICE_TESTS=1` |
-| 真人体验验收 | 本人在真机自然体验并确认 | 待本人真机上手反馈 | BLOCKED_HUMAN | [真机人工测试清单.md](../../../outputs/stage-validation/20261203-home-completed-build111/%E7%9C%9F%E6%9C%BA%E4%BA%BA%E5%B7%A5%E6%B5%8B%E8%AF%95%E6%B8%85%E5%8D%95.md) | 不由脚本代填，不标 `GO` |
+| 真人体验验收 | 本人在真机自然体验并确认 | 用户于 `2026-12-04 22:53 +0800` 在 `Edward_iPhone`（Build `114`，含本需求完成态层级与项目图标统一）真机体验回复「真机通过，推送远端」 | PASS | 对话记录（2026-12-04 22:53） | 顶部日期条绿勾条款已按 `REQ-20261203-224822` `C-01=A` 替换为碳墨黑，其余完成态视觉全部通过验收 |
 
 ## 已执行动作
 
 - `2026-12-03 18:41–20:58`：完成只读代码/测试核查与两轮交互对比 HTML 预览（先对现状 vs 方案 A/B，再细化方案 A 图标画法与显式 SVG 尺寸）。
 - `2026-12-03 21:02–21:25`：获用户确认后建档 `REQ-20261203-210236`，在 `EditorialHomeViews.swift` 完成全页完成态视觉与项目图标统一，同步 `RedesignUITests.swift:193`；跑通静态守卫、650 项全量单测、25 项隔离模拟器首页 UI 回归（含目视发现并修复大字号组数折行）、通用 Release 构建与主预览模拟器真实数据覆盖预览。
 - `2026-12-03 21:35–21:48`：获用户授权装机并就并发冲突 `C-04` 选 A 后，从 `HEAD 96ca5a6` 建纯净隔离 worktree（仅合入 `EditorialHomeViews.swift` 并升至 Build `111`），经 `scripts/xfit-stage-validation.sh device` 完成安装前备份、签名 Release 构建、不卸载覆盖安装、版本回读（`PeakEra 0.5.0 (111)`）、自动拉起与安装前后 25 表 3809 条记录＋9 张原图逐表守恒核对；随后清理临时 worktree 并同步主工作区版本号至 `111`。
+- `2026-12-04 22:53`：用户于 Build `114` 真机验收确认通过，状态更新为 `已验收` 并随 `main` 推送至远端。
 
 ## 结果与遗留项
 
-- 当前结论：**`真机待验收`**（PeakEra `0.5.0 (111)` 已纯净覆盖安装并自动启动至 `Edward_iPhone`，25 表 3809 行与 9 张原图 100% 守恒，未带入并发未完成需求 `REQ-20261203-210531`）。
-- 下一步：直接在手机上体验新版训练首页即可；待你真机体验确认后，如要更新验收状态或统一做 `git commit`，随时告诉我。
+- 当前结论：**`已验收`**（已合入 Build `113 / 114` 并完成真机人工体验确认与远端推送；无遗留阻塞项）。
