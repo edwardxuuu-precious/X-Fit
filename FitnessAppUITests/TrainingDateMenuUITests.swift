@@ -977,6 +977,54 @@ final class TrainingDateMenuUITests: XCTestCase {
         }
     }
 
+    func testHomeAdjustScheduleEntryReschedulesTodayAndPullsFuturePlanWithUndo() {
+        // 1. Today with a planned workout: dual action cards >= 44pt, menu opens TR-06 reschedule/swap calendar.
+        let todayApp = launchPastReschedule("today")
+        let addCard = todayApp.buttons["训练-添加当天运动"]
+        let adjustCard = todayApp.buttons["训练-调整日程"]
+        show(adjustCard, app: todayApp, fullyVisible: true)
+        XCTAssertTrue(addCard.exists)
+        XCTAssertGreaterThanOrEqual(addCard.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(adjustCard.frame.height, 44)
+        XCTAssertTrue(adjustCard.isHittable)
+        adjustCard.tap()
+        let moveOrSwap = todayApp.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label == %@", "调整 / 互换：", "改期或与其他日期互换")).firstMatch
+        XCTAssertTrue(moveOrSwap.waitForExistence(timeout: 5))
+        XCTAssertTrue(todayApp.buttons["把后续安排调到今天"].exists)
+        moveOrSwap.tap()
+        XCTAssertTrue(todayApp.navigationBars["调整训练日期"].waitForExistence(timeout: 5))
+        todayApp.navigationBars["调整训练日期"].buttons["取消"].tap()
+        todayApp.terminate()
+
+        // 2. Future plan pulled into today from homepage adjust button, then undone cleanly.
+        let futureApp = launchPastReschedule("future")
+        let todayButton = futureApp.buttons["训练日期-" + day(0)]
+        XCTAssertTrue(todayButton.waitForExistence(timeout: 5))
+        todayButton.tap()
+        XCTAssertTrue(todayButton.isSelected)
+        let pullAdjust = futureApp.buttons["训练-调整日程"]
+        show(pullAdjust, app: futureApp, fullyVisible: true)
+        pullAdjust.tap()
+        let pullOption = futureApp.buttons["把后续安排调到今天"]
+        if pullOption.waitForExistence(timeout: 2) {
+            pullOption.tap()
+        }
+        XCTAssertTrue(futureApp.navigationBars["调到今天"].waitForExistence(timeout: 5))
+        let candidate = futureApp.buttons["调入日程-候选-" + pastPlanID]
+        XCTAssertTrue(candidate.waitForExistence(timeout: 5))
+        candidate.tap()
+        XCTAssertTrue(futureApp.descendants(matching: .any)["调入日程-预览"].waitForExistence(timeout: 5))
+        let confirm = futureApp.buttons["调入日程-确认"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        let result = futureApp.staticTexts["过去计划改期-结果"]
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertTrue(result.label.contains("调到今天"), result.label)
+        futureApp.buttons["过去计划改期-撤销"].tap()
+        XCTAssertEqual(futureApp.staticTexts["过去计划改期-结果"].label, "已撤销本次调整")
+        futureApp.terminate()
+    }
+
     private func dateViewport(_ viewport: CGRect) -> CGRect {
         let rounding = max(abs(viewport.maxX), abs(viewport.maxY)).ulp * 8
         return viewport.insetBy(dx: -rounding, dy: -rounding)

@@ -331,34 +331,37 @@ private struct HomeCarbonActionLabel: View {
     }
 }
 
-private struct HomeAddWorkoutCardLabel: View {
+private struct HomeTactileActionCardLabel: View {
+    let icon: String
     let title: String
+    let subtitle: String
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "plus")
+        HStack(spacing: 10) {
+            Image(systemName: icon)
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(EditorialTheme.ink)
-                .frame(width: 36, height: 36)
-                .background(EditorialTheme.paper, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .frame(width: 34, height: 34)
+                .background(EditorialTheme.paper, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(EditorialTheme.ink)
-                Text("力量 · 有氧 · 跳绳")
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1.0 : 0.85)
+                Text(subtitle)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(EditorialTheme.muted)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1.0 : 0.85)
             }
-            Spacer(minLength: 8)
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(EditorialTheme.muted)
-                .accessibilityHidden(true)
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 12)
         .padding(.vertical, 13)
-        .frame(maxWidth: .infinity, minHeight: 62)
+        .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
         .background(EditorialTheme.sage, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
@@ -842,6 +845,7 @@ struct EditorialTrainingHomeView: View {
     @State private var loadedProgress: [UUID: TrainingWorkSetProgress] = [:]
     @State private var loadedDaySessionExercises: [SessionExercise] = []
     @State private var loadedDaySetLogs: [SetLog] = []
+    @State private var manageableSelectedPlanIDs: Set<UUID> = []
     @State private var manageablePastPlanIDs: Set<UUID> = []
     @State private var activeID: UUID?
     @State private var showActive = false
@@ -856,6 +860,8 @@ struct EditorialTrainingHomeView: View {
     @State private var addingCardio = false
     @State private var addingRope = false
     @State private var reschedulingPastPlan: ScheduledWorkout?
+    @State private var showingPullScheduleSheet = false
+    @State private var showingPastScheduleNotice = false
     @State private var rescheduleUndo: ScheduleManagementUndo?
     @State private var rescheduleMessage: String?
     @State private var rescheduledID: UUID?
@@ -903,17 +909,15 @@ struct EditorialTrainingHomeView: View {
                     relevantDaySessionIDs.contains($0.sessionID)
                 }))
             }
-            if selectedDay < selection.todayLocalDay {
-                let retired = ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: schedules)
-                let pastPlanned = schedules.filter {
-                    !retired.contains($0.id)
-                        && $0.status == .planned
-                        && TrainingScheduleDate.localDay($0, timeZone: zone) == selectedDay
-                }
-                manageablePastPlanIDs = Set(pastPlanned.filter { ScheduleService.canManage($0, in: context) }.map(\.id))
-            } else {
-                manageablePastPlanIDs = []
+            let retired = ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: schedules)
+            let selectedPlanned = schedules.filter {
+                !retired.contains($0.id)
+                    && $0.status == .planned
+                    && TrainingScheduleDate.localDay($0, timeZone: zone) == selectedDay
             }
+            let manageable = Set(selectedPlanned.filter { ScheduleService.canManage($0, in: context) }.map(\.id))
+            manageableSelectedPlanIDs = manageable
+            manageablePastPlanIDs = selectedDay < selection.todayLocalDay ? manageable : []
         } catch {
             // Preserve previous snapshot on transient read failure.
         }
@@ -1075,17 +1079,8 @@ struct EditorialTrainingHomeView: View {
                     }
                 }
                 ForEach(watch.toReview) { entry in watchRideCard(entry) }
-                Menu {
-                    NavigationLink("添加力量训练") {
-                        DailyWorkoutBuilderView(initialDate: selection.selectedDate, intent: .append).legacyTrainingScreen()
-                    }
-                    Button("添加有氧运动") { addingCardio = true }
-                    Button("添加跳绳") { addingRope = true }
-                } label: {
-                    HomeAddWorkoutCardLabel(title: selection.selectedLocalDay == selection.todayLocalDay ? "添加今天的运动" : "添加当天运动")
-                }
-                .padding(.top, 4)
-                .accessibilityIdentifier("训练-添加当天运动")
+                homeActionCardsRow(effectiveSchedules: currentEffectiveSchedules)
+                    .padding(.top, 4)
                 ForEach(otherDayActiveSessions) { session in
                     Button { activeID = session.id; showActive = true } label: {
                         EditorialRow(title: session.templateName, subtitle: "其他日期 · 继续训练", icon: "play.circle")
@@ -1179,6 +1174,7 @@ struct EditorialTrainingHomeView: View {
             .onChange(of: showActive) { _, active in if !active { reloadHomeWorkoutDetails() } }
             .onChange(of: recordingCardio?.id) { _, id in if id == nil { reloadHomeWorkoutDetails() } }
             .onChange(of: reschedulingPastPlan?.id) { _, id in if id == nil { reloadHomeWorkoutDetails() } }
+            .onChange(of: showingPullScheduleSheet) { _, presented in if !presented { reloadHomeWorkoutDetails() } }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     refreshDate(.foreground)
@@ -1191,6 +1187,10 @@ struct EditorialTrainingHomeView: View {
             .alert("操作未完成", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("知道了", role: .cancel) { error = nil }
             } message: { Text(error ?? "") }
+            .alert("过去日期无法调入", isPresented: $showingPastScheduleNotice) {
+                Button("回到今天") { selection.refresh(reason: .explicitToday) }
+                Button("知道了", role: .cancel) {}
+            } message: { Text("这一天没有可调整的待练安排，可切回今天调整后续日程。") }
             .sheet(item: $recordingCardio, onDismiss: { recordingCardioEarly = false }) { schedule in
                 CardioWorkoutRecordSheet(schedule: schedule, allowEarlyCompletionToToday: recordingCardioEarly) {
                     selection.refresh(reason: .explicitToday)
@@ -1205,16 +1205,151 @@ struct EditorialTrainingHomeView: View {
             .sheet(isPresented: $addingCardio) { AddCardioWorkoutSheet(date: selection.selectedDate) }
             .sheet(isPresented: $addingRope) { JumpRopeMenuPlanSheet(localDay: selection.selectedLocalDay) }
             .sheet(item: $reschedulingPastPlan) { schedule in
-                RescheduleWorkoutView(schedule: schedule, minimumDate: Date.now.startOfDay,
-                    resultDestination: "当前首页", validate: { date in
-                        try validatePastReschedule(schedule, date: date)
-                    }, onSave: { date in
-                        try validatePastReschedule(schedule, date: date)
-                        rescheduleUndo = try ScheduleService.rescheduleManaged(schedule, to: date, in: context)
-                        rescheduledID = schedule.id
-                        rescheduleMessage = "已改期至" + date.formatted(.dateTime.month().day().locale(Locale(identifier: "zh_CN")))
-                    }).tint(AppTheme.ink)
+                homeRescheduleSheet(for: schedule)
             }
+            .sheet(isPresented: $showingPullScheduleSheet) {
+                homePullScheduleSheet(effectiveSchedules: currentEffectiveSchedules)
+            }
+    }
+
+    @ViewBuilder
+    private func homeActionCardsRow(effectiveSchedules: [ScheduledWorkout]) -> some View {
+        let selectedManageablePlans = effectiveSchedules.filter {
+            TrainingScheduleDate.localDay($0, timeZone: selection.timeZone) == selection.selectedLocalDay
+                && $0.status == .planned
+                && manageableSelectedPlanIDs.contains($0.id)
+        }
+        let isPastSelectedDay = selection.selectedLocalDay < selection.todayLocalDay
+        let pullActionTitle = selection.selectedLocalDay == selection.todayLocalDay ? "把后续安排调到今天" : "把其他安排调到这天"
+        let actionCardsLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 10))
+        actionCardsLayout {
+            Menu {
+                NavigationLink("添加力量训练") {
+                    DailyWorkoutBuilderView(initialDate: selection.selectedDate, intent: .append).legacyTrainingScreen()
+                }
+                Button("添加有氧运动") { addingCardio = true }
+                Button("添加跳绳") { addingRope = true }
+            } label: {
+                HomeTactileActionCardLabel(
+                    icon: "plus",
+                    title: "添加运动",
+                    subtitle: "力量 · 有氧 · 跳绳"
+                )
+            }
+            .accessibilityLabel(selection.selectedLocalDay == selection.todayLocalDay ? "添加今天的运动" : "添加当天运动")
+            .accessibilityIdentifier("训练-添加当天运动")
+
+            homeAdjustScheduleControl(
+                manageablePlans: selectedManageablePlans,
+                isPastDay: isPastSelectedDay,
+                pullActionTitle: pullActionTitle
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func homeAdjustScheduleControl(
+        manageablePlans: [ScheduledWorkout],
+        isPastDay: Bool,
+        pullActionTitle: String
+    ) -> some View {
+        let card = HomeTactileActionCardLabel(
+            icon: "arrow.left.arrow.right",
+            title: "调整日程",
+            subtitle: "改期 · 调入 · 互换"
+        )
+        if manageablePlans.isEmpty {
+            Button {
+                if isPastDay { showingPastScheduleNotice = true }
+                else { showingPullScheduleSheet = true }
+            } label: { card }
+            .accessibilityLabel("调整日程")
+            .accessibilityIdentifier("训练-调整日程")
+        } else if manageablePlans.count == 1, isPastDay {
+            Button { reschedulingPastPlan = manageablePlans[0] } label: { card }
+            .accessibilityLabel("调整日程")
+            .accessibilityIdentifier("训练-调整日程")
+        } else {
+            Menu {
+                if manageablePlans.count == 1, let single = manageablePlans.first {
+                    Button("改期或与其他日期互换", systemImage: "calendar.badge.clock") {
+                        reschedulingPastPlan = single
+                    }
+                } else {
+                    ForEach(manageablePlans) { plan in
+                        Button("调整 / 互换：\(TrainingWorkoutPresentation.title(plan.templateName))", systemImage: "calendar.badge.clock") {
+                            reschedulingPastPlan = plan
+                        }
+                    }
+                }
+                if !isPastDay {
+                    Button(pullActionTitle, systemImage: "arrow.down.left") {
+                        showingPullScheduleSheet = true
+                    }
+                }
+            } label: { card }
+            .accessibilityLabel("调整日程")
+            .accessibilityIdentifier("训练-调整日程")
+        }
+    }
+
+    private func homeRescheduleSheet(for schedule: ScheduledWorkout) -> some View {
+        RescheduleWorkoutView(
+            schedule: schedule,
+            minimumDate: Date.now.startOfDay,
+            resultDestination: "当前首页",
+            validate: { date in
+                try validatePastReschedule(schedule, date: date)
+            },
+            onSave: { date in
+                try validatePastReschedule(schedule, date: date)
+                rescheduleUndo = try ScheduleService.rescheduleManaged(schedule, to: date, in: context)
+                rescheduledID = schedule.id
+                rescheduleMessage = "已改期至" + date.formatted(.dateTime.month().day().locale(Locale(identifier: "zh_CN")))
+            },
+            onSwapSaved: {
+                rescheduleUndo = nil
+                rescheduledID = nil
+                rescheduleMessage = "已互换两天计划"
+                reloadHomeWorkoutDetails()
+            }
+        )
+        .tint(AppTheme.ink)
+    }
+
+    private func homePullScheduleSheet(effectiveSchedules: [ScheduledWorkout]) -> some View {
+        let swappablePlan = effectiveSchedules.first {
+            TrainingScheduleDate.localDay($0, timeZone: selection.timeZone) == selection.selectedLocalDay
+                && $0.status == .planned
+                && manageableSelectedPlanIDs.contains($0.id)
+        }
+        return HomePullScheduleSheet(
+            targetDate: selection.selectedDate,
+            targetLocalDay: selection.selectedLocalDay,
+            todayLocalDay: selection.todayLocalDay,
+            timeZone: selection.timeZone,
+            hasSwappableTargetPlan: swappablePlan != nil,
+            onRequestSwap: {
+                showingPullScheduleSheet = false
+                if let swappablePlan {
+                    DispatchQueue.main.async { reschedulingPastPlan = swappablePlan }
+                }
+            },
+            onPulled: { schedule, undo in
+                rescheduleUndo = undo
+                rescheduledID = schedule.id
+                let title = TrainingWorkoutPresentation.title(schedule.templateName)
+                if selection.selectedLocalDay == selection.todayLocalDay {
+                    rescheduleMessage = "已将「\(title)」调到今天"
+                } else {
+                    rescheduleMessage = "已调至" + selection.selectedDate.formatted(.dateTime.month().day().locale(Locale(identifier: "zh_CN")))
+                }
+                reloadHomeWorkoutDetails()
+            }
+        )
+        .tint(AppTheme.ink)
     }
 
     #if DEBUG
@@ -2506,5 +2641,286 @@ private enum TrainingPreferenceTopic: String, CaseIterable, Identifiable {
         if ["有氧", "跳绳", "跑步", "单车", "椭圆机", "体能"].contains(where: original.contains) { return .cardio }
         if ["每周", "周末", "工作日", "编排", "上肢", "下肢", "肌群", "分钟", "续排"].contains(where: original.contains) { return .schedule }
         return .other
+    }
+}
+
+private struct HomePullScheduleSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    @Query(sort: \ScheduledWorkout.plannedDate) private var schedules: [ScheduledWorkout]
+    @Query private var sessions: [WorkoutSession]
+    @Query private var jumpRopeEntries: [JumpRopeEntry]
+    @Query private var programLinks: [ProgramWorkoutLink]
+    @Query private var programRevisions: [TrainingProgramRevision]
+
+    let targetDate: Date
+    let targetLocalDay: String
+    let todayLocalDay: String
+    let timeZone: TimeZone
+    let hasSwappableTargetPlan: Bool
+    let onRequestSwap: () -> Void
+    let onPulled: (ScheduledWorkout, ScheduleManagementUndo) -> Void
+
+    @State private var selectedCandidate: HomePullScheduleCandidate?
+    @State private var errorMessage: String?
+
+    private var isTargetingToday: Bool { targetLocalDay == todayLocalDay }
+    private var zhLocale: Locale { Locale(identifier: "zh_CN") }
+
+    private var model: HomeScheduleAdjustmentCandidates {
+        HomeScheduleAdjustmentCandidates(
+            targetLocalDay: targetLocalDay,
+            todayLocalDay: todayLocalDay,
+            schedules: schedules,
+            sessions: sessions,
+            jumpRopeEntries: jumpRopeEntries,
+            links: programLinks,
+            revisions: programRevisions,
+            timeZone: timeZone
+        )
+    }
+
+    var body: some View {
+        let result = model
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    targetHeader
+                    if result.candidates.isEmpty {
+                        emptyStateCard
+                    } else {
+                        VStack(spacing: 10) {
+                            ForEach(result.candidates) { candidate in
+                                candidateRow(candidate)
+                            }
+                        }
+                        if hasSwappableTargetPlan, result.candidates.contains(where: { !$0.canPullDirectly }) {
+                            Button {
+                                onRequestSwap()
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "arrow.left.arrow.right")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(EditorialTheme.ink)
+                                        .accessibilityHidden(true)
+                                    Text("与当天计划互换日期")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(EditorialTheme.ink)
+                                    Spacer(minLength: 8)
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(EditorialTheme.muted)
+                                        .accessibilityHidden(true)
+                                }
+                                .padding(.horizontal, 16)
+                                .frame(maxWidth: .infinity, minHeight: 52)
+                                .background(EditorialTheme.sage, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("调入日程-切换互换")
+                        }
+                    }
+                }
+                .padding(.horizontal, AppTheme.pageMargin)
+                .padding(.vertical, 16)
+            }
+            .sprintPage()
+            .navigationTitle(isTargetingToday ? "调到今天" : "调到这天")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+            }
+            .navigationDestination(item: $selectedCandidate) { candidate in
+                confirmationView(for: candidate)
+            }
+            .alert("无法调入", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("知道了", role: .cancel) { errorMessage = nil }
+            } message: {
+                Text(errorMessage ?? "未知错误")
+            }
+        }
+        .presentationDragIndicator(.visible)
+    }
+
+    private var targetHeader: some View {
+        let dayLabel = targetDate.formatted(.dateTime.month().day().weekday(.abbreviated).locale(zhLocale))
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(isTargetingToday ? "调入目标 · 今天" : "调入目标")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(EditorialTheme.muted)
+                Text(dayLabel)
+                    .font(.title3.bold())
+                    .tracking(-0.3)
+                    .foregroundStyle(EditorialTheme.ink)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "arrow.down.left")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(EditorialTheme.ink)
+                .frame(width: 36, height: 36)
+                .background(EditorialTheme.lime, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .accessibilityHidden(true)
+        }
+        .padding(16)
+        .background(EditorialTheme.sage, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var emptyStateCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(isTargetingToday ? "后续暂无可调入的安排" : "其他日期暂无可调入的安排")
+                .font(.headline.bold())
+                .foregroundStyle(EditorialTheme.ink)
+            Text("仅未开始的待练安排支持调入；已完成或进行中的训练不受影响。")
+                .font(.subheadline)
+                .foregroundStyle(EditorialTheme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .background(EditorialTheme.sage, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityIdentifier("调入日程-空状态")
+    }
+
+    private func candidateRow(_ candidate: HomePullScheduleCandidate) -> some View {
+        let dateText = candidate.date.formatted(.dateTime.month().day().weekday(.abbreviated).locale(zhLocale))
+        let content = HStack(alignment: .center, spacing: 12) {
+            SprintIconBadge(systemName: candidate.symbolName, size: 42, tone: candidate.canPullDirectly ? .lime : .surface)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(dateText)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(EditorialTheme.muted)
+                Text(candidate.title)
+                    .font(.subheadline.bold())
+                    .foregroundStyle(candidate.canPullDirectly ? EditorialTheme.ink : EditorialTheme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let conflict = candidate.conflictReason {
+                    Text(conflict)
+                        .font(.caption)
+                        .foregroundStyle(EditorialTheme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if let subtitle = candidate.subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(EditorialTheme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            if candidate.canPullDirectly {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(EditorialTheme.muted)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
+        .background(EditorialTheme.sage, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .opacity(candidate.canPullDirectly ? 1 : 0.65)
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+        return Group {
+            if candidate.canPullDirectly {
+                Button {
+                    selectedCandidate = candidate
+                } label: {
+                    content
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("调入日程-候选-" + candidate.scheduleID.uuidString)
+            } else {
+                content
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("调入日程-冲突-" + candidate.scheduleID.uuidString)
+            }
+        }
+    }
+
+    private func confirmationView(for candidate: HomePullScheduleCandidate) -> some View {
+        let fromText = candidate.date.formatted(.dateTime.month().day().weekday(.abbreviated).locale(zhLocale))
+        let toText = targetDate.formatted(.dateTime.month().day().weekday(.abbreviated).locale(zhLocale))
+        let stacked = dynamicTypeSize.isAccessibilitySize
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) {
+                        SprintIconBadge(systemName: candidate.symbolName, size: 42, tone: .lime)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(candidate.title)
+                                .font(.headline.bold())
+                                .foregroundStyle(EditorialTheme.ink)
+                            if let subtitle = candidate.subtitle, !subtitle.isEmpty {
+                                Text(subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(EditorialTheme.muted)
+                            }
+                        }
+                    }
+                    EditorialTheme.line.frame(height: 0.5)
+                    layout {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("原日期").font(.caption).foregroundStyle(EditorialTheme.muted)
+                            Text(fromText).font(.subheadline.weight(.semibold)).foregroundStyle(EditorialTheme.ink)
+                        }
+                        Image(systemName: stacked ? "arrow.down" : "arrow.right")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(EditorialTheme.muted)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(isTargetingToday ? "调入今天" : "调入日期").font(.caption).foregroundStyle(EditorialTheme.muted)
+                            Text(toText).font(.subheadline.weight(.semibold)).foregroundStyle(EditorialTheme.ink)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(18)
+                .background(EditorialTheme.sage, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("调入日程-预览")
+
+                Button(isTargetingToday ? "确认调到今天" : "确认调到这天") {
+                    commitPull(candidate)
+                }
+                .buttonStyle(SprintPrimaryButtonStyle())
+                .accessibilityIdentifier("调入日程-确认")
+            }
+            .padding(.horizontal, AppTheme.pageMargin)
+            .padding(.vertical, 16)
+        }
+        .sprintPage()
+        .navigationTitle(isTargetingToday ? "确认调到今天" : "确认调入")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func commitPull(_ candidate: HomePullScheduleCandidate) {
+        guard let schedule = schedules.first(where: { $0.id == candidate.scheduleID }) else {
+            errorMessage = "该训练安排已更新，请返回重新选择。"
+            selectedCandidate = nil
+            return
+        }
+        do {
+            guard TrainingLocalDate.key(targetDate, timeZone: timeZone) >= TrainingLocalDate.key(.now, timeZone: timeZone) else {
+                errorMessage = "请选择今天或之后的日期。"
+                return
+            }
+            try ScheduleService.validateManagedReschedule(schedule, to: targetDate, timeZone: timeZone, in: context)
+            let undo = try ScheduleService.rescheduleManaged(schedule, to: targetDate, timeZone: timeZone, in: context)
+            onPulled(schedule, undo)
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }

@@ -873,6 +873,127 @@ final class TrainingFeedbackTests: XCTestCase {
         XCTAssertEqual(labels, ["一", "二", "三", "四", "五", "六", "日"])
     }
 
+    @MainActor
+    func testHomePullScheduleCandidatesFiltersFutureManageableAndFlagsStrengthConflicts() {
+        let zone = TimeZone(identifier: "Asia/Shanghai")!
+        let wed = TrainingLocalDate.date("2026-12-03", timeZone: zone)!
+        let thu = TrainingLocalDate.date("2026-12-04", timeZone: zone)!
+        let monNext = TrainingLocalDate.date("2026-12-07", timeZone: zone)!
+        let tueNext = TrainingLocalDate.date("2026-12-08", timeZone: zone)!
+        let wedNext = TrainingLocalDate.date("2026-12-09", timeZone: zone)!
+
+        let pastPending = ScheduledWorkout(templateID: UUID(), templateName: "过去待练", plannedDate: wed, status: .planned)
+        pastPending.plannedLocalDay = "2026-12-03"
+        let todayStrength = ScheduledWorkout(templateID: UUID(), templateName: "上肢力量", plannedDate: thu, status: .planned)
+        todayStrength.plannedLocalDay = "2026-12-04"
+        let futureStrength = ScheduledWorkout(templateID: UUID(), templateName: "下肢前链", plannedDate: monNext, status: .planned)
+        futureStrength.plannedLocalDay = "2026-12-07"
+        let futureCardio = ScheduledWorkout(templateID: UUID(), templateName: "椭圆机", plannedDate: tueNext, status: .planned)
+        futureCardio.plannedLocalDay = "2026-12-08"
+        futureCardio.planSnapshot = [ScheduledWorkoutExerciseSnapshot(
+            exerciseID: UUID(), exerciseName: "椭圆机", muscleGroup: "心肺", equipment: "椭圆机",
+            exerciseNotes: "", referenceURL: "", volumeUnit: .second, order: 0,
+            targetSets: 1, minReps: 1800, maxReps: 1800, targetWeight: 0, restSeconds: 0,
+            plannedSets: [WorkoutSetPlan(weight: 0, reps: 1800)], planPattern: .fixed, patternSource: .dayDefault
+        )]
+        let futureSkipped = ScheduledWorkout(templateID: UUID(), templateName: "已跳过", plannedDate: wedNext, status: .skipped)
+        futureSkipped.plannedLocalDay = "2026-12-09"
+        let futureStarted = ScheduledWorkout(templateID: UUID(), templateName: "已开练", plannedDate: wedNext, status: .planned)
+        futureStarted.plannedLocalDay = "2026-12-09"
+        let linkedSession = WorkoutSession(scheduledWorkoutID: futureStarted.id, templateName: "已开练", plannedDate: wedNext, startedAt: wedNext, status: .inProgress)
+
+        let model = HomeScheduleAdjustmentCandidates(
+            targetLocalDay: "2026-12-04",
+            todayLocalDay: "2026-12-04",
+            schedules: [pastPending, todayStrength, futureStrength, futureCardio, futureSkipped, futureStarted],
+            sessions: [linkedSession],
+            jumpRopeEntries: [],
+            timeZone: zone
+        )
+        XCTAssertTrue(model.canPullIntoTarget)
+        XCTAssertEqual(model.candidates.map(\.scheduleID), [futureStrength.id, futureCardio.id])
+        XCTAssertFalse(model.candidates[0].canPullDirectly, "当天已有力量训练时，调入未来力量课应标记冲突")
+        XCTAssertEqual(model.candidates[0].conflictReason, ScheduleServiceError.occupiedDay.localizedDescription)
+        XCTAssertTrue(model.candidates[1].canPullDirectly, "当天已有力量训练时，调入未来有氧课应允许")
+    }
+
+    @MainActor
+    func testHomePullScheduleCandidatesAllowsPullingStrengthIntoCardioDayAndBlocksPastTarget() {
+        let zone = TimeZone(identifier: "Asia/Shanghai")!
+        let thu = TrainingLocalDate.date("2026-12-04", timeZone: zone)!
+        let monNext = TrainingLocalDate.date("2026-12-07", timeZone: zone)!
+
+        let todayCardio = ScheduledWorkout(templateID: UUID(), templateName: "椭圆机", plannedDate: thu, status: .planned)
+        todayCardio.plannedLocalDay = "2026-12-04"
+        todayCardio.planSnapshot = [ScheduledWorkoutExerciseSnapshot(
+            exerciseID: UUID(), exerciseName: "椭圆机", muscleGroup: "心肺", equipment: "椭圆机",
+            exerciseNotes: "", referenceURL: "", volumeUnit: .second, order: 0,
+            targetSets: 1, minReps: 1800, maxReps: 1800, targetWeight: 0, restSeconds: 0,
+            plannedSets: [WorkoutSetPlan(weight: 0, reps: 1800)], planPattern: .fixed, patternSource: .dayDefault
+        )]
+        let futureStrength = ScheduledWorkout(templateID: UUID(), templateName: "下肢前链", plannedDate: monNext, status: .planned)
+        futureStrength.plannedLocalDay = "2026-12-07"
+
+        // Pulling strength into today's cardio-only day is valid.
+        let intoCardioToday = HomeScheduleAdjustmentCandidates(
+            targetLocalDay: "2026-12-04",
+            todayLocalDay: "2026-12-04",
+            schedules: [todayCardio, futureStrength],
+            sessions: [],
+            jumpRopeEntries: [],
+            timeZone: zone
+        )
+        XCTAssertEqual(intoCardioToday.candidates.map(\.scheduleID), [futureStrength.id])
+        XCTAssertTrue(intoCardioToday.candidates[0].canPullDirectly)
+
+        // Pulling into a future day can pull today's cardio forward.
+        let intoFuture = HomeScheduleAdjustmentCandidates(
+            targetLocalDay: "2026-12-07",
+            todayLocalDay: "2026-12-04",
+            schedules: [todayCardio, futureStrength],
+            sessions: [],
+            jumpRopeEntries: [],
+            timeZone: zone
+        )
+        XCTAssertEqual(intoFuture.candidates.map(\.scheduleID), [todayCardio.id])
+        XCTAssertTrue(intoFuture.candidates[0].canPullDirectly)
+
+        // Past target day cannot pull future plans backward.
+        let intoPast = HomeScheduleAdjustmentCandidates(
+            targetLocalDay: "2026-12-03",
+            todayLocalDay: "2026-12-04",
+            schedules: [todayCardio, futureStrength],
+            sessions: [],
+            jumpRopeEntries: [],
+            timeZone: zone
+        )
+        XCTAssertFalse(intoPast.canPullIntoTarget)
+        XCTAssertTrue(intoPast.candidates.isEmpty)
+    }
+
+    @MainActor
+    func testHomePullScheduleCandidatesDetectsCompletedStrengthSessionConflict() {
+        let zone = TimeZone(identifier: "Asia/Shanghai")!
+        let thu = TrainingLocalDate.date("2026-12-04", timeZone: zone)!
+        let monNext = TrainingLocalDate.date("2026-12-07", timeZone: zone)!
+
+        let completedStrength = WorkoutSession(templateName: "上肢综合", plannedDate: thu, startedAt: thu, status: .completed)
+        completedStrength.trainingLocalDay = "2026-12-04"
+        let futureStrength = ScheduledWorkout(templateID: UUID(), templateName: "下肢前链", plannedDate: monNext, status: .planned)
+        futureStrength.plannedLocalDay = "2026-12-07"
+
+        let model = HomeScheduleAdjustmentCandidates(
+            targetLocalDay: "2026-12-04",
+            todayLocalDay: "2026-12-04",
+            schedules: [futureStrength],
+            sessions: [completedStrength],
+            jumpRopeEntries: [],
+            timeZone: zone
+        )
+        XCTAssertEqual(model.candidates.count, 1)
+        XCTAssertFalse(model.candidates[0].canPullDirectly, "当天已完成力量训练时，调入未来力量课应标记冲突")
+    }
+
     private func row(_ sessionID: UUID, completed: Bool, warmup: Bool = false) -> SetLog {
         SetLog(sessionID: sessionID, sessionExerciseID: UUID(), exerciseID: UUID(), setNumber: 1,
             targetWeight: 25, targetReps: 12, actualWeight: 25, actualReps: 12,

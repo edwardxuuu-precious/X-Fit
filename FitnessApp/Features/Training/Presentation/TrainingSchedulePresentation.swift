@@ -1177,3 +1177,144 @@ struct RescheduleCalendarMonth: Equatable {
         }
     }
 }
+
+struct HomePullScheduleCandidate: Identifiable, Equatable, Hashable {
+    let scheduleID: UUID
+    let localDay: String
+    let date: Date
+    let title: String
+    let subtitle: String?
+    let symbolName: String
+    let isCardio: Bool
+    let conflictReason: String?
+
+    var id: UUID { scheduleID }
+    var canPullDirectly: Bool { conflictReason == nil }
+}
+
+struct HomeScheduleAdjustmentCandidates: Equatable {
+    let targetLocalDay: String
+    let canPullIntoTarget: Bool
+    let candidates: [HomePullScheduleCandidate]
+
+    @MainActor
+    init(
+        targetLocalDay: String,
+        todayLocalDay: String,
+        schedules: [ScheduledWorkout],
+        sessions: [WorkoutSession],
+        jumpRopeEntries: [JumpRopeEntry],
+        links: [ProgramWorkoutLink] = [],
+        revisions: [TrainingProgramRevision] = [],
+        excludedScheduleIDs: Set<UUID> = [],
+        timeZone: TimeZone = .current
+    ) {
+        self.targetLocalDay = targetLocalDay
+        let allowed = targetLocalDay >= todayLocalDay
+        self.canPullIntoTarget = allowed
+        guard allowed else {
+            self.candidates = []
+            return
+        }
+
+        let superseded = excludedScheduleIDs.union(ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: schedules))
+        let scheduleByID = Dictionary(schedules.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let linkedScheduleIDs = Set(sessions.compactMap(\.scheduledWorkoutID))
+            .union(jumpRopeEntries.compactMap(\.scheduledWorkoutID))
+
+        let cardioIDs = TrainingDateMenuService.cardioScheduleIDs(
+            schedules: schedules,
+            links: links,
+            revisions: revisions
+        ).union(
+            schedules.filter { CardioWorkoutPresentation.plan($0) != nil || $0.jumpRopePlan != nil }.map(\.id)
+        )
+
+        let targetPeers = schedules.filter {
+            !superseded.contains($0.id) && TrainingScheduleDate.localDay($0, timeZone: timeZone) == targetLocalDay
+        }
+        let targetSessions = sessions.filter { session in
+            guard session.status != .discarded else { return false }
+            let linked = session.scheduledWorkoutID.flatMap { scheduleByID[$0] }
+            return TrainingHistoryDate.localDay(session, schedule: linked, timeZone: timeZone) == targetLocalDay
+        }
+
+        let targetHasBlockingStrengthSession = targetSessions.contains { session in
+            let linkedIsCardio = session.scheduledWorkoutID.map { cardioIDs.contains($0) } ?? false
+            let nameIsCardio = CardioWorkoutPresentation.symbol(
+                name: session.templateName,
+                muscle: "心肺",
+                equipment: "",
+                unit: .second
+            ) != nil
+            return !linkedIsCardio && !nameIsCardio
+        }
+
+        let eligible = schedules.compactMap { schedule -> HomePullScheduleCandidate? in
+            guard !superseded.contains(schedule.id),
+                  schedule.status == .planned,
+                  !schedule.skipReason.hasPrefix("已由确认修订 "),
+                  !linkedScheduleIDs.contains(schedule.id) else {
+                return nil
+            }
+            let day = TrainingScheduleDate.localDay(schedule, timeZone: timeZone)
+            if targetLocalDay == todayLocalDay {
+                guard day > todayLocalDay else { return nil }
+            } else {
+                guard day != targetLocalDay && day >= todayLocalDay else { return nil }
+            }
+
+            let cardioPlan = CardioWorkoutPresentation.plan(schedule)
+            let isCardio = cardioIDs.contains(schedule.id) || cardioPlan != nil || schedule.jumpRopePlan != nil
+            let hasDuplicateTemplate = targetPeers.contains {
+                $0.id != schedule.id
+                    && $0.templateID == schedule.templateID
+                    && ($0.status == .planned || $0.status == .inProgress)
+            }
+            let hasBlockingStrengthPeer = !isCardio && targetPeers.contains {
+                $0.id != schedule.id && !cardioIDs.contains($0.id) && $0.status != .skipped
+            }
+            let conflictReason: String?
+            if hasDuplicateTemplate {
+                conflictReason = ScheduleServiceError.duplicateSchedule.localizedDescription
+            } else if !isCardio && (hasBlockingStrengthPeer || targetHasBlockingStrengthSession) {
+                conflictReason = ScheduleServiceError.occupiedDay.localizedDescription
+            } else {
+                conflictReason = nil
+            }
+
+            let upcoming = TrainingWorkoutPresentation.upcoming(schedule)
+            let title = cardioPlan?.title ?? upcoming.title
+            let subtitle: String?
+            if let cardioPlan {
+                subtitle = cardioPlan.durationSeconds == nil ? "有氧运动" : "有氧 · " + cardioPlan.durationLabel
+            } else if schedule.jumpRopePlan != nil || schedule.templateName.contains("跳绳") {
+                subtitle = "跳绳"
+            } else if !schedule.planSnapshot.isEmpty {
+                let sets = schedule.planSnapshot.reduce(0) { $0 + $1.targetSets }
+                subtitle = "\(schedule.planSnapshot.count) 个动作 · \(sets) 组"
+            } else {
+                subtitle = upcoming.detail
+            }
+            let symbolName = cardioPlan?.symbolName
+                ?? (schedule.jumpRopePlan != nil ? "figure.jumprope" : upcoming.symbolName)
+
+            return HomePullScheduleCandidate(
+                scheduleID: schedule.id,
+                localDay: day,
+                date: TrainingLocalDate.date(day, timeZone: timeZone) ?? TrainingScheduleDate.displayDate(schedule, timeZone: timeZone),
+                title: title.isEmpty ? schedule.templateName : title,
+                subtitle: subtitle,
+                symbolName: symbolName,
+                isCardio: isCardio,
+                conflictReason: conflictReason
+            )
+        }
+
+        self.candidates = eligible.sorted { lhs, rhs in
+            if lhs.localDay != rhs.localDay { return lhs.localDay < rhs.localDay }
+            if lhs.title != rhs.title { return lhs.title < rhs.title }
+            return lhs.scheduleID.uuidString < rhs.scheduleID.uuidString
+        }
+    }
+}
