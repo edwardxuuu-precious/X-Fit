@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 enum MealExchangeOperation: String, Codable {
-    case exportWeek, applyReview, importNotes
+    case exportWeek, exportHealth, applyReview, importNotes
     case previewTrainingPlan, applyTrainingPlan, readTrainingPlan
     case previewDailyTrainingPlan, applyDailyTrainingPlan, readDailyTrainingPlan
     case correctHistoricalExercise
@@ -37,6 +37,12 @@ struct MealExchangeRequest: Codable {
                   let start = MealLocalDay.date(startLocalDay, timeZone: utc),
                   let end = MealLocalDay.date(endLocalDay, timeZone: utc),
                   end.timeIntervalSince(start) == 6 * 86_400 else { throw MealExchangeError.invalidRequest }
+        case .exportHealth:
+            let utc = TimeZone(secondsFromGMT: 0)!
+            guard let startLocalDay, let endLocalDay,
+                  (try? HealthSnapshotAggregator.localDays(from: startLocalDay, to: endLocalDay, timeZone: utc)) != nil else {
+                throw MealExchangeError.invalidRequest
+            }
         case .applyReview, .importNotes, .previewTrainingPlan, .applyTrainingPlan, .readTrainingPlan,
              .previewDailyTrainingPlan, .applyDailyTrainingPlan, .readDailyTrainingPlan, .correctHistoricalExercise,
              .adjustSchedule:
@@ -74,6 +80,48 @@ struct MealExchangeReceipt: Codable {
 /// Invoked only by an explicit paired-Mac launch request. No polling, server or network upload.
 @MainActor
 enum MealExchangeService {
+    static func processLaunchRequestAsync(
+        arguments: [String],
+        in context: ModelContext,
+        healthExporter: HealthSnapshotExportService = .shared,
+        documentsDirectory: URL = URL.documentsDirectory,
+        timeZone: TimeZone = .current
+    ) async throws -> String? {
+        let prefix = "--meal-exchange-request="
+        guard let argument = arguments.first(where: { $0.hasPrefix(prefix) }) else { return nil }
+        let name = String(argument.dropFirst(prefix.count))
+        guard MealExchangeRequest.isSafeFileName(name) else { throw MealExchangeError.unsafePath }
+        let documents = documentsDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let request = try decoder.decode(MealExchangeRequest.self, from: Data(contentsOf: safeFile(name, in: documents)))
+        guard request.operation == .exportHealth else {
+            return try processLaunchRequest(arguments: arguments, in: context)
+        }
+        let output = documents.appendingPathComponent("MealExchange", isDirectory: true)
+            .appendingPathComponent(request.id.uuidString.lowercased(), isDirectory: true)
+        guard output.resolvingSymlinksInPath().path == output.standardizedFileURL.path else { throw MealExchangeError.unsafePath }
+        do {
+            try request.validate()
+            let startDay = request.startLocalDay!
+            let endDay = request.endLocalDay!
+            let package = try await healthExporter.exportSnapshot(
+                startLocalDay: startDay,
+                endLocalDay: endDay,
+                timeZone: timeZone
+            )
+            try write(package, to: output.appendingPathComponent("health-snapshot.json"))
+            let message = "已导出 \(startDay) 至 \(endDay) 共 \(package.dailySummaries.count) 天健康摘要与 \(package.workouts.count) 场体能训练；未修改任何记录。"
+            try write(MealExchangeReceipt(requestID: request.id, completedAt: .now, status: "completed", message: message),
+                to: output.appendingPathComponent("receipt.json"))
+            return message
+        } catch {
+            try? write(MealExchangeReceipt(requestID: request.id, completedAt: .now, status: "failed", message: error.localizedDescription),
+                to: output.appendingPathComponent("receipt.json"))
+            throw error
+        }
+    }
+
     static func processLaunchRequest(arguments: [String], in context: ModelContext) throws -> String? {
         let prefix = "--meal-exchange-request="
         guard let argument = arguments.first(where: { $0.hasPrefix(prefix) }) else { return nil }
@@ -95,6 +143,8 @@ enum MealExchangeService {
                     startLocalDay: request.startLocalDay!, endLocalDay: request.endLocalDay!)
                 try write(package, to: output.appendingPathComponent("week.json"))
                 message = "已导出指定周的 \(package.meals.count) 条餐食；未修改手机记录。"
+            case .exportHealth:
+                throw MealExchangeError.invalidRequest
             case .applyReview:
                 let batch = try decoder.decode(MealReviewBatch.self, from: payload(request, documents: documents))
                 let result = try MealReviewService().apply(batch, confirmed: true, context: context)
@@ -177,6 +227,10 @@ enum MealExchangeService {
                     message = "已互换 2 项日程日期，原处方与确认记录保持不变。"
                 case (false, .swap):
                     message = "这两项日程已按同一确认内容互换，无新增修改。"
+                case (true, .skip):
+                    message = "已跳过 1 项日程，原处方与确认记录保持不变，可随时恢复。"
+                case (false, .skip):
+                    message = "该日程已按同一原因跳过，无新增修改。"
                 }
             }
             try write(MealExchangeReceipt(requestID: request.id, completedAt: .now, status: "completed", message: message),

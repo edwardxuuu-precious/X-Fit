@@ -23,7 +23,7 @@
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.healthcare-fitness</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>PeakEra 在你授权后读取体重和体脂以展示身体趋势。开启骑行同步时，会读取 Apple Watch 骑行训练及该场的距离和平均心率，用于在训练首页显示。</string>
+	<string>PeakEra 在你授权后仅在本地读取体重、体脂、步数、步行/骑行距离、活动能量、锻炼时长、睡眠、静息心率、HRV 及体能训练摘要，用于首页显示与配对 Mac 本地只读复盘导出，不上传服务器。</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>PeakEra 仅在你授权后把已完成的力量训练写入 Apple 健康。</string>
 	<key>NSCameraUsageDescription</key>

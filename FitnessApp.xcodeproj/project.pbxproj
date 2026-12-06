@@ -148,6 +148,7 @@
 		FEC1AC75475B653A70877EF0 /* ExerciseDetailViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 207D38E44FC3B7A0DA371912 /* ExerciseDetailViews.swift */; };
 		FEE8BE38B2B8ED0C9F541637 /* RedesignUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CFA90D0D476D4E3DAF62897 /* RedesignUITests.swift */; };
 		FF028D517131BA88D5B48B73 /* AppleWatchCyclingHealthKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8233DC47FF0134C9ACE3DEBB /* AppleWatchCyclingHealthKit.swift */; };
+		91C4A7E2D8035B1F624890AB /* HealthSnapshotExportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91C4A7E2D8035B1F624890AC /* HealthSnapshotExportService.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -238,6 +239,7 @@
 		7F89B72C08FE981CB36B7C6E /* FitnessAppUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FitnessAppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		8079C42DABC771B1C03B0953 /* MealRecordingUITestFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealRecordingUITestFixture.swift; sourceTree = "<group>"; };
 		8233DC47FF0134C9ACE3DEBB /* AppleWatchCyclingHealthKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleWatchCyclingHealthKit.swift; sourceTree = "<group>"; };
+		91C4A7E2D8035B1F624890AC /* HealthSnapshotExportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthSnapshotExportService.swift; sourceTree = "<group>"; };
 		828622FF8BC8B08CF8C5FD57 /* MealPhotoPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealPhotoPresentation.swift; sourceTree = "<group>"; };
 		84D5EB3B13B123C5987759C4 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		85199C1D2E92043192DEB777 /* TrainingExperienceUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingExperienceUITests.swift; sourceTree = "<group>"; };
@@ -462,6 +464,7 @@
 				90F6C8FAAD02DCFD0E9E9659 /* AppleWatchCyclingSync.swift */,
 				45E27237C7CF865012853603 /* CloudSyncRuntime.swift */,
 				3C59AEC744ABFE60202D8CC9 /* HealthKitService.swift */,
+				91C4A7E2D8035B1F624890AC /* HealthSnapshotExportService.swift */,
 				2B7DD84E126A2B73F73AFC27 /* NotificationService.swift */,
 				69AC7219ABDA02BA317DB459 /* DeviceExchange */,
 			);
@@ -942,6 +945,7 @@
 				02597219499E1D0ADB56E02F /* AppSettingsView.swift in Sources */,
 				8C52CA9B4A8253CFA60A939E /* AppTheme.swift in Sources */,
 				FF028D517131BA88D5B48B73 /* AppleWatchCyclingHealthKit.swift in Sources */,
+				91C4A7E2D8035B1F624890AB /* HealthSnapshotExportService.swift in Sources */,
 				77E1C9DC8DF1D9DD832BB993 /* AppleWatchCyclingSync.swift in Sources */,
 				0D724D2A3B111C0ADE196557 /* AppleWatchCyclingUITestFixture.swift in Sources */,
 				56573B857D4B583047EE4F41 /* ArchivedExerciseCleanup.swift in Sources */,
@@ -1168,7 +1172,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 116;
+				CURRENT_PROJECT_VERSION = 120;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 664DT5VC99;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -1269,7 +1273,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 116;
+				CURRENT_PROJECT_VERSION = 120;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 664DT5VC99;
 				ENABLE_NS_ASSERTIONS = NO;

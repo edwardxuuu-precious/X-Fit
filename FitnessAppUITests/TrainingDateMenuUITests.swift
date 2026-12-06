@@ -1025,6 +1025,53 @@ final class TrainingDateMenuUITests: XCTestCase {
         futureApp.terminate()
     }
 
+    func testHomeAdjustScheduleSkipsPastPlanWithReasonAndUndo() {
+        let app = launchPastReschedule()
+        let adjustCard = app.buttons["训练-调整日程"]
+        show(adjustCard, app: app, fullyVisible: true)
+        XCTAssertTrue(adjustCard.isHittable)
+        adjustCard.tap()
+
+        // Fixture seeds 2 past plans on day(-1); multi-plan menu lists per-plan reschedule & skip.
+        let moveMulti = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "调整 / 互换：")).firstMatch
+        XCTAssertTrue(moveMulti.waitForExistence(timeout: 5))
+        let skipCardio = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "跳过：", "单车")).firstMatch
+        XCTAssertTrue(skipCardio.exists)
+        skipCardio.tap()
+
+        let alert = app.alerts["跳过这次训练？"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        let reasonField = alert.textFields["原因（可选）"]
+        if reasonField.exists {
+            reasonField.tap()
+            reasonField.typeText("周五公园步行替代")
+        }
+        alert.buttons["确认跳过"].tap()
+
+        let result = app.staticTexts["过去计划改期-结果"]
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertEqual(result.label, "已跳过这次训练")
+        XCTAssertFalse(app.buttons["训练-调整过去计划日期-" + pastPlanID].exists)
+
+        // With 1 past plan left (companion cardio), menu must expose single-plan reschedule + skip.
+        show(adjustCard, app: app, fullyVisible: true)
+        adjustCard.tap()
+        XCTAssertTrue(app.buttons["改期或与其他日期互换"].waitForExistence(timeout: 5))
+        let skipSingle = app.buttons["跳过这次训练"]
+        XCTAssertTrue(skipSingle.exists)
+        skipSingle.tap()
+        let secondAlert = app.alerts["跳过这次训练？"]
+        XCTAssertTrue(secondAlert.waitForExistence(timeout: 5))
+        secondAlert.buttons["取消"].tap()
+
+        app.buttons["过去计划改期-撤销"].tap()
+        XCTAssertEqual(app.staticTexts["过去计划改期-结果"].label, "已撤销本次调整")
+        let restored = app.buttons["训练-调整过去计划日期-" + pastPlanID]
+        show(restored, app: app)
+        XCTAssertTrue(restored.exists)
+        app.terminate()
+    }
+
     private func dateViewport(_ viewport: CGRect) -> CGRect {
         let rounding = max(abs(viewport.maxX), abs(viewport.maxY)).ulp * 8
         return viewport.insetBy(dx: -rounding, dy: -rounding)

@@ -1073,6 +1073,297 @@ final class RemoteScheduleAdjustmentTests: XCTestCase {
         XCTAssertEqual(second.plannedLocalDay, "2026-12-11")
     }
 
+    func testRemoteSkipThroughMealExchangePreservesSealedPrescriptionIsIdempotentAndRecoverable() throws {
+        let store = try makeStore()
+        let context = ModelContext(store)
+        let (_, _, cardio, _) = try setupConfirmedContext(in: context)
+        let shanghai = try XCTUnwrap(TimeZone(identifier: zoneID))
+        var ownedFiles: [URL] = []
+        defer { ownedFiles.forEach { try? FileManager.default.removeItem(at: $0) } }
+
+        let ellipticalPacket = try dailyCardioPacket(day: "2026-12-04", title: "椭圆机 · 30分钟", exercise: cardio, in: context)
+        let appliedElliptical = try ConfirmedDailyTrainingPlanService.apply(
+            expectedPreview: ConfirmedDailyTrainingPlanService.preview(ellipticalPacket, in: context),
+            in: context
+        )
+        let schedule = try XCTUnwrap(context.fetch(FetchDescriptor<ScheduledWorkout>()).first { $0.id == ellipticalPacket.id })
+        schedule.reminderDate = FatLossCalendar.date(2026, 12, 4).addingTimeInterval(18 * 3600)
+
+        let walkSession = WorkoutSession(
+            templateName: "公园步行（替代椭圆机）",
+            plannedDate: try XCTUnwrap(MealLocalDay.date("2026-12-04", timeZone: shanghai)),
+            status: .completed
+        )
+        walkSession.trainingLocalDay = "2026-12-04"
+        walkSession.trainingTimeZoneIdentifier = zoneID
+        context.insert(walkSession)
+        try context.save()
+
+        let beforeProgress = HomeWeeklyTrainingProgress(
+            selectedLocalDay: "2026-12-06",
+            todayLocalDay: "2026-12-06",
+            schedules: [schedule],
+            sessions: [walkSession],
+            timeZone: shanghai
+        )
+        XCTAssertEqual(beforeProgress.completedCount, 1)
+        XCTAssertEqual(beforeProgress.totalCount, 2)
+        XCTAssertEqual(beforeProgress.remainingCount, 1)
+
+        let skipPacket = RemoteScheduleAdjustmentPacket(
+            version: 1,
+            confirmationReference: "REQ-20261206-SKIP-1",
+            reason: "周五户外公园步行替代椭圆机",
+            action: .skip(
+                scheduleID: schedule.id,
+                expectedLocalDay: "2026-12-04",
+                skipReason: "周五公园步行替代",
+                timeZoneIdentifier: zoneID
+            )
+        )
+        let firstRun = try runAdjustExchange(skipPacket, in: context, cleanup: &ownedFiles)
+        XCTAssertEqual(firstRun.receipt.status, "completed")
+        XCTAssertEqual(firstRun.receipt.message, "已跳过 1 项日程，原处方与确认记录保持不变，可随时恢复。")
+        XCTAssertTrue(firstRun.result.applied)
+        XCTAssertEqual(firstRun.result.kind, .skip)
+        XCTAssertEqual(firstRun.result.schedules.count, 1)
+        XCTAssertEqual(firstRun.result.schedules.first?.statusRaw, ScheduleStatus.skipped.rawValue)
+        XCTAssertEqual(firstRun.result.schedules.first?.skipReason, "周五公园步行替代")
+        XCTAssertEqual(firstRun.result.schedules.first?.previousLocalDay, "2026-12-04")
+        XCTAssertEqual(firstRun.result.schedules.first?.currentLocalDay, "2026-12-04")
+        XCTAssertEqual(schedule.status, .skipped)
+        XCTAssertEqual(schedule.skipReason, "周五公园步行替代")
+        XCTAssertNil(schedule.reminderDate)
+        XCTAssertEqual(
+            try ConfirmedDailyTrainingPlanService.readback(id: schedule.id, in: ModelContext(store)),
+            appliedElliptical.readback
+        )
+
+        let afterProgress = HomeWeeklyTrainingProgress(
+            selectedLocalDay: "2026-12-06",
+            todayLocalDay: "2026-12-06",
+            schedules: [schedule],
+            sessions: [walkSession],
+            timeZone: shanghai
+        )
+        XCTAssertEqual(afterProgress.completedCount, 1)
+        XCTAssertEqual(afterProgress.totalCount, 1)
+        XCTAssertEqual(afterProgress.remainingCount, 0)
+
+        let replayPacket = RemoteScheduleAdjustmentPacket(
+            version: 1,
+            confirmationReference: "REQ-20261206-SKIP-1",
+            reason: "周五户外公园步行替代椭圆机",
+            action: .skip(
+                scheduleID: schedule.id,
+                expectedLocalDay: "2026-12-04",
+                skipReason: "  周五公园步行替代  ",
+                timeZoneIdentifier: zoneID
+            )
+        )
+        let replayRun = try runAdjustExchange(replayPacket, in: context, cleanup: &ownedFiles)
+        XCTAssertEqual(replayRun.receipt.status, "completed")
+        XCTAssertEqual(replayRun.receipt.message, "该日程已按同一原因跳过，无新增修改。")
+        XCTAssertFalse(replayRun.result.applied)
+        XCTAssertEqual(replayRun.result.kind, .skip)
+        XCTAssertEqual(replayRun.result.schedules.first?.skipReason, "周五公园步行替代")
+
+        _ = try ScheduleService.restoreManaged(schedule, in: context)
+        XCTAssertEqual(schedule.status, .planned)
+        XCTAssertEqual(schedule.skipReason, "")
+    }
+
+    func testRemoteSkipRejectsBoundaryDriftImmutableSupersededRecordedAndRollsBack() throws {
+        let store = try makeStore()
+        let context = ModelContext(store)
+        let (_, _, cardio, strength) = try setupConfirmedContext(in: context)
+
+        let manual = try manualSchedule("手动有氧", day: "2026-12-10", in: context)
+        let reminder = FatLossCalendar.date(2026, 12, 10).addingTimeInterval(9 * 3600)
+        manual.reminderDate = reminder
+        try context.save()
+
+        let invalidActions: [RemoteScheduleAdjustmentAction] = [
+            .skip(scheduleID: manual.id, expectedLocalDay: "2026-12-10", skipReason: "   ", timeZoneIdentifier: zoneID),
+            .skip(scheduleID: manual.id, expectedLocalDay: "2026-12-10", skipReason: String(repeating: "a", count: 4097), timeZoneIdentifier: zoneID),
+            .skip(scheduleID: manual.id, expectedLocalDay: "2026-12-10", skipReason: "已由确认修订 ABC 替代", timeZoneIdentifier: zoneID),
+            .skip(scheduleID: manual.id, expectedLocalDay: "2026-12-10", skipReason: "已由确认修订", timeZoneIdentifier: zoneID),
+            .skip(scheduleID: manual.id, expectedLocalDay: "2026-02-30", skipReason: "步行替代", timeZoneIdentifier: zoneID),
+        ]
+        for action in invalidActions {
+            let packet = RemoteScheduleAdjustmentPacket(
+                version: 1,
+                confirmationReference: "REF-INVALID",
+                reason: "边界测试",
+                action: action
+            )
+            XCTAssertThrowsError(try RemoteScheduleAdjustmentService.apply(packet, in: context)) { error in
+                guard case RemoteScheduleAdjustmentError.invalidPacket = error else {
+                    return XCTFail("Expected invalidPacket, got \(error)")
+                }
+            }
+        }
+
+        let wrongDay = RemoteScheduleAdjustmentPacket(
+            version: 1,
+            confirmationReference: "REF-DRIFT",
+            reason: "日期漂移",
+            action: .skip(scheduleID: manual.id, expectedLocalDay: "2026-12-11", skipReason: "步行替代", timeZoneIdentifier: zoneID)
+        )
+        XCTAssertThrowsError(try RemoteScheduleAdjustmentService.apply(wrongDay, in: context)) { error in
+            guard case RemoteScheduleAdjustmentError.staleScheduleState = error else {
+                return XCTFail("Expected staleScheduleState, got \(error)")
+            }
+        }
+
+        manual.skipReason = "dirty"
+        let validManual = RemoteScheduleAdjustmentPacket(
+            version: 1,
+            confirmationReference: "REF-MANUAL",
+            reason: "手动跳过",
+            action: .skip(scheduleID: manual.id, expectedLocalDay: "2026-12-10", skipReason: "步行替代", timeZoneIdentifier: zoneID)
+        )
+        XCTAssertThrowsError(try RemoteScheduleAdjustmentService.apply(validManual, in: context)) { error in
+            XCTAssertEqual(error as? ScheduleServiceError, .unsavedChanges)
+        }
+        context.rollback()
+
+        enum CommitFailure: Error { case injected }
+        let confirmedDaily = try dailyStrengthPacket(day: "2026-12-12", title: "确认跳过回滚", exercise: strength, in: context)
+        let appliedDaily = try ConfirmedDailyTrainingPlanService.apply(
+            expectedPreview: ConfirmedDailyTrainingPlanService.preview(confirmedDaily, in: context),
+            in: context
+        )
+        let confirmedSchedule = try XCTUnwrap(context.fetch(FetchDescriptor<ScheduledWorkout>()).first { $0.id == confirmedDaily.id })
+        confirmedSchedule.reminderDate = reminder
+        try context.save()
+
+        let rollbackPacket = RemoteScheduleAdjustmentPacket(
+            version: 1,
+            confirmationReference: "REF-ROLLBACK",
+            reason: "提交失败回滚",
+            action: .skip(scheduleID: confirmedSchedule.id, expectedLocalDay: "2026-12-12", skipReason: "临时出差", timeZoneIdentifier: zoneID)
+        )
+        XCTAssertThrowsError(try RemoteScheduleAdjustmentService.apply(rollbackPacket, in: context) { _ in
+            throw CommitFailure.injected
+        }) { error in
+            XCTAssertTrue(error is CommitFailure)
+        }
+        XCTAssertFalse(context.hasChanges)
+        XCTAssertEqual(confirmedSchedule.status, .planned)
+        XCTAssertEqual(confirmedSchedule.skipReason, "")
+        XCTAssertEqual(confirmedSchedule.reminderDate, reminder)
+        XCTAssertEqual(
+            try ConfirmedDailyTrainingPlanService.readback(id: confirmedSchedule.id, in: ModelContext(store)),
+            appliedDaily.readback
+        )
+
+        let discarded = WorkoutSession(
+            scheduledWorkoutID: manual.id,
+            templateID: manual.templateID,
+            templateName: manual.templateName,
+            plannedDate: manual.plannedDate,
+            status: .discarded
+        )
+        discarded.trainingLocalDay = "2026-12-10"
+        context.insert(discarded)
+        try context.save()
+        let skippedWithDiscarded = try RemoteScheduleAdjustmentService.apply(validManual, in: context)
+        XCTAssertTrue(skippedWithDiscarded.applied)
+        let replayWithDiscarded = try RemoteScheduleAdjustmentService.apply(validManual, in: context)
+        XCTAssertFalse(replayWithDiscarded.applied)
+
+        let differentReason = RemoteScheduleAdjustmentPacket(
+            version: 1,
+            confirmationReference: "REF-DIFF",
+            reason: "原因漂移",
+            action: .skip(scheduleID: manual.id, expectedLocalDay: "2026-12-10", skipReason: "改成休息", timeZoneIdentifier: zoneID)
+        )
+        XCTAssertThrowsError(try RemoteScheduleAdjustmentService.apply(differentReason, in: context)) { error in
+            guard case RemoteScheduleAdjustmentError.staleScheduleState = error else {
+                return XCTFail("Expected staleScheduleState, got \(error)")
+            }
+        }
+
+        manual.reminderDate = reminder
+        try context.save()
+        XCTAssertThrowsError(try RemoteScheduleAdjustmentService.apply(validManual, in: context)) { error in
+            guard case RemoteScheduleAdjustmentError.staleScheduleState = error else {
+                return XCTFail("Expected staleScheduleState, got \(error)")
+            }
+        }
+        manual.reminderDate = nil
+        let lateRope = JumpRopeEntry(count: 500, durationSeconds: 240, date: manual.plannedDate)
+        lateRope.scheduledWorkoutID = manual.id
+        lateRope.trainingLocalDay = "2026-12-10"
+        context.insert(lateRope)
+        try context.save()
+        XCTAssertThrowsError(try RemoteScheduleAdjustmentService.apply(validManual, in: context)) { error in
+            XCTAssertEqual(error as? ScheduleServiceError, .cannotSkipRecordedWorkout)
+        }
+
+        let completed = try manualSchedule("已完成", day: "2026-12-13", in: context)
+        completed.status = .completed
+        let inProgress = try manualSchedule("进行中", day: "2026-12-14", in: context)
+        inProgress.status = .inProgress
+        let superseded = try manualSchedule("已替代", day: "2026-12-15", in: context)
+        superseded.status = .skipped
+        superseded.skipReason = "已由确认修订 \(UUID().uuidString) 替代；原处方保留"
+        let recorded = try manualSchedule("已有实录", day: "2026-12-16", in: context)
+        let activeSession = WorkoutSession(
+            scheduledWorkoutID: recorded.id,
+            templateID: recorded.templateID,
+            templateName: recorded.templateName,
+            plannedDate: recorded.plannedDate,
+            status: .completed
+        )
+        activeSession.trainingLocalDay = "2026-12-16"
+        context.insert(activeSession)
+        _ = cardio
+        try context.save()
+
+        for (target, dayKey) in [(completed, "2026-12-13"), (inProgress, "2026-12-14"), (superseded, "2026-12-15")] {
+            let packet = RemoteScheduleAdjustmentPacket(
+                version: 1,
+                confirmationReference: "REF-IMMUTABLE",
+                reason: "不可变校验",
+                action: .skip(scheduleID: target.id, expectedLocalDay: dayKey, skipReason: "不应跳过", timeZoneIdentifier: zoneID)
+            )
+            XCTAssertThrowsError(try RemoteScheduleAdjustmentService.apply(packet, in: context)) { error in
+                XCTAssertEqual(error as? ScheduleServiceError, .immutableSchedule)
+            }
+        }
+
+        let recordedPacket = RemoteScheduleAdjustmentPacket(
+            version: 1,
+            confirmationReference: "REF-RECORDED",
+            reason: "已记录校验",
+            action: .skip(scheduleID: recorded.id, expectedLocalDay: "2026-12-16", skipReason: "不应跳过", timeZoneIdentifier: zoneID)
+        )
+        XCTAssertThrowsError(try RemoteScheduleAdjustmentService.apply(recordedPacket, in: context)) { error in
+            XCTAssertEqual(error as? ScheduleServiceError, .cannotSkipRecordedWorkout)
+        }
+    }
+
+    func testRemoteScheduleAdjustmentRecordDecodesLegacyJSONWithoutSkipReason() throws {
+        let id = UUID()
+        let json = """
+        {
+          "scheduleID": "\(id.uuidString)",
+          "templateName": "上肢综合",
+          "previousLocalDay": "2026-12-03",
+          "currentLocalDay": "2026-12-04",
+          "timeZoneIdentifier": "Asia/Shanghai",
+          "statusRaw": "planned",
+          "dailyAdjustmentCount": 1,
+          "weeklyAdjustmentCounts": []
+        }
+        """
+        let decoded = try JSONDecoder().decode(RemoteScheduleAdjustmentRecord.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.scheduleID, id)
+        XCTAssertNil(decoded.skipReason)
+    }
+
     private func makeStore() throws -> ModelContainer {
         let schema = Schema([
             Exercise.self, WorkoutTemplate.self, TemplateExercise.self, ScheduledWorkout.self,

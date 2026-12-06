@@ -4,6 +4,7 @@ import SwiftData
 enum RemoteScheduleAdjustmentKind: String, Codable, Equatable {
     case reschedule
     case swap
+    case skip
 }
 
 enum RemoteScheduleAdjustmentAction: Codable, Equatable {
@@ -20,12 +21,20 @@ enum RemoteScheduleAdjustmentAction: Codable, Equatable {
         expectedSecondLocalDay: String,
         timeZoneIdentifier: String
     )
+    case skip(
+        scheduleID: UUID,
+        expectedLocalDay: String,
+        skipReason: String,
+        timeZoneIdentifier: String
+    )
 
     private enum CodingKeys: String, CodingKey {
         case kind
         case scheduleID
         case expectedFromLocalDay
         case targetLocalDay
+        case expectedLocalDay
+        case skipReason
         case firstScheduleID
         case expectedFirstLocalDay
         case secondScheduleID
@@ -53,6 +62,13 @@ enum RemoteScheduleAdjustmentAction: Codable, Equatable {
                 expectedSecondLocalDay: try container.decode(String.self, forKey: .expectedSecondLocalDay),
                 timeZoneIdentifier: timeZoneIdentifier
             )
+        case .skip:
+            self = .skip(
+                scheduleID: try container.decode(UUID.self, forKey: .scheduleID),
+                expectedLocalDay: try container.decode(String.self, forKey: .expectedLocalDay),
+                skipReason: try container.decode(String.self, forKey: .skipReason),
+                timeZoneIdentifier: timeZoneIdentifier
+            )
         }
     }
 
@@ -72,6 +88,12 @@ enum RemoteScheduleAdjustmentAction: Codable, Equatable {
             try container.encode(secondScheduleID, forKey: .secondScheduleID)
             try container.encode(expectedSecondLocalDay, forKey: .expectedSecondLocalDay)
             try container.encode(timeZoneIdentifier, forKey: .timeZoneIdentifier)
+        case let .skip(scheduleID, expectedLocalDay, skipReason, timeZoneIdentifier):
+            try container.encode(RemoteScheduleAdjustmentKind.skip, forKey: .kind)
+            try container.encode(scheduleID, forKey: .scheduleID)
+            try container.encode(expectedLocalDay, forKey: .expectedLocalDay)
+            try container.encode(skipReason, forKey: .skipReason)
+            try container.encode(timeZoneIdentifier, forKey: .timeZoneIdentifier)
         }
     }
 
@@ -79,13 +101,15 @@ enum RemoteScheduleAdjustmentAction: Codable, Equatable {
         switch self {
         case .reschedule: return .reschedule
         case .swap: return .swap
+        case .skip: return .skip
         }
     }
 
     var timeZoneIdentifier: String {
         switch self {
         case let .reschedule(_, _, _, timeZoneIdentifier),
-             let .swap(_, _, _, _, timeZoneIdentifier):
+             let .swap(_, _, _, _, timeZoneIdentifier),
+             let .skip(_, _, _, timeZoneIdentifier):
             return timeZoneIdentifier
         }
     }
@@ -105,8 +129,31 @@ struct RemoteScheduleAdjustmentRecord: Codable, Equatable {
     let currentLocalDay: String
     let timeZoneIdentifier: String
     let statusRaw: String
+    let skipReason: String?
     let dailyAdjustmentCount: Int
     let weeklyAdjustmentCounts: [Int]
+
+    init(
+        scheduleID: UUID,
+        templateName: String,
+        previousLocalDay: String,
+        currentLocalDay: String,
+        timeZoneIdentifier: String,
+        statusRaw: String,
+        skipReason: String? = nil,
+        dailyAdjustmentCount: Int,
+        weeklyAdjustmentCounts: [Int]
+    ) {
+        self.scheduleID = scheduleID
+        self.templateName = templateName
+        self.previousLocalDay = previousLocalDay
+        self.currentLocalDay = currentLocalDay
+        self.timeZoneIdentifier = timeZoneIdentifier
+        self.statusRaw = statusRaw
+        self.skipReason = skipReason
+        self.dailyAdjustmentCount = dailyAdjustmentCount
+        self.weeklyAdjustmentCounts = weeklyAdjustmentCounts
+    }
 }
 
 struct RemoteScheduleAdjustmentResult: Codable, Equatable {
@@ -149,6 +196,11 @@ enum RemoteScheduleAdjustmentService {
             secondScheduleID: UUID,
             expectedSecondLocalDay: String,
             secondAnchor: Date
+        )
+        case skip(
+            scheduleID: UUID,
+            expectedLocalDay: String,
+            skipReason: String
         )
     }
 
@@ -270,6 +322,50 @@ enum RemoteScheduleAdjustmentService {
                     "两项日程当前分别位于 \(firstCurrentDay) 与 \(secondCurrentDay)"
                 )
             }
+
+        case let .skip(scheduleID, expectedLocalDay, skipReason):
+            let schedule = try uniqueSchedule(id: scheduleID, in: schedules, zone: zone)
+            let currentDay = TrainingScheduleDate.localDay(schedule, timeZone: zone)
+            guard currentDay == expectedLocalDay else {
+                throw RemoteScheduleAdjustmentError.staleScheduleState("日程当前位于 \(currentDay)")
+            }
+            switch schedule.status {
+            case .planned:
+                _ = try ScheduleService.skipManaged(
+                    schedule,
+                    reason: skipReason,
+                    in: context,
+                    commit: commit
+                )
+                let record = try buildRecord(
+                    for: schedule,
+                    previousLocalDay: expectedLocalDay,
+                    timeZone: zone,
+                    in: context
+                )
+                return RemoteScheduleAdjustmentResult(
+                    applied: true,
+                    kind: .skip,
+                    confirmationReference: confirmationReference,
+                    schedules: [record]
+                )
+            case .skipped:
+                let record = try verifySkippedPostCondition(
+                    for: schedule,
+                    expectedLocalDay: expectedLocalDay,
+                    expectedSkipReason: skipReason,
+                    timeZone: zone,
+                    in: context
+                )
+                return RemoteScheduleAdjustmentResult(
+                    applied: false,
+                    kind: .skip,
+                    confirmationReference: confirmationReference,
+                    schedules: [record]
+                )
+            case .inProgress, .completed:
+                throw ScheduleServiceError.immutableSchedule
+            }
         }
     }
 
@@ -325,6 +421,26 @@ enum RemoteScheduleAdjustmentService {
                     secondScheduleID: secondScheduleID,
                     expectedSecondLocalDay: expectedSecondLocalDay,
                     secondAnchor: secondAnchor
+                )
+            )
+        case let .skip(scheduleID, expectedLocalDay, skipReason, _):
+            guard MealLocalDay.date(expectedLocalDay, timeZone: zone) != nil else {
+                throw RemoteScheduleAdjustmentError.invalidPacket("跳过日程日期无效")
+            }
+            let trimmedSkipReason = skipReason.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmedSkipReason.isEmpty, trimmedSkipReason.utf8.count <= 4096 else {
+                throw RemoteScheduleAdjustmentError.invalidPacket("缺少有效的跳过原因")
+            }
+            guard !trimmedSkipReason.hasPrefix("已由确认修订") else {
+                throw RemoteScheduleAdjustmentError.invalidPacket("跳过原因不能使用系统保留前缀")
+            }
+            return (
+                trimmedRef,
+                zone,
+                .skip(
+                    scheduleID: scheduleID,
+                    expectedLocalDay: expectedLocalDay,
+                    skipReason: trimmedSkipReason
                 )
             )
         }
@@ -394,19 +510,44 @@ enum RemoteScheduleAdjustmentService {
         return record(for: schedule, previousLocalDay: expectedFromLocalDay, history: history, timeZone: timeZone)
     }
 
+    private static func verifySkippedPostCondition(
+        for schedule: ScheduledWorkout,
+        expectedLocalDay: String,
+        expectedSkipReason: String,
+        timeZone: TimeZone,
+        in context: ModelContext
+    ) throws -> RemoteScheduleAdjustmentRecord {
+        try ScheduleService.validateSkippable(schedule, in: context)
+        guard schedule.status == .skipped else {
+            throw ScheduleServiceError.immutableSchedule
+        }
+        let actualReason = schedule.skipReason.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard actualReason == expectedSkipReason, schedule.reminderDate == nil else {
+            throw RemoteScheduleAdjustmentError.staleScheduleState("日程已跳过，但原因或提醒状态与本次确认不一致")
+        }
+        return try buildRecord(
+            for: schedule,
+            previousLocalDay: expectedLocalDay,
+            timeZone: timeZone,
+            in: context
+        )
+    }
+
     private static func record(
         for schedule: ScheduledWorkout,
         previousLocalDay: String,
         history: ConfirmedScheduleAdjustmentHistory,
         timeZone: TimeZone
     ) -> RemoteScheduleAdjustmentRecord {
-        RemoteScheduleAdjustmentRecord(
+        let trimmedSkipReason = schedule.skipReason.trimmingCharacters(in: .whitespacesAndNewlines)
+        return RemoteScheduleAdjustmentRecord(
             scheduleID: schedule.id,
             templateName: schedule.templateName,
             previousLocalDay: previousLocalDay,
             currentLocalDay: TrainingScheduleDate.localDay(schedule, timeZone: timeZone),
             timeZoneIdentifier: schedule.plannedTimeZoneIdentifier ?? timeZone.identifier,
             statusRaw: schedule.statusRaw,
+            skipReason: trimmedSkipReason.isEmpty ? nil : trimmedSkipReason,
             dailyAdjustmentCount: history.daily?.count ?? 0,
             weeklyAdjustmentCounts: history.weekly.map(\.count)
         )

@@ -315,6 +315,10 @@ enum ScheduleService {
         try validateScheduleEligibility(schedule, forSkipping: false, in: context)
     }
 
+    static func validateSkippable(_ schedule: ScheduledWorkout, in context: ModelContext) throws {
+        try validateScheduleEligibility(schedule, forSkipping: true, in: context)
+    }
+
     private static func validateScheduleEligibility(_ schedule: ScheduledWorkout, forSkipping: Bool,
                                                      in context: ModelContext) throws {
         guard schedule.status == .planned || schedule.status == .skipped,

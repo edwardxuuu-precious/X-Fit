@@ -866,6 +866,8 @@ struct EditorialTrainingHomeView: View {
     @State private var addingCardio = false
     @State private var addingRope = false
     @State private var reschedulingPastPlan: ScheduledWorkout?
+    @State private var skippingPlan: ScheduledWorkout?
+    @State private var skipPlanReason = ""
     @State private var showingPullScheduleSheet = false
     @State private var showingPastScheduleNotice = false
     @State private var rescheduleUndo: ScheduleManagementUndo?
@@ -1023,6 +1025,10 @@ struct EditorialTrainingHomeView: View {
             onEarlyStart: { prepareEarlyStart($0) },
             onStart: { start($0) },
             onReschedulePast: { reschedulingPastPlan = $0 },
+            onSkipPlan: {
+                skipPlanReason = ""
+                skippingPlan = $0
+            },
             onSelectWatchRide: { selectedWatchRide = HomeWatchRideSelection(id: $0.id, localDay: $0.ride.localDay) },
             onAddCardio: { addingCardio = true },
             onAddRope: { addingRope = true },
@@ -1098,6 +1104,8 @@ struct EditorialTrainingHomeView: View {
             viewingRescheduledDay: $viewingRescheduledDay,
             error: $error,
             showingPastScheduleNotice: $showingPastScheduleNotice,
+            skippingPlan: $skippingPlan,
+            skipPlanReason: $skipPlanReason,
             watchRideError: $watchRideError,
             schedules: schedules,
             sessions: sessions,
@@ -1111,7 +1119,8 @@ struct EditorialTrainingHomeView: View {
             onUpdateWatchRideChoice: { ride, candidate in
                 updateWatchRideChoice(ride, candidate: candidate)
             },
-            onSelectToday: { selection.refresh(reason: .explicitToday) }
+            onSelectToday: { selection.refresh(reason: .explicitToday) },
+            onConfirmSkipPlan: { skipSelectedPlan() }
         ))
         .modifier(HomeSheetsModifier(
             recordingCardio: $recordingCardio,
@@ -1252,6 +1261,19 @@ struct EditorialTrainingHomeView: View {
         } catch { self.error = error.localizedDescription }
     }
 
+    private func skipSelectedPlan() {
+        guard let schedule = skippingPlan else { return }
+        let reason = skipPlanReason
+        skippingPlan = nil
+        skipPlanReason = ""
+        do {
+            rescheduleUndo = try ScheduleService.skipManaged(schedule, reason: reason, in: context)
+            rescheduledID = nil
+            rescheduleMessage = "已跳过这次训练"
+            reloadHomeWorkoutDetails()
+        } catch { self.error = error.localizedDescription }
+    }
+
     private func buildDayStatusIndex(
         effectiveSchedules: [ScheduledWorkout],
         progress: [UUID: TrainingWorkSetProgress],
@@ -1318,7 +1340,7 @@ struct EditorialTrainingHomeView: View {
     private func refreshDate(_ reason: TrainingDateSelection.RefreshReason) {
         let hasActiveSessionOnScreen = showActive && sessions.contains { $0.status == .inProgress }
         selection.refresh(reason: reason, hasActiveSession: hasActiveSessionOnScreen,
-            isEditing: reschedulingPastPlan != nil || recordingCardio != nil || earlyStartRequest != nil || addingCardio || addingRope,
+            isEditing: reschedulingPastPlan != nil || skippingPlan != nil || recordingCardio != nil || earlyStartRequest != nil || addingCardio || addingRope,
             isShowingDetail: !isVisible || showActive)
     }
 
@@ -1481,6 +1503,8 @@ private struct HomeDestinationsAndAlertsModifier: ViewModifier {
     @Binding var viewingRescheduledDay: String?
     @Binding var error: String?
     @Binding var showingPastScheduleNotice: Bool
+    @Binding var skippingPlan: ScheduledWorkout?
+    @Binding var skipPlanReason: String
     @Binding var watchRideError: String?
     let schedules: [ScheduledWorkout]
     let sessions: [WorkoutSession]
@@ -1491,6 +1515,7 @@ private struct HomeDestinationsAndAlertsModifier: ViewModifier {
     let scopedSessionDetails: (String, [TrainingScheduleMonthContent.Entry]) -> (exercises: [SessionExercise], logs: [SetLog])
     let onUpdateWatchRideChoice: (AppleWatchRide, HomeAppleWatchCycling.ManualRecord?) -> Void
     let onSelectToday: () -> Void
+    let onConfirmSkipPlan: () -> Void
 
     func body(content: Content) -> some View {
         content
@@ -1524,6 +1549,14 @@ private struct HomeDestinationsAndAlertsModifier: ViewModifier {
                 Button("回到今天", action: onSelectToday)
                 Button("知道了", role: .cancel) {}
             } message: { Text("这一天没有可调整的待练安排，可切回今天调整后续日程。") }
+            .alert("跳过这次训练？", isPresented: Binding(
+                get: { skippingPlan != nil },
+                set: { if !$0 { skippingPlan = nil; skipPlanReason = "" } }
+            )) {
+                TextField("原因（可选）", text: $skipPlanReason)
+                Button("取消", role: .cancel) { skippingPlan = nil; skipPlanReason = "" }
+                Button("确认跳过", role: .destructive, action: onConfirmSkipPlan)
+            } message: { Text("跳过后可在日程或日期菜单随时恢复。") }
     }
 }
 
@@ -1620,6 +1653,7 @@ private struct HomeScrollBodyView: View {
     let onEarlyStart: (ScheduledWorkout) -> Void
     let onStart: (ScheduledWorkout) -> Void
     let onReschedulePast: (ScheduledWorkout) -> Void
+    let onSkipPlan: (ScheduledWorkout) -> Void
     let onSelectWatchRide: (HomeAppleWatchCycling.Entry) -> Void
     let onAddCardio: () -> Void
     let onAddRope: () -> Void
@@ -1687,7 +1721,8 @@ private struct HomeScrollBodyView: View {
                     onAddRope: onAddRope,
                     onShowPastScheduleNotice: onShowPastScheduleNotice,
                     onShowPullScheduleSheet: onShowPullScheduleSheet,
-                    onReschedulePlan: onReschedulePast
+                    onReschedulePlan: onReschedulePast,
+                    onSkipPlan: onSkipPlan
                 )
                 .padding(.top, 4)
                 ForEach(otherDayActiveSessions) { session in
@@ -2054,6 +2089,7 @@ private struct HomeActionCardsRowView: View {
     let onShowPastScheduleNotice: () -> Void
     let onShowPullScheduleSheet: () -> Void
     let onReschedulePlan: (ScheduledWorkout) -> Void
+    let onSkipPlan: (ScheduledWorkout) -> Void
 
     var body: some View {
         let isPastDay = selectedLocalDay < todayLocalDay
@@ -2084,7 +2120,8 @@ private struct HomeActionCardsRowView: View {
                 pullActionTitle: pullActionTitle,
                 onShowPastScheduleNotice: onShowPastScheduleNotice,
                 onShowPullScheduleSheet: onShowPullScheduleSheet,
-                onReschedulePlan: onReschedulePlan
+                onReschedulePlan: onReschedulePlan,
+                onSkipPlan: onSkipPlan
             )
         }
     }
@@ -2097,12 +2134,13 @@ private struct HomeAdjustScheduleControlView: View {
     let onShowPastScheduleNotice: () -> Void
     let onShowPullScheduleSheet: () -> Void
     let onReschedulePlan: (ScheduledWorkout) -> Void
+    let onSkipPlan: (ScheduledWorkout) -> Void
 
     var body: some View {
         let card = HomeTactileActionCardLabel(
             icon: "arrow.left.arrow.right",
             title: "调整日程",
-            subtitle: "改期 · 调入 · 互换"
+            subtitle: "改期 · 互换 · 跳过"
         )
         if manageablePlans.isEmpty {
             Button {
@@ -2111,15 +2149,17 @@ private struct HomeAdjustScheduleControlView: View {
             } label: { card }
             .accessibilityLabel("调整日程")
             .accessibilityIdentifier("训练-调整日程")
-        } else if manageablePlans.count == 1, isPastDay {
-            Button { onReschedulePlan(manageablePlans[0]) } label: { card }
-            .accessibilityLabel("调整日程")
-            .accessibilityIdentifier("训练-调整日程")
         } else {
             Menu {
                 if manageablePlans.count == 1, let single = manageablePlans.first {
                     Button("改期或与其他日期互换", systemImage: "calendar.badge.clock") {
                         onReschedulePlan(single)
+                    }
+                    if !isPastDay {
+                        Button(pullActionTitle, systemImage: "arrow.down.left", action: onShowPullScheduleSheet)
+                    }
+                    Button("跳过这次训练", systemImage: "forward.end", role: .destructive) {
+                        onSkipPlan(single)
                     }
                 } else {
                     ForEach(manageablePlans) { plan in
@@ -2127,9 +2167,14 @@ private struct HomeAdjustScheduleControlView: View {
                             onReschedulePlan(plan)
                         }
                     }
-                }
-                if !isPastDay {
-                    Button(pullActionTitle, systemImage: "arrow.down.left", action: onShowPullScheduleSheet)
+                    if !isPastDay {
+                        Button(pullActionTitle, systemImage: "arrow.down.left", action: onShowPullScheduleSheet)
+                    }
+                    ForEach(manageablePlans) { plan in
+                        Button("跳过：\(TrainingWorkoutPresentation.title(plan.templateName))", systemImage: "forward.end", role: .destructive) {
+                            onSkipPlan(plan)
+                        }
+                    }
                 }
             } label: { card }
             .accessibilityLabel("调整日程")

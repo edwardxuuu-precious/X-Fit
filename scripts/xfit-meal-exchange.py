@@ -20,6 +20,25 @@ def week_bounds(start):
     return day.isoformat(), (day + datetime.timedelta(days=6)).isoformat()
 
 
+def health_bounds(start_day=None, end_day=None, days=None, today=None):
+    if (start_day is None) != (end_day is None):
+        raise ValueError("health-export 必须同时提供 --start-day 与 --end-day，或改用 --days")
+    if start_day is not None:
+        if days is not None:
+            raise ValueError("health-export 不能同时指定 --days 与 --start-day/--end-day")
+        start = datetime.date.fromisoformat(start_day)
+        end = datetime.date.fromisoformat(end_day)
+        if end < start or (end - start).days >= 90:
+            raise ValueError("health-export 日期范围无效（最多单次导出 90 天）")
+        return start.isoformat(), end.isoformat()
+    span_days = 14 if days is None else int(days)
+    if span_days < 1 or span_days > 90:
+        raise ValueError("health-export 的 --days 须在 1 到 90 之间")
+    anchor = today or datetime.date.today()
+    start = anchor - datetime.timedelta(days=span_days - 1)
+    return start.isoformat(), anchor.isoformat()
+
+
 def checked_payload(path, approved_sha256):
     data = Path(path).read_bytes()
     if not approved_sha256 or hashlib.sha256(data).hexdigest() != approved_sha256.lower():
@@ -76,19 +95,22 @@ def device_command(arguments, receipt):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=["export", "apply", "notes", "travel-preview", "travel-apply",
+    parser.add_argument("operation", choices=["export", "health-export", "apply", "notes", "travel-preview", "travel-apply",
                                                "training-preview", "training-apply", "training-readback",
                                                "daily-training-preview", "daily-training-apply", "daily-training-readback",
                                                "historical-correction", "schedule-adjust"])
     parser.add_argument("--device", required=True, help="配对的 iPhone identifier")
     parser.add_argument("--output", required=True, type=Path, help="新的本地结果目录")
     parser.add_argument("--week-start", help="指定周的开始日期 YYYY-MM-DD")
+    parser.add_argument("--start-day", help="健康导出的起始本地日期 YYYY-MM-DD")
+    parser.add_argument("--end-day", help="健康导出的结束本地日期 YYYY-MM-DD")
+    parser.add_argument("--days", type=int, help="健康导出最近天数（默认 14，范围 1-90）")
     parser.add_argument("--payload", type=Path)
     parser.add_argument("--approved-sha256", help="本人已确认的写入包 SHA-256")
     args = parser.parse_args()
     if args.output.exists():
         parser.error("--output 必须为新的目录，避免覆盖已有证据")
-    operation = {"export": "exportWeek", "apply": "applyReview", "notes": "importNotes",
+    operation = {"export": "exportWeek", "health-export": "exportHealth", "apply": "applyReview", "notes": "importNotes",
                  "travel-preview": "previewTravelWeek", "travel-apply": "applyTravelWeek",
                  "training-preview": "previewTrainingPlan", "training-apply": "applyTrainingPlan",
                  "training-readback": "readTrainingPlan", "daily-training-preview": "previewDailyTrainingPlan",
@@ -102,6 +124,11 @@ def main():
         if not args.week_start:
             parser.error("export 需要 --week-start")
         request["startLocalDay"], request["endLocalDay"] = week_bounds(args.week_start)
+    if args.operation == "health-export":
+        try:
+            request["startLocalDay"], request["endLocalDay"] = health_bounds(args.start_day, args.end_day, args.days)
+        except ValueError as error:
+            parser.error(str(error))
     if args.operation in ("apply", "notes", "travel-apply", "training-preview", "training-apply", "training-readback",
                           "daily-training-preview", "daily-training-apply", "daily-training-readback", "historical-correction",
                           "schedule-adjust"):
@@ -146,7 +173,7 @@ def main():
                         raise ValueError("回执请求标识不匹配")
                     if receipt.get("status") != "completed":
                         raise ValueError(receipt.get("message", "App 未完成操作"))
-                    for name in ("week.json", "travel-preview.json", "training-preview.json", "training-readback.json",
+                    for name in ("week.json", "health-snapshot.json", "travel-preview.json", "training-preview.json", "training-readback.json",
                                  "daily-training-preview.json", "daily-training-readback.json", "schedule-adjustment-result.json"):
                         path = args.output / "result" / name
                         if path.exists():

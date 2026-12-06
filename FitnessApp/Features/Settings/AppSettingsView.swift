@@ -270,6 +270,11 @@ struct AppSettingsView: View {
                         .accessibilityIdentifier("设置-骑行同步状态")
                 }
             }
+            Divider()
+            HealthSnapshotExportSettingsSection(
+                onMessage: { resultMessage = $0 },
+                onError: { errorMessage = $0 }
+            )
         }.cardSurface()
     }
 
@@ -562,6 +567,91 @@ struct AppSettingsView: View {
                 + (summary.warning.map { "\n\($0)" } ?? "")
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+}
+
+private struct HealthSnapshotExportSettingsSection: View {
+    @AppStorage(HealthSnapshotExportService.enabledKey) private var isEnabled = false
+    @AppStorage(HealthSnapshotExportService.lastRefreshAtKey) private var lastRefreshAt: Double = 0
+    @State private var isWorking = false
+    let onMessage: (String) -> Void
+    let onError: (String) -> Void
+
+    private var statusText: String {
+        guard isEnabled else { return "未开启" }
+        guard lastRefreshAt > 0 else { return "已授权；打开 App 时自动刷新近 14 天快照" }
+        let date = Date(timeIntervalSince1970: lastRefreshAt)
+        return "最近刷新：" + date.formatted(.dateTime.month().day().hour().minute())
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("健康摘要只读导出（Mac 复盘）")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.ink)
+                Text("仅本机读取步数、步行/骑行距离、活动能量、锻炼时长、睡眠、静息心率、HRV 与体能训练，供配对 Mac 无线只读复盘，不上传云端。")
+                    .font(AppTheme.Typography.caption)
+                    .foregroundStyle(AppTheme.secondaryText)
+                Text(statusText)
+                    .font(AppTheme.Typography.caption)
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .accessibilityIdentifier("设置-健康摘要状态")
+            }
+            HStack(spacing: 10) {
+                Button(isWorking ? "处理中…" : (isEnabled ? "重新授权" : "授权读取")) {
+                    authorizeAndRefresh()
+                }
+                .buttonStyle(SprintSecondaryButtonStyle())
+                .disabled(isWorking)
+                .accessibilityIdentifier("设置-授权健康摘要")
+
+                if isEnabled {
+                    Button(isWorking ? "刷新中…" : "立即刷新") {
+                        refreshNow()
+                    }
+                    .buttonStyle(SprintSecondaryButtonStyle())
+                    .disabled(isWorking)
+                    .accessibilityIdentifier("设置-刷新健康摘要")
+                }
+            }
+        }
+    }
+
+    private func authorizeAndRefresh() {
+        guard !isWorking else { return }
+        isWorking = true
+        Task {
+            defer { isWorking = false }
+            do {
+                try await HealthSnapshotExportService.shared.requestReadOnlyAuthorization()
+                isEnabled = true
+                if let pkg = try await HealthSnapshotExportService.shared.refreshRollingCache(days: 14, force: true) {
+                    onMessage("已授权并刷新近 \(pkg.dailySummaries.count) 天健康摘要（含 \(pkg.workouts.count) 场体能训练）。现在可在 Mac 无线拉取。")
+                } else {
+                    onMessage("已完成健康摘要只读授权。")
+                }
+            } catch {
+                onError(error.localizedDescription)
+            }
+        }
+    }
+
+    private func refreshNow() {
+        guard !isWorking else { return }
+        isWorking = true
+        Task {
+            defer { isWorking = false }
+            do {
+                if let pkg = try await HealthSnapshotExportService.shared.refreshRollingCache(days: 14, force: true) {
+                    onMessage("已刷新近 \(pkg.dailySummaries.count) 天健康摘要（含 \(pkg.workouts.count) 场体能训练）。")
+                } else {
+                    onMessage("当前设备暂无法读取 Apple 健康快照。")
+                }
+            } catch {
+                onError(error.localizedDescription)
+            }
         }
     }
 }

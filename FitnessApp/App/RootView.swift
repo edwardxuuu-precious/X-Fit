@@ -207,6 +207,7 @@ struct RootView: View {
             Task {
                 await retryDeferredPreparationIfNeeded()
                 await cycling.refreshIfEnabled()
+                _ = try? await HealthSnapshotExportService.shared.refreshRollingCache()
             }
         }
         .onChange(of: editorialTab) { _, _ in
@@ -241,7 +242,7 @@ struct RootView: View {
             try prepareRetainedUITestFixturesIfRequested()
             #endif
             do {
-                if let message = try MealExchangeService.processLaunchRequest(arguments: CommandLine.arguments, in: modelContext) {
+                if let message = try await MealExchangeService.processLaunchRequestAsync(arguments: CommandLine.arguments, in: modelContext) {
                     launchImportMessage = message
                 }
             } catch {
