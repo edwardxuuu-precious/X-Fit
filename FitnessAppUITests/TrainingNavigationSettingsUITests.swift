@@ -758,9 +758,18 @@ final class TrainingUIAcceptanceCaptureUITests: XCTestCase {
         let quickRopeApp = launch(["--ui-testing-coach-loop", "--ui-testing-past-reschedule", "--ui-testing-past-reschedule-rope"])
         quickRopeApp.buttons["训练-日程"].tap()
         XCTAssertTrue(quickRopeApp.navigationBars["训练日程"].waitForExistence(timeout: 8))
-        if Calendar.current.component(.day, from: Date()) == 1 {
-            let prevMonth = quickRopeApp.buttons["日程-上个月"]
-            if prevMonth.waitForExistence(timeout: 4) { prevMonth.tap() }
+        if Calendar.current.component(.day, from: Date()) == 1,
+           let prevDate = Calendar.current.date(byAdding: .month, value: -1, to: Date()) {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyy-MM"
+            let prevKey = formatter.string(from: prevDate)
+            quickRopeApp.buttons["日程-选择月份"].tap()
+            if Calendar.current.component(.year, from: prevDate) < Calendar.current.component(.year, from: Date()) {
+                quickRopeApp.buttons["上一年"].tap()
+            }
+            let targetMonth = quickRopeApp.buttons["日程-月份-" + prevKey]
+            if targetMonth.waitForExistence(timeout: 4) { targetMonth.tap() }
         }
         let backfillRope = quickRopeApp.buttons["补录完成情况-跳绳"]
         XCTAssertTrue(backfillRope.waitForExistence(timeout: 8)); scrollTo(backfillRope, in: quickRopeApp); backfillRope.tap()

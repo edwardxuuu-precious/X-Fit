@@ -10,8 +10,10 @@ enum AppTheme {
     static let trainingSetSpacing: CGFloat = 10
     static let minimumTouchTarget: CGFloat = 44
     static let sectionSpacing: CGFloat = 24
+    static let heroCardCornerRadius: CGFloat = 24
+    static let standardCardCornerRadius: CGFloat = 20
     static let cardCornerRadius: CGFloat = 16
-    static let primaryButtonCornerRadius: CGFloat = 15
+    static let primaryButtonCornerRadius: CGFloat = 16
     static let secondaryButtonCornerRadius: CGFloat = 14
     static let chipCornerRadius: CGFloat = 10
     static let pageTitle = Typography.pageTitle
@@ -23,8 +25,17 @@ enum AppTheme {
     static let background = Color.white
     static let surface = Color(red: 0.957, green: 0.965, blue: 0.973)
     static let elevatedSurface = Color(red: 0.918, green: 0.937, blue: 0.953)
+    static let streakRibbon = Color(red: 0.937, green: 0.949, blue: 0.961)
+    static let breathingDivider = Color(red: 0.933, green: 0.945, blue: 0.957)
     static let line = Color(red: 0.886, green: 0.906, blue: 0.925)
     static let secondaryText = Color(red: 0.369, green: 0.400, blue: 0.439)
+    static let eyebrowText = Color(red: 0.333, green: 0.365, blue: 0.400)
+    static let mutedLabel = Color(red: 0.420, green: 0.455, blue: 0.502)
+    static let subtleMark = Color(red: 0.541, green: 0.576, blue: 0.620)
+    static let plannedDot = Color(red: 0.608, green: 0.647, blue: 0.698)
+    static let skippedAccent = Color(red: 0.796, green: 0.824, blue: 0.851)
+    static let outOfMonthText = Color(red: 0.831, green: 0.855, blue: 0.878)
+    static let grabberPill = Color(red: 0.863, green: 0.886, blue: 0.910)
     static let tabBar = background
     static let posterBackground = surface
     static let posterWarmWhite = ink
@@ -639,6 +650,475 @@ struct SprintFormDivider: View {
     }
 }
 
+// MARK: - PeakEra Global 2.0 Core Components (REQ-20261206-140321)
+
+/// 1. Editorial context header with large display title, muted secondary tag, and compact trailing tally.
+struct PeakEditorialHeader: View {
+    let title: String
+    var subtitle: String? = nil
+    var showsChevron: Bool = false
+    var trailingHighlight: String? = nil
+    var trailingSuffix: String? = nil
+    var titleAccessibilityLabel: String? = nil
+    var titleAccessibilityValue: String? = nil
+    var titleIdentifier: String? = nil
+    var trailingAccessibilityLabel: String? = nil
+    var trailingIdentifier: String? = nil
+    var onTitleTap: (() -> Void)? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            titleControl
+            Spacer(minLength: 8)
+            if let trailingHighlight, let trailingSuffix {
+                trailingSummary(highlight: trailingHighlight, suffix: trailingSuffix)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var titleControl: some View {
+        let labelView = HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title)
+                .font(.system(size: 34, weight: .heavy))
+                .tracking(-1.0)
+                .foregroundStyle(AppTheme.ink)
+                .monospacedDigit()
+                .fixedSize()
+            if let subtitle, !subtitle.isEmpty {
+                HStack(spacing: 4) {
+                    Text(subtitle)
+                        .font(.system(size: 15, weight: .medium))
+                        .monospacedDigit()
+                    if showsChevron {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                }
+                .foregroundStyle(AppTheme.mutedLabel)
+                .fixedSize()
+            }
+        }
+        .frame(minHeight: AppTheme.minimumTouchTarget, alignment: .leading)
+        .contentShape(Rectangle())
+
+        if let onTitleTap {
+            let btn = Button(action: onTitleTap) { labelView }.buttonStyle(.plain)
+            applyTitleAccessibility(to: btn)
+        } else {
+            applyTitleAccessibility(to: labelView)
+        }
+    }
+
+    @ViewBuilder
+    private func applyTitleAccessibility<V: View>(to view: V) -> some View {
+        let labeled = view.accessibilityLabel(titleAccessibilityLabel ?? title)
+        let valued = titleAccessibilityValue.map { labeled.accessibilityValue($0) }
+        if let valued, let titleIdentifier {
+            valued.accessibilityIdentifier(titleIdentifier)
+        } else if let valued {
+            valued
+        } else if let titleIdentifier {
+            labeled.accessibilityIdentifier(titleIdentifier)
+        } else {
+            labeled
+        }
+    }
+
+    @ViewBuilder
+    private func trailingSummary(highlight: String, suffix: String) -> some View {
+        let content = HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(highlight)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(AppTheme.ink)
+            Text(suffix)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(AppTheme.mutedLabel)
+        }
+        .monospacedDigit()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(trailingAccessibilityLabel ?? "\(highlight) \(suffix)")
+
+        if let trailingIdentifier {
+            content.accessibilityIdentifier(trailingIdentifier)
+        } else {
+            content
+        }
+    }
+}
+
+/// 2. Unified quiet section eyebrow aligned cleanly to a fixed vertical rail.
+struct PeakSectionEyebrow: View {
+    let title: String
+    var leadingInset: CGFloat = 0
+    var topPadding: CGFloat = 0
+    var bottomPadding: CGFloat = 13
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: 13, weight: .semibold))
+            .tracking(0.1)
+            .foregroundStyle(AppTheme.eyebrowText)
+            .padding(.leading, leadingInset)
+            .padding(.top, topPadding)
+            .padding(.bottom, bottomPadding)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// 3. Global 6-state trailing micro status mark strictly within PeakEra's 5-token palette.
+struct PeakStatusMark: View {
+    enum State: Equatable {
+        case completed
+        case partial(fraction: Double)
+        case inProgress
+        case planned
+        case skipped
+        case unverified
+    }
+
+    let state: State
+
+    var body: some View {
+        Group {
+            switch state {
+            case .completed:
+                Image(systemName: "checkmark")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AppTheme.completedGreen)
+            case .partial(let fraction):
+                ZStack {
+                    Circle().stroke(AppTheme.line, lineWidth: 2)
+                    Circle().trim(from: 0, to: min(1, max(0, fraction)))
+                        .stroke(AppTheme.ink, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                .frame(width: 18, height: 18)
+            case .inProgress:
+                Image(systemName: "play.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AppTheme.ink)
+            case .planned:
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AppTheme.subtleMark)
+            case .skipped:
+                Image(systemName: "forward.end")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(AppTheme.secondaryText)
+            case .unverified:
+                Image(systemName: "doc.text")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(AppTheme.secondaryText)
+            }
+        }
+        .frame(width: 20, height: 20)
+    }
+}
+
+/// 4. Icon-free zero-border 20pt list card with a 3.5pt vertical accent bar (schedule/history/template feeds).
+struct PeakAccentRowCard: View {
+    enum AccentTone: Equatable {
+        case completed
+        case strength
+        case cardio
+        case skipped
+
+        var color: Color {
+            switch self {
+            case .completed: return AppTheme.completedGreen
+            case .strength: return AppTheme.ink
+            case .cardio: return AppTheme.plannedDot
+            case .skipped: return AppTheme.skippedAccent
+            }
+        }
+    }
+
+    let title: String
+    var subtitle: String? = nil
+    let accent: AccentTone
+    let status: PeakStatusMark.State
+    var titleSize: CGFloat = 16
+    var isMutedTitle: Bool = false
+
+    var body: some View {
+        HStack(spacing: 13) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(accent.color)
+                .frame(width: 3.5, height: 30)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: titleSize, weight: .semibold))
+                    .tracking(-0.2)
+                    .foregroundStyle(isMutedTitle ? AppTheme.secondaryText : AppTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 13, weight: .regular))
+                        .monospacedDigit()
+                        .foregroundStyle(AppTheme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            PeakStatusMark(state: status)
+                .accessibilityHidden(true)
+        }
+        .frame(minHeight: 34)
+        .padding(.leading, 14)
+        .padding(.trailing, 16)
+        .padding(.vertical, 15)
+        .frame(maxWidth: .infinity, minHeight: 64)
+        .softCardSurface(padding: 0, cornerRadius: AppTheme.standardCardCornerRadius)
+        .contentShape(RoundedRectangle(cornerRadius: AppTheme.standardCardCornerRadius, style: .continuous))
+    }
+}
+
+/// 5. Borderless 20pt tactile bottom action card (standardized from TR-01 dual action footer).
+struct PeakTactileActionCard: View {
+    let title: String
+    let subtitle: String
+    let systemImage: String
+
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(systemName: systemImage)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(AppTheme.ink)
+                .frame(width: 34, height: 34)
+                .background(AppTheme.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(AppTheme.ink)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
+        .frame(maxWidth: .infinity, minHeight: 60)
+        .softCardSurface(padding: 0, cornerRadius: AppTheme.standardCardCornerRadius)
+        .contentShape(RoundedRectangle(cornerRadius: AppTheme.standardCardCornerRadius, style: .continuous))
+    }
+}
+
+/// 6. Global monochrome + single-Volt calendar engine with continuous completed streak ribbons.
+enum PeakCalendarDot: Equatable {
+    case completed
+    case planned
+}
+
+struct PeakCalendarDayItem: Identifiable, Equatable {
+    let localDay: String
+    let dayNumber: Int
+    let isInDisplayedMonth: Bool
+    let isToday: Bool
+    let isSelected: Bool
+    let dots: [PeakCalendarDot]
+
+    var id: String { localDay }
+    var hasActivity: Bool { !dots.isEmpty }
+    var hasCompletedActivity: Bool { dots.contains(.completed) }
+}
+
+struct PeakCalendarStreakRun: Equatable {
+    let startColumn: Int
+    let endColumn: Int
+
+    var length: Int { endColumn - startColumn + 1 }
+
+    /// Computes maximal contiguous runs (>= 2 days) of completed in-month days within a single 7-day calendar row.
+    static func runs(in row: [PeakCalendarDayItem]) -> [PeakCalendarStreakRun] {
+        var result: [PeakCalendarStreakRun] = []
+        var runStart: Int? = nil
+
+        for (index, cell) in row.enumerated() {
+            let qualifies = cell.isInDisplayedMonth && cell.hasCompletedActivity
+            if qualifies {
+                if runStart == nil { runStart = index }
+            } else if let start = runStart {
+                if index - start >= 2 {
+                    result.append(PeakCalendarStreakRun(startColumn: start, endColumn: index - 1))
+                }
+                runStart = nil
+            }
+        }
+        if let start = runStart, row.count - start >= 2 {
+            result.append(PeakCalendarStreakRun(startColumn: start, endColumn: row.count - 1))
+        }
+        return result
+    }
+}
+
+struct PeakCalendarStrip: View {
+    let cells: [PeakCalendarDayItem]
+    let isExpanded: Bool
+    var gridIdentifier: String = "日程-月历"
+    var toggleIdentifier: String = "日程-折叠日历"
+    var dateIdentifierPrefix: String = "日程-日历日期-"
+    var collapsedAccessibilityValue: String = "两周"
+    var expandedAccessibilityValue: String = "整月"
+    var onSelectDay: (PeakCalendarDayItem) -> Void
+    var onToggleExpanded: () -> Void
+    var onSetExpanded: ((Bool) -> Void)? = nil
+    var onShiftMonth: ((Int) -> Void)? = nil
+
+    private var weekRows: [[PeakCalendarDayItem]] {
+        stride(from: 0, to: cells.count, by: 7).map { start in
+            Array(cells[start..<min(start + 7, cells.count)])
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(["一", "二", "三", "四", "五", "六", "日"], id: \.self) { label in
+                    Text(label)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(AppTheme.mutedLabel)
+                        .frame(maxWidth: .infinity)
+                        .padding(.bottom, 10)
+                }
+            }
+            .padding(.horizontal, 16)
+
+            VStack(spacing: 8) {
+                ForEach(Array(weekRows.enumerated()), id: \.offset) { _, row in
+                    calendarRow(row)
+                }
+            }
+            .padding(.horizontal, 16)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(gridIdentifier)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 24)
+                    .onEnded { value in
+                        let dx = value.translation.width
+                        let dy = value.translation.height
+                        if abs(dx) > abs(dy), abs(dx) > 36 {
+                            onShiftMonth?(dx < 0 ? 1 : -1)
+                        } else if abs(dy) > abs(dx), abs(dy) > 22 {
+                            onSetExpanded?(dy > 0)
+                        }
+                    }
+            )
+
+            Button(action: onToggleExpanded) {
+                Capsule()
+                    .fill(AppTheme.grabberPill)
+                    .frame(width: 34, height: 3.5)
+                    .frame(maxWidth: .infinity, minHeight: AppTheme.minimumTouchTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isExpanded ? "收起为两周日历" : "展开整月日历")
+            .accessibilityValue(isExpanded ? expandedAccessibilityValue : collapsedAccessibilityValue)
+            .accessibilityIdentifier(toggleIdentifier)
+
+            Rectangle()
+                .fill(AppTheme.breathingDivider)
+                .frame(height: 0.5)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func calendarRow(_ row: [PeakCalendarDayItem]) -> some View {
+        let runs = PeakCalendarStreakRun.runs(in: row)
+        return HStack(spacing: 0) {
+            ForEach(row) { cell in
+                dayButton(cell)
+            }
+            if row.count < 7 {
+                ForEach(0..<(7 - row.count), id: \.self) { _ in
+                    Color.clear.frame(maxWidth: .infinity, minHeight: 40)
+                }
+            }
+        }
+        .background(alignment: .topLeading) {
+            GeometryReader { geo in
+                let colWidth = geo.size.width / 7.0
+                ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
+                    let inset: CGFloat = 6
+                    Capsule()
+                        .fill(AppTheme.streakRibbon)
+                        .frame(
+                            width: max(0, CGFloat(run.length) * colWidth - inset * 2),
+                            height: 28
+                        )
+                        .offset(x: CGFloat(run.startColumn) * colWidth + inset, y: 1)
+                }
+            }
+            .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private func dayButton(_ cell: PeakCalendarDayItem) -> some View {
+        let button = Button {
+            onSelectDay(cell)
+        } label: {
+            VStack(spacing: 5) {
+                Text("\(cell.dayNumber)")
+                    .font(.system(size: 15, weight: dayNumberWeight(for: cell)))
+                    .monospacedDigit()
+                    .foregroundStyle(dayNumberColor(for: cell))
+                    .frame(width: 30, height: 30)
+                    .background(dayNumberBackground(for: cell), in: Circle())
+                HStack(spacing: 3) {
+                    ForEach(Array(cell.dots.enumerated()), id: \.offset) { _, dot in
+                        Circle()
+                            .fill(dot == .completed ? AppTheme.ink : AppTheme.plannedDot)
+                            .frame(
+                                width: cell.dots.count > 1 ? 3.5 : 4,
+                                height: cell.dots.count > 1 ? 3.5 : 4
+                            )
+                    }
+                }
+                .frame(height: 5)
+            }
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(cell.localDay)，定位当天训练")
+
+        if cell.isInDisplayedMonth {
+            button.accessibilityIdentifier(dateIdentifierPrefix + cell.localDay)
+        } else {
+            button
+        }
+    }
+
+    private func dayNumberWeight(for cell: PeakCalendarDayItem) -> Font.Weight {
+        if cell.isToday { return .bold }
+        if cell.isSelected || (cell.isInDisplayedMonth && cell.hasActivity) { return .semibold }
+        return .regular
+    }
+
+    private func dayNumberColor(for cell: PeakCalendarDayItem) -> Color {
+        if cell.isToday { return AppTheme.ink }
+        if cell.isSelected { return .white }
+        if !cell.isInDisplayedMonth { return AppTheme.outOfMonthText }
+        return cell.hasActivity ? AppTheme.ink : AppTheme.subtleMark
+    }
+
+    private func dayNumberBackground(for cell: PeakCalendarDayItem) -> Color {
+        if cell.isToday { return AppTheme.accent }
+        if cell.isSelected { return AppTheme.ink }
+        return .clear
+    }
+}
+
 /// Authoritative registry of the 6 specialized UI modules exempted from generic public components.
 enum DesignSystemSpecializedRegistry {
     struct Entry: Identifiable {
@@ -676,6 +1156,7 @@ struct DesignSystemGalleryView: View {
                 )
 
                 colorSwatchesSection
+                peakGlobalV2Section
                 typographySection
                 searchAndChipsSection
                 buttonsSection
@@ -719,6 +1200,42 @@ struct DesignSystemGalleryView: View {
         .frame(maxWidth: .infinity, minHeight: 56, alignment: .bottomLeading)
         .padding(10)
         .background(color, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var peakGlobalV2Section: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SectionHeader(title: "全局 2.0 核心组件", actionTitle: "静奢碳黑 · 零线框")
+            PeakEditorialHeader(
+                title: "12月",
+                subtitle: "2026",
+                showsChevron: true,
+                trailingHighlight: "4",
+                trailingSuffix: "/ 10 练"
+            )
+            PeakSectionEyebrow(title: "本周 · 上肢周", bottomPadding: 0)
+            PeakAccentRowCard(
+                title: "上肢综合",
+                subtitle: "10 动作 · 45 组",
+                accent: .completed,
+                status: .completed
+            )
+            PeakAccentRowCard(
+                title: "下肢前链＋小腿＋核心",
+                subtitle: "8 动作 · 32 组",
+                accent: .strength,
+                status: .planned
+            )
+            PeakAccentRowCard(
+                title: "椭圆机",
+                subtitle: "30 分钟",
+                accent: .cardio,
+                status: .partial(fraction: 0.65)
+            )
+            HStack(spacing: 10) {
+                PeakTactileActionCard(title: "添加运动", subtitle: "力量 · 有氧 · 跳绳", systemImage: "plus")
+                PeakTactileActionCard(title: "调整日程", subtitle: "改期 · 调入 · 互换", systemImage: "arrow.left.arrow.right")
+            }
+        }
     }
 
     private var typographySection: some View {

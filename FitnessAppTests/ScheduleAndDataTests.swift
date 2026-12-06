@@ -5997,4 +5997,259 @@ final class Batch1CoreBugFixTests: XCTestCase {
         let csv = try String(contentsOf: url, encoding: .utf8)
         XCTAssertTrue(csv.contains("卧推"))
     }
+
+    func testScheduleMonthPresentationTwoWeekSummaryDotsWeeksAndSubtitles() throws {
+        let tz = TimeZone(identifier: "Asia/Shanghai")!
+        func dayDate(_ key: String) -> Date {
+            TrainingLocalDate.date(key, timeZone: tz)!
+        }
+        func makeSession(_ name: String, day: String, offset: TimeInterval = 0, duration: TimeInterval = 3600) -> WorkoutSession {
+            let start = dayDate(day).addingTimeInterval(offset)
+            let s = WorkoutSession(
+                templateName: name,
+                plannedDate: dayDate(day),
+                startedAt: start,
+                completedAt: start.addingTimeInterval(duration),
+                status: .completed
+            )
+            s.trainingLocalDay = day
+            return s
+        }
+        func makeSchedule(_ name: String, day: String, status: ScheduleStatus = .planned,
+                          planSnapshot: [ScheduledWorkoutExerciseSnapshot] = []) -> ScheduledWorkout {
+            let s = ScheduledWorkout(
+                templateID: UUID(),
+                templateName: name,
+                plannedDate: dayDate(day),
+                status: status,
+                planSnapshot: planSnapshot
+            )
+            s.plannedLocalDay = day
+            return s
+        }
+
+        // Mirror real Dec 2026 schedule: Dec 1/2/3(x2) completed, Dec 4/7/8/9/10/11 planned, plus skipped items excluded
+        let s1 = makeSession("背部专项＋二头＋核心 · 32组", day: "2026-12-01", duration: 4620)
+        let s2 = makeSession("肩部专项＋核心 · 32组（Notes实际）", day: "2026-12-02", duration: 3600)
+        let s3a = makeSession("上肢综合 · 32组", day: "2026-12-03", duration: 4620)
+        let s3b = makeSession("室内单车骑行 · 30分钟", day: "2026-12-03", offset: 600, duration: 1800)
+
+        let skipped = makeSchedule("椭圆机连续训练 · 30分钟", day: "2026-12-03", status: .skipped)
+        let p4 = makeSchedule("椭圆机 · 30分钟", day: "2026-12-04")
+        let lowerSnap: [ScheduledWorkoutExerciseSnapshot] = (0..<8).map { i in
+            ScheduledWorkoutExerciseSnapshot(
+                exerciseID: UUID(),
+                exerciseName: "下肢动作\(i + 1)",
+                muscleGroup: "腿部",
+                equipment: "哑铃",
+                exerciseNotes: "",
+                referenceURL: "",
+                volumeUnit: .kilogram,
+                order: i,
+                targetSets: 4,
+                minReps: 8,
+                maxReps: 12,
+                targetWeight: 20,
+                restSeconds: 90,
+                plannedSets: [],
+                planPattern: .fixed,
+                patternSource: .dayDefault
+            )
+        }
+        let p7 = makeSchedule("下肢前链＋小腿＋核心 · 32组", day: "2026-12-07", planSnapshot: lowerSnap)
+        let p8 = makeSchedule("室内单车骑行 · 30分钟", day: "2026-12-08")
+        let p9 = makeSchedule("下肢后链＋臀＋核心 · 32组", day: "2026-12-09")
+        let p10 = makeSchedule("椭圆机 · 30分钟", day: "2026-12-10")
+        let p11 = makeSchedule("下肢综合 · 32组", day: "2026-12-11")
+
+        let content = TrainingScheduleMonthContent(
+            month: "2026-12",
+            schedules: [skipped, p4, p7, p8, p9, p10, p11],
+            sessions: [s1, s2, s3a, s3b],
+            jumpRopeEntries: [],
+            timeZone: tz
+        )
+
+        let summary = ScheduleMonthPresentation.summary(content: content, supersededIDs: [])
+        XCTAssertEqual(summary, ScheduleMonthSummary(completed: 4, total: 10))
+
+        let dots: [String: [ScheduleCalendarDot]] = ScheduleMonthPresentation.dotsByDay(content: content, supersededIDs: [])
+        XCTAssertEqual(dots["2026-12-01"], [.completed])
+        XCTAssertEqual(dots["2026-12-02"], [.completed])
+        XCTAssertEqual(dots["2026-12-03"], [.completed, .completed])
+        XCTAssertEqual(dots["2026-12-04"], [.planned])
+        XCTAssertNil(dots["2026-12-05"])
+
+        let twoWeeks = ScheduleMonthPresentation.twoWeekCells(
+            month: "2026-12",
+            anchorDay: "2026-12-05",
+            todayLocalDay: "2026-12-05",
+            selectedLocalDay: nil,
+            dotsByDay: dots,
+            timeZone: tz
+        )
+        XCTAssertEqual(twoWeeks.count, 14)
+        XCTAssertEqual(twoWeeks.first?.localDay, "2026-11-30")
+        XCTAssertEqual(twoWeeks.first?.isInDisplayedMonth, false)
+        XCTAssertEqual(twoWeeks.first?.dots, [])
+        XCTAssertEqual(twoWeeks.last?.localDay, "2026-12-13")
+        XCTAssertEqual(twoWeeks.first(where: { $0.localDay == "2026-12-05" })?.isToday, true)
+
+        // End-of-month anchor shifts back 1 week so both weeks stay relevant to December
+        let endTwoWeeks = ScheduleMonthPresentation.twoWeekCells(
+            month: "2026-12",
+            anchorDay: "2026-12-29",
+            todayLocalDay: "2026-12-05",
+            selectedLocalDay: "2026-12-29",
+            dotsByDay: dots,
+            timeZone: tz
+        )
+        XCTAssertEqual(endTwoWeeks.count, 14)
+        XCTAssertEqual(endTwoWeeks.first?.localDay, "2026-12-21")
+        XCTAssertEqual(endTwoWeeks.first(where: { $0.localDay == "2026-12-29" })?.isSelected, true)
+
+        let fullMonth = ScheduleMonthPresentation.fullMonthCells(
+            month: "2026-12",
+            todayLocalDay: "2026-12-05",
+            selectedLocalDay: nil,
+            dotsByDay: dots,
+            timeZone: tz
+        )
+        XCTAssertEqual(fullMonth.count, 32) // Nov 30 + Dec 1..31
+        XCTAssertEqual(fullMonth.first?.isInDisplayedMonth, false)
+        XCTAssertEqual(fullMonth.first?.dots, [])
+
+        let entriesByDay: [String: [TrainingScheduleMonthContent.Entry]] = Dictionary(
+            uniqueKeysWithValues: content.days.map { ($0.localDay, $0.entries) }
+        )
+        let groups = ScheduleMonthPresentation.weekGroups(
+            days: content.days.map(\.localDay),
+            entriesByDay: entriesByDay,
+            supersededIDs: [],
+            todayLocalDay: "2026-12-05",
+            timeZone: tz
+        )
+        XCTAssertEqual(groups.map(\.title), ["本周 · 上肢周", "下周 · 下肢周"])
+
+        XCTAssertEqual(
+            ScheduleMonthPresentation.subtitle(for: p7, isJumpRope: false),
+            "8 动作 · 32 组"
+        )
+        XCTAssertEqual(
+            ScheduleMonthPresentation.subtitle(for: p4, isJumpRope: false),
+            "30 分钟"
+        )
+        XCTAssertEqual(
+            ScheduleMonthPresentation.subtitle(for: skipped, isJumpRope: false),
+            "已跳过"
+        )
+        XCTAssertEqual(
+            ScheduleMonthPresentation.subtitle(
+                for: s3a,
+                linkedSchedule: nil,
+                stats: TrainingScheduleSessionStats(
+                    progress: TrainingWorkSetProgress(completed: 32, total: 32),
+                    exerciseCount: 8
+                )
+            ),
+            "8 动作 · 32 组"
+        )
+        let partialSubtitle = ScheduleMonthPresentation.subtitle(
+            for: s3a,
+            linkedSchedule: nil,
+            stats: TrainingScheduleSessionStats(
+                progress: TrainingWorkSetProgress(completed: 17, total: 20),
+                exerciseCount: 6
+            )
+        )
+        XCTAssertEqual(partialSubtitle, "6 动作 · 17/20 组")
+        XCTAssertNotEqual(partialSubtitle, "已记录 17/20 组")
+        XCTAssertEqual(
+            ScheduleMonthPresentation.subtitle(for: s3b, linkedSchedule: nil, stats: nil),
+            "30 分钟"
+        )
+
+        XCTAssertTrue(ScheduleMonthPresentation.isViewingToday(
+            displayedMonth: "2026-12", locatedLocalDay: "2026-12-05", todayLocalDay: "2026-12-05"
+        ))
+        XCTAssertFalse(ScheduleMonthPresentation.isViewingToday(
+            displayedMonth: "2026-12", locatedLocalDay: "2026-12-03", todayLocalDay: "2026-12-05"
+        ))
+        XCTAssertFalse(ScheduleMonthPresentation.isViewingToday(
+            displayedMonth: "2026-11", locatedLocalDay: "", todayLocalDay: "2026-12-05"
+        ))
+
+        // PeakEra Global 2.0 streak-ribbon runs: >=2 consecutive in-month completed days only
+        let week1Row = Array(twoWeeks.prefix(7)) // Nov 30 (out-of-month), Dec 1/2/3 (completed), Dec 4 (planned), Dec 5/6 (rest)
+        XCTAssertEqual(
+            PeakCalendarStreakRun.runs(in: week1Row),
+            [PeakCalendarStreakRun(startColumn: 1, endColumn: 3)]
+        )
+        let week2Row = Array(twoWeeks.dropFirst(7)) // Dec 7..11 planned, 12..13 rest -> 0 completed streaks
+        XCTAssertEqual(PeakCalendarStreakRun.runs(in: week2Row), [])
+
+        // Isolated single completed day + split two runs + out-of-month never merges into streak
+        let syntheticRow: [PeakCalendarDayItem] = [
+            PeakCalendarDayItem(localDay: "2026-11-30", dayNumber: 30, isInDisplayedMonth: false, isToday: false, isSelected: false, dots: [.completed]),
+            PeakCalendarDayItem(localDay: "2026-12-01", dayNumber: 1, isInDisplayedMonth: true, isToday: false, isSelected: false, dots: [.completed]),
+            PeakCalendarDayItem(localDay: "2026-12-02", dayNumber: 2, isInDisplayedMonth: true, isToday: false, isSelected: false, dots: [.planned]),
+            PeakCalendarDayItem(localDay: "2026-12-03", dayNumber: 3, isInDisplayedMonth: true, isToday: false, isSelected: false, dots: [.completed]),
+            PeakCalendarDayItem(localDay: "2026-12-04", dayNumber: 4, isInDisplayedMonth: true, isToday: false, isSelected: false, dots: [.completed]),
+            PeakCalendarDayItem(localDay: "2026-12-05", dayNumber: 5, isInDisplayedMonth: true, isToday: false, isSelected: false, dots: []),
+            PeakCalendarDayItem(localDay: "2026-12-06", dayNumber: 6, isInDisplayedMonth: true, isToday: true, isSelected: false, dots: [.completed]),
+        ]
+        XCTAssertEqual(
+            PeakCalendarStreakRun.runs(in: syntheticRow),
+            [PeakCalendarStreakRun(startColumn: 3, endColumn: 4)]
+        )
+
+        // Accent bar tones & PeakStatusMark 6-state mapping (pure 5-token discipline)
+        let doneFeedback = TrainingDayFeedback(states: [.completed])
+        let plannedFeedback = TrainingDayFeedback(states: [.planned])
+        let skippedFeedback = TrainingDayFeedback(states: [.skipped])
+        let activeFeedback = TrainingDayFeedback(states: [.inProgress])
+        let partialProgress = TrainingWorkSetProgress(completed: 17, total: 20)
+        let partialFeedback = TrainingDayFeedback(recordedEvents: [.init(state: .completed, workingSets: partialProgress)])
+
+        XCTAssertEqual(
+            ScheduleMonthPresentation.accentTone(feedback: doneFeedback, isCardio: false, completionVerified: true),
+            .completed
+        )
+        XCTAssertEqual(
+            ScheduleMonthPresentation.accentTone(feedback: plannedFeedback, isCardio: false, completionVerified: false),
+            .strength
+        )
+        XCTAssertEqual(
+            ScheduleMonthPresentation.accentTone(feedback: plannedFeedback, isCardio: true, completionVerified: false),
+            .cardio
+        )
+        XCTAssertEqual(
+            ScheduleMonthPresentation.accentTone(feedback: skippedFeedback, isCardio: false, completionVerified: false),
+            .skipped
+        )
+        XCTAssertEqual(
+            ScheduleMonthPresentation.statusMark(feedback: doneFeedback, progress: nil, completionVerified: true),
+            .completed
+        )
+        XCTAssertEqual(
+            ScheduleMonthPresentation.statusMark(feedback: doneFeedback, progress: nil, completionVerified: false),
+            .unverified
+        )
+        XCTAssertEqual(
+            ScheduleMonthPresentation.statusMark(feedback: partialFeedback, progress: partialProgress, completionVerified: true),
+            .partial(fraction: 0.85)
+        )
+        XCTAssertEqual(
+            ScheduleMonthPresentation.statusMark(feedback: activeFeedback, progress: nil, completionVerified: false),
+            .inProgress
+        )
+        XCTAssertEqual(
+            ScheduleMonthPresentation.statusMark(feedback: skippedFeedback, progress: nil, completionVerified: false),
+            .skipped
+        )
+        XCTAssertEqual(
+            ScheduleMonthPresentation.statusMark(feedback: plannedFeedback, progress: nil, completionVerified: false),
+            .planned
+        )
+    }
 }

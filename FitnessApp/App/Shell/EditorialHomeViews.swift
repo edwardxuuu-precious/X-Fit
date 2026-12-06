@@ -825,16 +825,22 @@ private struct TrainingContinuousDateStrip: View {
     }
 }
 
-struct EditorialTrainingHomeView: View {
-    private struct WatchRideSelection: Hashable {
-        let id: UUID
-        let localDay: String
-    }
+private struct HomeWatchRideSelection: Hashable {
+    let id: UUID
+    let localDay: String
+}
 
+private struct HomeIndexedDayStatus {
+    let symbolName: String?
+    let label: String
+    let feedbackTone: TrainingDayFeedback.Tone
+    let feedbackSymbolName: String
+}
+
+struct EditorialTrainingHomeView: View {
     @Environment(AppleWatchCyclingSync.self) private var cycling
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(sort: \WorkoutSession.startedAt, order: .reverse) private var sessions: [WorkoutSession]
     @Query(sort: \ScheduledWorkout.plannedDate) private var schedules: [ScheduledWorkout]
     @Query(sort: \JumpRopeEntry.date, order: .reverse) private var rope: [JumpRopeEntry]
@@ -855,7 +861,7 @@ struct EditorialTrainingHomeView: View {
     @State private var recordingCardio: ScheduledWorkout?
     @State private var recordingCardioEarly = false
     @State private var earlyStartRequest: EarlyExecutionStartRequest?
-    @State private var selectedWatchRide: WatchRideSelection?
+    @State private var selectedWatchRide: HomeWatchRideSelection?
     @State private var watchRideError: String?
     @State private var addingCardio = false
     @State private var addingRope = false
@@ -867,7 +873,6 @@ struct EditorialTrainingHomeView: View {
     @State private var rescheduledID: UUID?
     @State private var viewingRescheduledDay: String?
     @State private var isTodayVisible = true
-    @ScaledMetric(relativeTo: .largeTitle) private var ropeCountSize = 48
 
     private var dataReloadToken: String {
         let sessionSignature = sessions.prefix(12).map { "\($0.id.uuidString):\($0.statusRaw)" }.joined(separator: ",")
@@ -963,141 +968,67 @@ struct EditorialTrainingHomeView: View {
             excludedScheduleIDs: retired,
             timeZone: selection.timeZone
         )
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 10) {
-                    weekStrip(effectiveSchedules: currentEffectiveSchedules, progress: currentProgress, excludedIDs: retired)
-                    if weeklyProgress.isVisible {
-                        HomeWeeklyProgressStrip(progress: weeklyProgress)
-                    }
-                }
-                if !watch.completed.isEmpty || visibleCount > 1 {
-                    if visibleCount > 1 {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(selection.selectedLocalDay == selection.todayLocalDay ? "今天的运动" : "当天的运动")
-                                .font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                            Spacer()
-                            Text("\(visibleCount) 项").font(.caption).foregroundStyle(EditorialTheme.muted)
-                        }
-                    }
-                    ForEach(visibleLocalEntries) { entry in
-                        dayEntryCard(entry, progress: currentProgress, isFutureDay: isFutureSelectedDay)
-                    }
-                    ForEach(watch.completed) { entry in watchRideCard(entry) }
-                } else if let active = currentActive {
-                    let cardio = CardioWorkoutPresentation.actual(active, exercises: loadedDaySessionExercises, logs: loadedDaySetLogs)
-                    let linkedSchedule = currentEffectiveSchedules.first(where: { $0.id == active.scheduledWorkoutID })
-                    let category = cardio == nil ? "力量训练" : (cardio?.symbolName == "figure.outdoor.cycle" ? "户外骑行" : "有氧运动")
-                    VStack(spacing: 14) {
-                        homeBreakoutCard(
-                            title: active.templateName,
-                            category: category,
-                            status: "进行中",
-                            statusIcon: "play.circle",
-                            exerciseCount: cardio == nil ? loadedDaySessionExercises.filter { $0.sessionID == active.id }.count : nil,
-                            setCount: cardio == nil ? currentProgress[active.id]?.total : nil,
-                            cardio: cardio,
-                            completionState: .active,
-                            planSchedule: linkedSchedule
-                        )
-                        Button { activeID = active.id; showActive = true } label: {
-                            HomeCarbonActionLabel(title: "继续训练")
-                        }
-                        .accessibilityLabel("继续训练").accessibilityIdentifier("继续训练")
-                    }
-                } else if currentSummary.hasActualRecords {
-                    actualCard(summary: currentSummary, effectiveSchedules: currentEffectiveSchedules, progress: currentProgress)
-                } else if let planned = currentPlanned {
-                    let cardio = CardioWorkoutPresentation.plan(planned)
-                    let isRope = TrainingDateMenuService.isJumpRope(planned, links: programLinks, revisions: programRevisions, exercises: catalog)
-                    let category = cardio == nil
-                        ? (isRope ? "跳绳" : "力量训练")
-                        : (cardio?.symbolName == "figure.outdoor.cycle" ? "户外骑行" : "有氧运动")
-                    VStack(spacing: 14) {
-                        homeBreakoutCard(
-                            title: planned.templateName,
-                            category: category,
-                            status: "待练",
-                            statusIcon: "clock",
-                            exerciseCount: cardio == nil && !isRope && !planned.planSnapshot.isEmpty ? planned.planSnapshot.count : nil,
-                            setCount: cardio == nil && !isRope && !planned.planSnapshot.isEmpty ? planned.planSnapshot.reduce(0) { $0 + $1.targetSets } : nil,
-                            cardio: cardio,
-                            presentation: TrainingWorkoutPresentation.upcoming(planned),
-                            completionState: .pending,
-                            planSchedule: planned
-                        )
-                        if cardio != nil {
-                            if !isFutureSelectedDay {
-                                Button { recordingCardioEarly = false; recordingCardio = planned } label: {
-                                    HomeCarbonActionLabel(title: "记录完成")
-                                }
-                                .accessibilityIdentifier("训练-记录有氧")
-                            } else {
-                                Button { recordingCardioEarly = true; recordingCardio = planned } label: {
-                                    HomeCarbonActionLabel(title: "提前记录", subtitle: "计入今天")
-                                }
-                                .accessibilityLabel("提前到今天记录")
-                                .accessibilityIdentifier("训练-提前记录有氧")
-                            }
-                        } else if isRope {
-                            NavigationLink { TrainingDateMenuView(localDay: selection.selectedLocalDay) } label: {
-                                HomeCarbonActionLabel(title: "打开菜单")
-                            }.accessibilityIdentifier("训练-打开跳绳菜单")
-                        } else if isFutureSelectedDay {
-                            Button { prepareEarlyStart(planned) } label: {
-                                HomeCarbonActionLabel(title: starting ? "准备中…" : "提前开练", subtitle: starting ? nil : "计入今天")
-                            }
-                            .disabled(starting)
-                            .accessibilityLabel("提前到今天开练")
-                            .accessibilityIdentifier("训练-提前开始")
-                        } else {
-                            Button { start(planned) } label: {
-                                HomeCarbonActionLabel(title: starting ? "准备中…" : "开始训练")
-                            }
-                            .disabled(starting)
-                            .accessibilityLabel("开始训练")
-                        }
-                        if selection.selectedLocalDay < selection.todayLocalDay,
-                           manageablePastPlanIDs.contains(planned.id) {
-                            Button { reschedulingPastPlan = planned } label: {
-                                Label("调整训练日期", systemImage: "calendar.badge.clock")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(EditorialTheme.muted)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }.accessibilityIdentifier("训练-调整过去计划日期")
-                        }
-                    }
-                } else if let entry = localEntries.first {
-                    dayEntryCard(entry, progress: currentProgress, isFutureDay: isFutureSelectedDay)
-                } else {
-                    VStack(spacing: 14) {
-                        homeEmptyCard()
-                        NavigationLink { TrainingDateMenuView(localDay: selection.selectedLocalDay) } label: {
-                            HomeCarbonActionLabel(title: "安排训练")
-                        }.accessibilityIdentifier("安排今天训练")
-                    }
-                }
-                ForEach(watch.toReview) { entry in watchRideCard(entry) }
-                homeActionCardsRow(effectiveSchedules: currentEffectiveSchedules)
-                    .padding(.top, 4)
-                ForEach(otherDayActiveSessions) { session in
-                    Button { activeID = session.id; showActive = true } label: {
-                        EditorialRow(title: session.templateName, subtitle: "其他日期 · 继续训练", icon: "play.circle")
-                    }.accessibilityIdentifier("训练-其他日期继续-\(session.id.uuidString)")
-                }
-                if currentSummary.hasActualRecords, let pending = currentSummary.pendingPlansLabel {
-                    NavigationLink { ScheduleView().legacyTrainingScreen() } label: {
-                        EditorialRow(title: "其他待完成安排", subtitle: pending, icon: "clock")
-                    }.accessibilityIdentifier("训练-其他待完成安排")
-                }
-                let upcoming = currentEffectiveSchedules.filter { $0.status == .planned && TrainingScheduleDate.localDay($0) > selection.selectedLocalDay }
-                if !upcoming.isEmpty {
-                    upcomingTimeline(Array(upcoming.prefix(2)))
-                }
-            }.padding(.horizontal, AppTheme.pageMargin).padding(.top, 12).padding(.bottom, 22)
+        let upcoming = currentEffectiveSchedules.filter {
+            $0.status == .planned && TrainingScheduleDate.localDay($0) > selection.selectedLocalDay
         }
+        let statusIndex = buildDayStatusIndex(
+            effectiveSchedules: currentEffectiveSchedules,
+            progress: currentProgress,
+            excludedIDs: retired
+        )
+        let rideDays = Set(cycling.rides.map(\.localDay))
+        let selectedManageablePlans = currentEffectiveSchedules.filter {
+            TrainingScheduleDate.localDay($0, timeZone: selection.timeZone) == selection.selectedLocalDay
+                && $0.status == .planned
+                && manageableSelectedPlanIDs.contains($0.id)
+        }
+        let swappablePlan = selectedManageablePlans.first
+        let rescheduledSchedule = schedules.first(where: { $0.id == rescheduledID })
+        let canViewRescheduledDay = rescheduledSchedule.map {
+            TrainingScheduleDate.localDay($0) != selection.selectedLocalDay
+        } ?? false
 
+        return HomeScrollBodyView(
+            selection: selection,
+            statusIndex: statusIndex,
+            rideDays: rideDays,
+            weeklyProgress: weeklyProgress,
+            currentEffectiveSchedules: currentEffectiveSchedules,
+            currentProgress: currentProgress,
+            currentSummary: currentSummary,
+            localEntries: localEntries,
+            visibleLocalEntries: visibleLocalEntries,
+            visibleCount: visibleCount,
+            currentActive: currentActive,
+            currentPlanned: currentPlanned,
+            watch: watch,
+            isFutureSelectedDay: isFutureSelectedDay,
+            selectedManageablePlans: selectedManageablePlans,
+            manageablePastPlanIDs: manageablePastPlanIDs,
+            otherDayActiveSessions: otherDayActiveSessions,
+            upcoming: Array(upcoming.prefix(2)),
+            programLinks: programLinks,
+            programRevisions: programRevisions,
+            catalog: catalog,
+            loadedDaySessionExercises: loadedDaySessionExercises,
+            loadedDaySetLogs: loadedDaySetLogs,
+            starting: starting,
+            onTodayVisibilityChange: { isTodayVisible = $0 },
+            onSelectDate: { selection.select(localDay: $0) },
+            onResumeSession: { id in activeID = id; showActive = true },
+            onRecordCardio: { schedule, early in
+                recordingCardioEarly = early
+                recordingCardio = schedule
+            },
+            onEarlyStart: { prepareEarlyStart($0) },
+            onStart: { start($0) },
+            onReschedulePast: { reschedulingPastPlan = $0 },
+            onSelectWatchRide: { selectedWatchRide = HomeWatchRideSelection(id: $0.id, localDay: $0.ride.localDay) },
+            onAddCardio: { addingCardio = true },
+            onAddRope: { addingRope = true },
+            onShowPastScheduleNotice: { showingPastScheduleNotice = true },
+            onShowPullScheduleSheet: { showingPullScheduleSheet = true }
+        )
         #if DEBUG
         .overlay(alignment: .topLeading) {
             if CloudSyncRuntime.isUITesting, CommandLine.arguments.contains("--ui-testing-home-plan-week") {
@@ -1109,201 +1040,101 @@ struct EditorialTrainingHomeView: View {
         }
         #endif
         .safeAreaInset(edge: .top, spacing: 0) {
-            HStack(spacing: 8) {
-                NavigationLink {
-                    TrainingDateMenuView(localDay: selection.selectedLocalDay)
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(selection.selectedDate, format: .dateTime.month().day())
-                            .font(.headline.weight(.bold)).tracking(-0.3)
-                        Text(selection.selectedDate, format: .dateTime.weekday())
-                            .font(.footnote.weight(.medium)).foregroundStyle(EditorialTheme.muted)
-                        Image(systemName: "chevron.down")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(EditorialTheme.muted)
-                            .accessibilityHidden(true)
-                    }
-                    .frame(minHeight: 44).contentShape(Rectangle())
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("训练-所选日期")
-                }.accessibilityIdentifier("训练-日期菜单").accessibilityHint("打开这一天的训练菜单")
-                Spacer(minLength: 0)
-                if selection.selectedLocalDay != selection.todayLocalDay || !isTodayVisible {
-                    Button { selection.refresh(reason: .explicitToday) } label: {
-                        Text("回今天")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(EditorialTheme.ink)
-                            .padding(.horizontal, 13)
-                            .frame(minHeight: 32)
-                            .background(EditorialTheme.sage, in: Capsule())
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("回到今天")
-                    .accessibilityIdentifier("训练-回到今天")
+            HomeTopDateHeaderBar(
+                selectedDate: selection.selectedDate,
+                selectedLocalDay: selection.selectedLocalDay,
+                todayLocalDay: selection.todayLocalDay,
+                isTodayVisible: isTodayVisible,
+                onSelectToday: { selection.refresh(reason: .explicitToday) }
+            )
+        }
+        .editorialPage()
+        .buttonStyle(.plain)
+        .toolbar(.hidden, for: .navigationBar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HomePastRescheduleResultBar(
+                rescheduleMessage: rescheduleMessage,
+                canViewRescheduledDay: canViewRescheduledDay,
+                hasUndo: rescheduleUndo != nil,
+                onViewRescheduled: {
+                    guard let schedule = rescheduledSchedule else { return }
+                    let day = TrainingScheduleDate.localDay(schedule)
+                    selection.select(localDay: day, scrollToSelection: true)
+                    viewingRescheduledDay = day
+                },
+                onUndo: { undoPastReschedule() },
+                onDismiss: {
+                    rescheduleMessage = nil
+                    rescheduleUndo = nil
                 }
-                NavigationLink { ScheduleView().legacyTrainingScreen() } label: {
-                    Text("日程")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(EditorialTheme.ink)
-                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                        .contentShape(Rectangle())
-                }.accessibilityLabel("训练日程").accessibilityIdentifier("训练-日程")
-            }
-            .padding(.horizontal, AppTheme.pageMargin).padding(.vertical, 6)
-            .background(EditorialTheme.paper.ignoresSafeArea(edges: .top))
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        }.editorialPage().buttonStyle(.plain).toolbar(.hidden, for: .navigationBar)
-            .safeAreaInset(edge: .bottom, spacing: 0) { pastRescheduleResult }
-            .navigationDestination(item: $selectedWatchRide) { selection in
-                watchRideDestination(selection.id, localDay: selection.localDay)
-            }
-            .navigationDestination(isPresented: $showActive) { if let activeID { ActiveWorkoutView(sessionID: activeID).legacyTrainingScreen() } }
-            .navigationDestination(isPresented: Binding(
-                get: { viewingRescheduledDay != nil }, set: { if !$0 { viewingRescheduledDay = nil } }
-            )) {
-                if let day = viewingRescheduledDay { TrainingDateMenuView(localDay: day) }
-            }
-            .onAppear {
+            )
+        }
+        .modifier(HomeReloadTriggersModifier(
+            dataReloadToken: dataReloadToken,
+            showActive: showActive,
+            recordingCardioID: recordingCardio?.id,
+            reschedulingPastPlanID: reschedulingPastPlan?.id,
+            showingPullScheduleSheet: showingPullScheduleSheet,
+            scenePhase: scenePhase,
+            onAppearAction: {
                 isVisible = true
                 refreshDate(.returnFromDetail)
                 reloadHomeWorkoutDetails()
+            },
+            onDisappearAction: { isVisible = false },
+            onReload: { reloadHomeWorkoutDetails() },
+            onForeground: {
+                refreshDate(.foreground)
+                reloadHomeWorkoutDetails()
             }
-            .onDisappear { isVisible = false }
-            .onChange(of: dataReloadToken) { _, _ in reloadHomeWorkoutDetails() }
-            .onChange(of: showActive) { _, active in if !active { reloadHomeWorkoutDetails() } }
-            .onChange(of: recordingCardio?.id) { _, id in if id == nil { reloadHomeWorkoutDetails() } }
-            .onChange(of: reschedulingPastPlan?.id) { _, id in if id == nil { reloadHomeWorkoutDetails() } }
-            .onChange(of: showingPullScheduleSheet) { _, presented in if !presented { reloadHomeWorkoutDetails() } }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active {
-                    refreshDate(.foreground)
-                    reloadHomeWorkoutDetails()
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in refreshDate(.dayOrTimeZoneChanged) }
-            .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refreshDate(.dayOrTimeZoneChanged) }
-            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refreshDate(.dayOrTimeZoneChanged) }
-            .alert("操作未完成", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-                Button("知道了", role: .cancel) { error = nil }
-            } message: { Text(error ?? "") }
-            .alert("过去日期无法调入", isPresented: $showingPastScheduleNotice) {
-                Button("回到今天") { selection.refresh(reason: .explicitToday) }
-                Button("知道了", role: .cancel) {}
-            } message: { Text("这一天没有可调整的待练安排，可切回今天调整后续日程。") }
-            .sheet(item: $recordingCardio, onDismiss: { recordingCardioEarly = false }) { schedule in
-                CardioWorkoutRecordSheet(schedule: schedule, allowEarlyCompletionToToday: recordingCardioEarly) {
-                    selection.refresh(reason: .explicitToday)
-                    reloadHomeWorkoutDetails()
-                }
-            }
-            .sheet(item: $earlyStartRequest) { request in
-                EarlyExecutionStartSheet(plan: request.plan) {
-                    start(request.schedule)
-                }
-            }
-            .sheet(isPresented: $addingCardio) { AddCardioWorkoutSheet(date: selection.selectedDate) }
-            .sheet(isPresented: $addingRope) { JumpRopeMenuPlanSheet(localDay: selection.selectedLocalDay) }
-            .sheet(item: $reschedulingPastPlan) { schedule in
-                homeRescheduleSheet(for: schedule)
-            }
-            .sheet(isPresented: $showingPullScheduleSheet) {
-                homePullScheduleSheet(effectiveSchedules: currentEffectiveSchedules)
-            }
-    }
-
-    @ViewBuilder
-    private func homeActionCardsRow(effectiveSchedules: [ScheduledWorkout]) -> some View {
-        let selectedManageablePlans = effectiveSchedules.filter {
-            TrainingScheduleDate.localDay($0, timeZone: selection.timeZone) == selection.selectedLocalDay
-                && $0.status == .planned
-                && manageableSelectedPlanIDs.contains($0.id)
-        }
-        let isPastSelectedDay = selection.selectedLocalDay < selection.todayLocalDay
-        let pullActionTitle = selection.selectedLocalDay == selection.todayLocalDay ? "把后续安排调到今天" : "把其他安排调到这天"
-        let actionCardsLayout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 10))
-        actionCardsLayout {
-            Menu {
-                NavigationLink("添加力量训练") {
-                    DailyWorkoutBuilderView(initialDate: selection.selectedDate, intent: .append).legacyTrainingScreen()
-                }
-                Button("添加有氧运动") { addingCardio = true }
-                Button("添加跳绳") { addingRope = true }
-            } label: {
-                HomeTactileActionCardLabel(
-                    icon: "plus",
-                    title: "添加运动",
-                    subtitle: "力量 · 有氧 · 跳绳"
-                )
-            }
-            .accessibilityLabel(selection.selectedLocalDay == selection.todayLocalDay ? "添加今天的运动" : "添加当天运动")
-            .accessibilityIdentifier("训练-添加当天运动")
-
-            homeAdjustScheduleControl(
-                manageablePlans: selectedManageablePlans,
-                isPastDay: isPastSelectedDay,
-                pullActionTitle: pullActionTitle
-            )
-        }
-    }
-
-    @ViewBuilder
-    private func homeAdjustScheduleControl(
-        manageablePlans: [ScheduledWorkout],
-        isPastDay: Bool,
-        pullActionTitle: String
-    ) -> some View {
-        let card = HomeTactileActionCardLabel(
-            icon: "arrow.left.arrow.right",
-            title: "调整日程",
-            subtitle: "改期 · 调入 · 互换"
-        )
-        if manageablePlans.isEmpty {
-            Button {
-                if isPastDay { showingPastScheduleNotice = true }
-                else { showingPullScheduleSheet = true }
-            } label: { card }
-            .accessibilityLabel("调整日程")
-            .accessibilityIdentifier("训练-调整日程")
-        } else if manageablePlans.count == 1, isPastDay {
-            Button { reschedulingPastPlan = manageablePlans[0] } label: { card }
-            .accessibilityLabel("调整日程")
-            .accessibilityIdentifier("训练-调整日程")
-        } else {
-            Menu {
-                if manageablePlans.count == 1, let single = manageablePlans.first {
-                    Button("改期或与其他日期互换", systemImage: "calendar.badge.clock") {
-                        reschedulingPastPlan = single
-                    }
-                } else {
-                    ForEach(manageablePlans) { plan in
-                        Button("调整 / 互换：\(TrainingWorkoutPresentation.title(plan.templateName))", systemImage: "calendar.badge.clock") {
-                            reschedulingPastPlan = plan
-                        }
-                    }
-                }
-                if !isPastDay {
-                    Button(pullActionTitle, systemImage: "arrow.down.left") {
-                        showingPullScheduleSheet = true
-                    }
-                }
-            } label: { card }
-            .accessibilityLabel("调整日程")
-            .accessibilityIdentifier("训练-调整日程")
-        }
-    }
-
-    private func homeRescheduleSheet(for schedule: ScheduledWorkout) -> some View {
-        RescheduleWorkoutView(
-            schedule: schedule,
-            minimumDate: Date.now.startOfDay,
-            resultDestination: "当前首页",
-            validate: { date in
+        ))
+        .modifier(HomeTimeNotificationsModifier(
+            onDayOrTimeZoneChanged: { refreshDate(.dayOrTimeZoneChanged) }
+        ))
+        .modifier(HomeDestinationsAndAlertsModifier(
+            selectedWatchRide: $selectedWatchRide,
+            showActive: $showActive,
+            activeID: activeID,
+            viewingRescheduledDay: $viewingRescheduledDay,
+            error: $error,
+            showingPastScheduleNotice: $showingPastScheduleNotice,
+            watchRideError: $watchRideError,
+            schedules: schedules,
+            sessions: sessions,
+            rope: rope,
+            programLinks: programLinks,
+            programRevisions: programRevisions,
+            selectionTimeZone: selection.timeZone,
+            scopedSessionDetails: { localDay, entries in
+                scopedSessionDetails(for: localDay, entries: entries)
+            },
+            onUpdateWatchRideChoice: { ride, candidate in
+                updateWatchRideChoice(ride, candidate: candidate)
+            },
+            onSelectToday: { selection.refresh(reason: .explicitToday) }
+        ))
+        .modifier(HomeSheetsModifier(
+            recordingCardio: $recordingCardio,
+            recordingCardioEarly: $recordingCardioEarly,
+            earlyStartRequest: $earlyStartRequest,
+            addingCardio: $addingCardio,
+            addingRope: $addingRope,
+            reschedulingPastPlan: $reschedulingPastPlan,
+            showingPullScheduleSheet: $showingPullScheduleSheet,
+            selectedDate: selection.selectedDate,
+            selectedLocalDay: selection.selectedLocalDay,
+            todayLocalDay: selection.todayLocalDay,
+            timeZone: selection.timeZone,
+            swappablePlan: swappablePlan,
+            onCardioRecorded: {
+                selection.refresh(reason: .explicitToday)
+                reloadHomeWorkoutDetails()
+            },
+            onEarlyStartConfirmed: { start($0) },
+            onValidateReschedule: { schedule, date in
                 try validatePastReschedule(schedule, date: date)
             },
-            onSave: { date in
+            onRescheduleSaved: { schedule, date in
                 try validatePastReschedule(schedule, date: date)
                 rescheduleUndo = try ScheduleService.rescheduleManaged(schedule, to: date, in: context)
                 rescheduledID = schedule.id
@@ -1314,30 +1145,14 @@ struct EditorialTrainingHomeView: View {
                 rescheduledID = nil
                 rescheduleMessage = "已互换两天计划"
                 reloadHomeWorkoutDetails()
-            }
-        )
-        .tint(AppTheme.ink)
-    }
-
-    private func homePullScheduleSheet(effectiveSchedules: [ScheduledWorkout]) -> some View {
-        let swappablePlan = effectiveSchedules.first {
-            TrainingScheduleDate.localDay($0, timeZone: selection.timeZone) == selection.selectedLocalDay
-                && $0.status == .planned
-                && manageableSelectedPlanIDs.contains($0.id)
-        }
-        return HomePullScheduleSheet(
-            targetDate: selection.selectedDate,
-            targetLocalDay: selection.selectedLocalDay,
-            todayLocalDay: selection.todayLocalDay,
-            timeZone: selection.timeZone,
-            hasSwappableTargetPlan: swappablePlan != nil,
-            onRequestSwap: {
+            },
+            onRequestSwapFromPull: { plan in
                 showingPullScheduleSheet = false
-                if let swappablePlan {
-                    DispatchQueue.main.async { reschedulingPastPlan = swappablePlan }
+                if let plan {
+                    DispatchQueue.main.async { reschedulingPastPlan = plan }
                 }
             },
-            onPulled: { schedule, undo in
+            onPulledSchedule: { schedule, undo in
                 rescheduleUndo = undo
                 rescheduledID = schedule.id
                 let title = TrainingWorkoutPresentation.title(schedule.templateName)
@@ -1348,8 +1163,7 @@ struct EditorialTrainingHomeView: View {
                 }
                 reloadHomeWorkoutDetails()
             }
-        )
-        .tint(AppTheme.ink)
+        ))
     }
 
     #if DEBUG
@@ -1378,7 +1192,977 @@ struct EditorialTrainingHomeView: View {
     }
     #endif
 
-    private func entryHeader(category: String, title: String, symbol: String, state: HomeCompletionVisualState = .pending) -> some View {
+    private func scopedSessionDetails(for localDay: String, entries: [TrainingScheduleMonthContent.Entry]) -> (exercises: [SessionExercise], logs: [SetLog]) {
+        if localDay == selection.selectedLocalDay {
+            return (loadedDaySessionExercises, loadedDaySetLogs)
+        }
+        let sessionIDs = entries.compactMap { entry -> UUID? in
+            if case let .session(session, _) = entry { return session.id }
+            return nil
+        }
+        guard !sessionIDs.isEmpty else { return ([], []) }
+        let fetchedExercises = (try? context.fetch(FetchDescriptor<SessionExercise>(predicate: #Predicate {
+            sessionIDs.contains($0.sessionID)
+        }))) ?? []
+        let fetchedLogs = (try? context.fetch(FetchDescriptor<SetLog>(predicate: #Predicate {
+            sessionIDs.contains($0.sessionID)
+        }))) ?? []
+        return (fetchedExercises, fetchedLogs)
+    }
+
+    private func updateWatchRideChoice(_ ride: AppleWatchRide, candidate: HomeAppleWatchCycling.ManualRecord?) {
+        do {
+            if let candidate {
+                let retired = ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: schedules)
+                let local = TrainingLocalDayEntries(localDay: ride.localDay, schedules: schedules, sessions: sessions,
+                    jumpRopeEntries: rope, excludedScheduleIDs: retired, timeZone: selection.timeZone)
+                let details = scopedSessionDetails(for: ride.localDay, entries: local.entries)
+                let latest = HomeAppleWatchCycling(rides: cycling.rides, choices: cycling.choices,
+                    localDay: ride.localDay, entries: local.entries, localExercises: details.exercises, logs: details.logs)
+                guard let validRecord = latest.toReview.first(where: { $0.id == ride.id })?.candidates.first(where: {
+                    $0.id == candidate.id
+                }) else {
+                    watchRideError = "手填记录已更新，请返回当天训练后重新核对。"
+                    return
+                }
+                try cycling.link(ride.id, to: validRecord.ride)
+            } else {
+                try cycling.keepSeparate(ride.id)
+            }
+        } catch {
+            watchRideError = error.localizedDescription
+        }
+    }
+
+    private func validatePastReschedule(_ schedule: ScheduledWorkout, date: Date) throws {
+        guard TrainingLocalDate.key(date) >= TrainingLocalDate.key(.now) else {
+            throw NSError(domain: "PastPlanReschedule", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "请选择今天或之后的日期。"])
+        }
+        try ScheduleService.validateManagedReschedule(schedule, to: date, in: context)
+    }
+
+    private func undoPastReschedule() {
+        guard let undo = rescheduleUndo else { return }
+        do {
+            try ScheduleService.undoManaged(undo, in: context)
+            rescheduleUndo = nil
+            rescheduleMessage = "已撤销本次调整"
+            reloadHomeWorkoutDetails()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func buildDayStatusIndex(
+        effectiveSchedules: [ScheduledWorkout],
+        progress: [UUID: TrainingWorkSetProgress],
+        excludedIDs: Set<UUID>
+    ) -> [String: HomeIndexedDayStatus] {
+        let zone = selection.timeZone
+        var scheduleByID: [UUID: ScheduledWorkout] = [:]
+        scheduleByID.reserveCapacity(schedules.count)
+        for schedule in schedules where scheduleByID[schedule.id] == nil {
+            scheduleByID[schedule.id] = schedule
+        }
+        var schedulesByDay: [String: [ScheduledWorkout]] = [:]
+        for schedule in effectiveSchedules {
+            let day = TrainingScheduleDate.localDay(schedule, timeZone: zone)
+            schedulesByDay[day, default: []].append(schedule)
+        }
+        var sessionsByDay: [String: [WorkoutSession]] = [:]
+        var seenSessions = Set<UUID>()
+        for session in sessions where session.status != .discarded && seenSessions.insert(session.id).inserted {
+            let linked = session.scheduledWorkoutID.flatMap { scheduleByID[$0] }
+            let day = TrainingHistoryDate.localDay(session, schedule: linked, timeZone: zone)
+            sessionsByDay[day, default: []].append(session)
+        }
+        var ropeByDay: [String: [JumpRopeEntry]] = [:]
+        var seenRope = Set<UUID>()
+        for entry in rope where seenRope.insert(entry.id).inserted {
+            let day: String
+            if let explicit = entry.trainingLocalDay {
+                day = explicit
+            } else if let id = entry.scheduledWorkoutID, let schedule = scheduleByID[id] {
+                day = TrainingScheduleDate.localDay(schedule, timeZone: zone)
+            } else {
+                day = TrainingLocalDate.key(entry.date, timeZone: zone)
+            }
+            ropeByDay[day, default: []].append(entry)
+        }
+        let activeDays = Set(schedulesByDay.keys).union(sessionsByDay.keys).union(ropeByDay.keys)
+        var index: [String: HomeIndexedDayStatus] = [:]
+        index.reserveCapacity(activeDays.count)
+        for day in activeDays {
+            let daySchedules = schedulesByDay[day] ?? []
+            let daySessions = sessionsByDay[day] ?? []
+            let dayRope = ropeByDay[day] ?? []
+            let daySummary = TrainingDaySummary(
+                localDay: day,
+                schedules: daySchedules,
+                sessions: daySessions,
+                progress: progress,
+                jumpRopeEntries: dayRope,
+                excludedScheduleIDs: excludedIDs,
+                timeZone: zone
+            )
+            let status = daySummary.homeDateStatus
+            index[day] = HomeIndexedDayStatus(
+                symbolName: status.symbolName,
+                label: status.label,
+                feedbackTone: daySummary.feedback.tone,
+                feedbackSymbolName: daySummary.feedback.symbolName
+            )
+        }
+        return index
+    }
+
+    private func refreshDate(_ reason: TrainingDateSelection.RefreshReason) {
+        let hasActiveSessionOnScreen = showActive && sessions.contains { $0.status == .inProgress }
+        selection.refresh(reason: reason, hasActiveSession: hasActiveSessionOnScreen,
+            isEditing: reschedulingPastPlan != nil || recordingCardio != nil || earlyStartRequest != nil || addingCardio || addingRope,
+            isShowingDetail: !isVisible || showActive)
+    }
+
+    private func prepareEarlyStart(_ schedule: ScheduledWorkout) {
+        do {
+            if let plan = try ScheduleService.previewEarlyExecutionShift(for: schedule, in: context) {
+                earlyStartRequest = EarlyExecutionStartRequest(schedule: schedule, plan: plan)
+            } else {
+                start(schedule)
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func start(_ schedule: ScheduledWorkout) {
+        starting = true
+        Task { @MainActor in
+            defer { starting = false }
+            do { activeID = try await WorkoutService.startUsingAvailableBodyWeight(schedule: schedule, in: context); showActive = true }
+            catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+private struct HomeTopDateHeaderBar: View {
+    let selectedDate: Date
+    let selectedLocalDay: String
+    let todayLocalDay: String
+    let isTodayVisible: Bool
+    let onSelectToday: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            NavigationLink {
+                TrainingDateMenuView(localDay: selectedLocalDay)
+            } label: {
+                HStack(spacing: 6) {
+                    Text(selectedDate, format: .dateTime.month().day())
+                        .font(.headline.weight(.bold)).tracking(-0.3)
+                    Text(selectedDate, format: .dateTime.weekday())
+                        .font(.footnote.weight(.medium)).foregroundStyle(EditorialTheme.muted)
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(EditorialTheme.muted)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44).contentShape(Rectangle())
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("训练-所选日期")
+            }.accessibilityIdentifier("训练-日期菜单").accessibilityHint("打开这一天的训练菜单")
+            Spacer(minLength: 0)
+            if selectedLocalDay != todayLocalDay || !isTodayVisible {
+                Button(action: onSelectToday) {
+                    Text("回今天")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(EditorialTheme.ink)
+                        .padding(.horizontal, 13)
+                        .frame(minHeight: 32)
+                        .background(EditorialTheme.sage, in: Capsule())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("回到今天")
+                .accessibilityIdentifier("训练-回到今天")
+            }
+            NavigationLink { ScheduleView().legacyTrainingScreen() } label: {
+                Text("日程")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(EditorialTheme.ink)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                    .contentShape(Rectangle())
+            }.accessibilityLabel("训练日程").accessibilityIdentifier("训练-日程")
+        }
+        .padding(.horizontal, AppTheme.pageMargin).padding(.vertical, 6)
+        .background(EditorialTheme.paper.ignoresSafeArea(edges: .top))
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+}
+
+private struct HomePastRescheduleResultBar: View {
+    let rescheduleMessage: String?
+    let canViewRescheduledDay: Bool
+    let hasUndo: Bool
+    let onViewRescheduled: () -> Void
+    let onUndo: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        if let rescheduleMessage {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(rescheduleMessage).font(.caption).accessibilityIdentifier("过去计划改期-结果")
+                HStack(spacing: 14) {
+                    if canViewRescheduledDay {
+                        Button(action: onViewRescheduled) {
+                            Text("查看计划").frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("过去计划改期-查看")
+                    }
+                    if hasUndo {
+                        Button(action: onUndo) {
+                            Text("撤销").frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("过去计划改期-撤销")
+                    }
+                    Spacer()
+                    Button(action: onDismiss) {
+                        Text("关闭").frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("过去计划改期-关闭结果")
+                }.font(.caption.weight(.semibold))
+            }.padding(.horizontal, 23).padding(.top, 8)
+                .background(AppTheme.surface).foregroundStyle(AppTheme.ink)
+        }
+    }
+}
+
+private struct HomeReloadTriggersModifier: ViewModifier {
+    let dataReloadToken: String
+    let showActive: Bool
+    let recordingCardioID: UUID?
+    let reschedulingPastPlanID: UUID?
+    let showingPullScheduleSheet: Bool
+    let scenePhase: ScenePhase
+    let onAppearAction: () -> Void
+    let onDisappearAction: () -> Void
+    let onReload: () -> Void
+    let onForeground: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear(perform: onAppearAction)
+            .onDisappear(perform: onDisappearAction)
+            .onChange(of: dataReloadToken) { _, _ in onReload() }
+            .onChange(of: showActive) { _, active in if !active { onReload() } }
+            .onChange(of: recordingCardioID) { _, id in if id == nil { onReload() } }
+            .onChange(of: reschedulingPastPlanID) { _, id in if id == nil { onReload() } }
+            .onChange(of: showingPullScheduleSheet) { _, presented in if !presented { onReload() } }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { onForeground() }
+            }
+    }
+}
+
+private struct HomeTimeNotificationsModifier: ViewModifier {
+    let onDayOrTimeZoneChanged: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in onDayOrTimeZoneChanged() }
+            .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in onDayOrTimeZoneChanged() }
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in onDayOrTimeZoneChanged() }
+    }
+}
+
+private struct HomeDestinationsAndAlertsModifier: ViewModifier {
+    @Binding var selectedWatchRide: HomeWatchRideSelection?
+    @Binding var showActive: Bool
+    let activeID: UUID?
+    @Binding var viewingRescheduledDay: String?
+    @Binding var error: String?
+    @Binding var showingPastScheduleNotice: Bool
+    @Binding var watchRideError: String?
+    let schedules: [ScheduledWorkout]
+    let sessions: [WorkoutSession]
+    let rope: [JumpRopeEntry]
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+    let selectionTimeZone: TimeZone
+    let scopedSessionDetails: (String, [TrainingScheduleMonthContent.Entry]) -> (exercises: [SessionExercise], logs: [SetLog])
+    let onUpdateWatchRideChoice: (AppleWatchRide, HomeAppleWatchCycling.ManualRecord?) -> Void
+    let onSelectToday: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .navigationDestination(item: $selectedWatchRide) { selection in
+                HomeWatchRideDestinationView(
+                    rideID: selection.id,
+                    localDay: selection.localDay,
+                    schedules: schedules,
+                    sessions: sessions,
+                    rope: rope,
+                    programLinks: programLinks,
+                    programRevisions: programRevisions,
+                    selectionTimeZone: selectionTimeZone,
+                    watchRideError: $watchRideError,
+                    scopedSessionDetails: scopedSessionDetails,
+                    onUpdateWatchRideChoice: onUpdateWatchRideChoice
+                )
+            }
+            .navigationDestination(isPresented: $showActive) {
+                if let activeID { ActiveWorkoutView(sessionID: activeID).legacyTrainingScreen() }
+            }
+            .navigationDestination(isPresented: Binding(
+                get: { viewingRescheduledDay != nil }, set: { if !$0 { viewingRescheduledDay = nil } }
+            )) {
+                if let day = viewingRescheduledDay { TrainingDateMenuView(localDay: day) }
+            }
+            .alert("操作未完成", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                Button("知道了", role: .cancel) { error = nil }
+            } message: { Text(error ?? "") }
+            .alert("过去日期无法调入", isPresented: $showingPastScheduleNotice) {
+                Button("回到今天", action: onSelectToday)
+                Button("知道了", role: .cancel) {}
+            } message: { Text("这一天没有可调整的待练安排，可切回今天调整后续日程。") }
+    }
+}
+
+private struct HomeSheetsModifier: ViewModifier {
+    @Binding var recordingCardio: ScheduledWorkout?
+    @Binding var recordingCardioEarly: Bool
+    @Binding var earlyStartRequest: EarlyExecutionStartRequest?
+    @Binding var addingCardio: Bool
+    @Binding var addingRope: Bool
+    @Binding var reschedulingPastPlan: ScheduledWorkout?
+    @Binding var showingPullScheduleSheet: Bool
+    let selectedDate: Date
+    let selectedLocalDay: String
+    let todayLocalDay: String
+    let timeZone: TimeZone
+    let swappablePlan: ScheduledWorkout?
+    let onCardioRecorded: () -> Void
+    let onEarlyStartConfirmed: (ScheduledWorkout) -> Void
+    let onValidateReschedule: (ScheduledWorkout, Date) throws -> Void
+    let onRescheduleSaved: (ScheduledWorkout, Date) throws -> Void
+    let onSwapSaved: () -> Void
+    let onRequestSwapFromPull: (ScheduledWorkout?) -> Void
+    let onPulledSchedule: (ScheduledWorkout, ScheduleManagementUndo) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $recordingCardio, onDismiss: { recordingCardioEarly = false }) { schedule in
+                CardioWorkoutRecordSheet(schedule: schedule, allowEarlyCompletionToToday: recordingCardioEarly) {
+                    onCardioRecorded()
+                }
+            }
+            .sheet(item: $earlyStartRequest) { request in
+                EarlyExecutionStartSheet(plan: request.plan) {
+                    onEarlyStartConfirmed(request.schedule)
+                }
+            }
+            .sheet(isPresented: $addingCardio) { AddCardioWorkoutSheet(date: selectedDate) }
+            .sheet(isPresented: $addingRope) { JumpRopeMenuPlanSheet(localDay: selectedLocalDay) }
+            .sheet(item: $reschedulingPastPlan) { schedule in
+                RescheduleWorkoutView(
+                    schedule: schedule,
+                    minimumDate: Date.now.startOfDay,
+                    resultDestination: "当前首页",
+                    validate: { date in try onValidateReschedule(schedule, date) },
+                    onSave: { date in try onRescheduleSaved(schedule, date) },
+                    onSwapSaved: onSwapSaved
+                )
+                .tint(AppTheme.ink)
+            }
+            .sheet(isPresented: $showingPullScheduleSheet) {
+                HomePullScheduleSheet(
+                    targetDate: selectedDate,
+                    targetLocalDay: selectedLocalDay,
+                    todayLocalDay: todayLocalDay,
+                    timeZone: timeZone,
+                    hasSwappableTargetPlan: swappablePlan != nil,
+                    onRequestSwap: { onRequestSwapFromPull(swappablePlan) },
+                    onPulled: onPulledSchedule
+                )
+                .tint(AppTheme.ink)
+            }
+    }
+}
+
+private struct HomeScrollBodyView: View {
+    let selection: TrainingDateSelection
+    let statusIndex: [String: HomeIndexedDayStatus]
+    let rideDays: Set<String>
+    let weeklyProgress: HomeWeeklyTrainingProgress
+    let currentEffectiveSchedules: [ScheduledWorkout]
+    let currentProgress: [UUID: TrainingWorkSetProgress]
+    let currentSummary: TrainingDaySummary
+    let localEntries: [TrainingScheduleMonthContent.Entry]
+    let visibleLocalEntries: [TrainingScheduleMonthContent.Entry]
+    let visibleCount: Int
+    let currentActive: WorkoutSession?
+    let currentPlanned: ScheduledWorkout?
+    let watch: HomeAppleWatchCycling
+    let isFutureSelectedDay: Bool
+    let selectedManageablePlans: [ScheduledWorkout]
+    let manageablePastPlanIDs: Set<UUID>
+    let otherDayActiveSessions: [WorkoutSession]
+    let upcoming: [ScheduledWorkout]
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+    let catalog: [Exercise]
+    let loadedDaySessionExercises: [SessionExercise]
+    let loadedDaySetLogs: [SetLog]
+    let starting: Bool
+    let onTodayVisibilityChange: (Bool) -> Void
+    let onSelectDate: (String) -> Void
+    let onResumeSession: (UUID) -> Void
+    let onRecordCardio: (ScheduledWorkout, Bool) -> Void
+    let onEarlyStart: (ScheduledWorkout) -> Void
+    let onStart: (ScheduledWorkout) -> Void
+    let onReschedulePast: (ScheduledWorkout) -> Void
+    let onSelectWatchRide: (HomeAppleWatchCycling.Entry) -> Void
+    let onAddCardio: () -> Void
+    let onAddRope: () -> Void
+    let onShowPastScheduleNotice: () -> Void
+    let onShowPullScheduleSheet: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HomeWeekHeaderView(
+                    selectedDate: selection.selectedDate,
+                    today: selection.today,
+                    timeZone: selection.timeZone,
+                    selectedLocalDay: selection.selectedLocalDay,
+                    todayLocalDay: selection.todayLocalDay,
+                    scrollRevision: selection.scrollRevision,
+                    statusIndex: statusIndex,
+                    rideDays: rideDays,
+                    weeklyProgress: weeklyProgress,
+                    onSelectDate: onSelectDate,
+                    onTodayVisibilityChange: onTodayVisibilityChange
+                )
+                HomePrimarySectionView(
+                    selectedLocalDay: selection.selectedLocalDay,
+                    todayLocalDay: selection.todayLocalDay,
+                    timeZone: selection.timeZone,
+                    currentEffectiveSchedules: currentEffectiveSchedules,
+                    currentProgress: currentProgress,
+                    currentSummary: currentSummary,
+                    localEntries: localEntries,
+                    visibleLocalEntries: visibleLocalEntries,
+                    visibleCount: visibleCount,
+                    currentActive: currentActive,
+                    currentPlanned: currentPlanned,
+                    watchCompleted: watch.completed,
+                    isFutureSelectedDay: isFutureSelectedDay,
+                    manageablePastPlanIDs: manageablePastPlanIDs,
+                    programLinks: programLinks,
+                    programRevisions: programRevisions,
+                    catalog: catalog,
+                    loadedDaySessionExercises: loadedDaySessionExercises,
+                    loadedDaySetLogs: loadedDaySetLogs,
+                    starting: starting,
+                    onResumeSession: onResumeSession,
+                    onRecordCardio: onRecordCardio,
+                    onEarlyStart: onEarlyStart,
+                    onStart: onStart,
+                    onReschedulePast: onReschedulePast,
+                    onSelectWatchRide: onSelectWatchRide
+                )
+                ForEach(watch.toReview) { entry in
+                    HomeWatchRideCardView(
+                        entry: entry,
+                        programLinks: programLinks,
+                        programRevisions: programRevisions,
+                        onSelect: { onSelectWatchRide(entry) }
+                    )
+                }
+                HomeActionCardsRowView(
+                    selectedDate: selection.selectedDate,
+                    selectedLocalDay: selection.selectedLocalDay,
+                    todayLocalDay: selection.todayLocalDay,
+                    manageablePlans: selectedManageablePlans,
+                    onAddCardio: onAddCardio,
+                    onAddRope: onAddRope,
+                    onShowPastScheduleNotice: onShowPastScheduleNotice,
+                    onShowPullScheduleSheet: onShowPullScheduleSheet,
+                    onReschedulePlan: onReschedulePast
+                )
+                .padding(.top, 4)
+                ForEach(otherDayActiveSessions) { session in
+                    Button { onResumeSession(session.id) } label: {
+                        EditorialRow(title: session.templateName, subtitle: "其他日期 · 继续训练", icon: "play.circle")
+                    }.accessibilityIdentifier("训练-其他日期继续-\(session.id.uuidString)")
+                }
+                if currentSummary.hasActualRecords, let pending = currentSummary.pendingPlansLabel {
+                    NavigationLink { ScheduleView().legacyTrainingScreen() } label: {
+                        EditorialRow(title: "其他待完成安排", subtitle: pending, icon: "clock")
+                    }.accessibilityIdentifier("训练-其他待完成安排")
+                }
+                if !upcoming.isEmpty {
+                    HomeUpcomingTimelineView(items: upcoming, selectedDate: selection.selectedDate)
+                }
+            }
+            .padding(.horizontal, AppTheme.pageMargin)
+            .padding(.top, 12)
+            .padding(.bottom, 22)
+        }
+    }
+}
+
+private struct HomeWeekHeaderView: View {
+    private static let emptyDayFeedback = TrainingDayFeedback(states: [])
+
+    let selectedDate: Date
+    let today: Date
+    let timeZone: TimeZone
+    let selectedLocalDay: String
+    let todayLocalDay: String
+    let scrollRevision: Int
+    let statusIndex: [String: HomeIndexedDayStatus]
+    let rideDays: Set<String>
+    let weeklyProgress: HomeWeeklyTrainingProgress
+    let onSelectDate: (String) -> Void
+    let onTodayVisibilityChange: (Bool) -> Void
+
+    var body: some View {
+        let calendar = TrainingLocalDate.gregorianCalendar(for: timeZone)
+        VStack(alignment: .leading, spacing: 10) {
+            TrainingContinuousDateStrip(
+                selectedDate: selectedDate,
+                today: today,
+                timeZone: timeZone,
+                navigationRevision: scrollRevision,
+                dayContent: { day, key in
+                    weekDay(
+                        day,
+                        key: key,
+                        calendar: calendar,
+                        status: statusIndex[key],
+                        hasWatchRide: rideDays.contains(key)
+                    )
+                },
+                onTodayVisibilityChange: onTodayVisibilityChange
+            )
+            .id(timeZone.identifier)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .padding(.horizontal, -8)
+
+            if weeklyProgress.isVisible {
+                HomeWeeklyProgressStrip(progress: weeklyProgress)
+            }
+        }
+    }
+
+    private func weekDay(
+        _ day: Date,
+        key: String,
+        calendar: Calendar,
+        status: HomeIndexedDayStatus?,
+        hasWatchRide: Bool
+    ) -> TrainingDatePresentation {
+        let selected = key == selectedLocalDay
+        let isToday = key == todayLocalDay
+        let dayNumber = calendar.component(.day, from: day)
+        let tone = status?.feedbackTone ?? .none
+        let statusLabel = status?.label ?? Self.emptyDayFeedback.label
+        let feedbackSymbol = status?.feedbackSymbolName ?? Self.emptyDayFeedback.symbolName
+        let usesRideBadge = hasWatchRide && (tone == .none || tone == .gray)
+        let resolvedSymbol = usesRideBadge ? "checkmark.circle.fill" : status?.symbolName
+        let showsDot = key > todayLocalDay && feedbackSymbol == "clock"
+        let isRestDay = resolvedSymbol == nil && !showsDot && !hasWatchRide
+        return TrainingDatePresentation(
+            key: key,
+            weekday: TrainingLocalDate.chineseNarrowWeekday(day, timeZone: calendar.timeZone),
+            number: String(dayNumber),
+            isToday: isToday,
+            isSelected: selected,
+            isRestDay: isRestDay,
+            symbolName: resolvedSymbol,
+            showsFutureDot: showsDot,
+            accessibilityLabel: day.formatted(.dateTime.month().day().weekday()) + "，"
+                + (hasWatchRide ? (tone == .none ? "已记录骑行" : statusLabel + "，已记录骑行") : statusLabel),
+            onSelect: { onSelectDate(key) }
+        )
+    }
+}
+
+private struct HomePrimarySectionView: View {
+    let selectedLocalDay: String
+    let todayLocalDay: String
+    let timeZone: TimeZone
+    let currentEffectiveSchedules: [ScheduledWorkout]
+    let currentProgress: [UUID: TrainingWorkSetProgress]
+    let currentSummary: TrainingDaySummary
+    let localEntries: [TrainingScheduleMonthContent.Entry]
+    let visibleLocalEntries: [TrainingScheduleMonthContent.Entry]
+    let visibleCount: Int
+    let currentActive: WorkoutSession?
+    let currentPlanned: ScheduledWorkout?
+    let watchCompleted: [HomeAppleWatchCycling.Entry]
+    let isFutureSelectedDay: Bool
+    let manageablePastPlanIDs: Set<UUID>
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+    let catalog: [Exercise]
+    let loadedDaySessionExercises: [SessionExercise]
+    let loadedDaySetLogs: [SetLog]
+    let starting: Bool
+    let onResumeSession: (UUID) -> Void
+    let onRecordCardio: (ScheduledWorkout, Bool) -> Void
+    let onEarlyStart: (ScheduledWorkout) -> Void
+    let onStart: (ScheduledWorkout) -> Void
+    let onReschedulePast: (ScheduledWorkout) -> Void
+    let onSelectWatchRide: (HomeAppleWatchCycling.Entry) -> Void
+
+    var body: some View {
+        if !watchCompleted.isEmpty || visibleCount > 1 {
+            VStack(alignment: .leading, spacing: 20) {
+                if visibleCount > 1 {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(selectedLocalDay == todayLocalDay ? "今天的运动" : "当天的运动")
+                            .font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        Text("\(visibleCount) 项").font(.caption).foregroundStyle(EditorialTheme.muted)
+                    }
+                }
+                ForEach(visibleLocalEntries) { entry in
+                    HomeDayEntryCardView(
+                        entry: entry,
+                        progress: currentProgress,
+                        isFutureDay: isFutureSelectedDay,
+                        selectedLocalDay: selectedLocalDay,
+                        todayLocalDay: todayLocalDay,
+                        starting: starting,
+                        manageablePastPlanIDs: manageablePastPlanIDs,
+                        programLinks: programLinks,
+                        programRevisions: programRevisions,
+                        catalog: catalog,
+                        loadedDaySessionExercises: loadedDaySessionExercises,
+                        loadedDaySetLogs: loadedDaySetLogs,
+                        onRecordCardio: onRecordCardio,
+                        onEarlyStart: onEarlyStart,
+                        onStart: onStart,
+                        onReschedulePast: onReschedulePast,
+                        onResumeSession: onResumeSession
+                    )
+                }
+                ForEach(watchCompleted) { entry in
+                    HomeWatchRideCardView(
+                        entry: entry,
+                        programLinks: programLinks,
+                        programRevisions: programRevisions,
+                        onSelect: { onSelectWatchRide(entry) }
+                    )
+                }
+            }
+        } else if let active = currentActive {
+            HomeActiveSessionHeroView(
+                active: active,
+                effectiveSchedules: currentEffectiveSchedules,
+                progress: currentProgress,
+                loadedDaySessionExercises: loadedDaySessionExercises,
+                loadedDaySetLogs: loadedDaySetLogs,
+                programLinks: programLinks,
+                programRevisions: programRevisions,
+                onResume: { onResumeSession(active.id) }
+            )
+        } else if currentSummary.hasActualRecords {
+            HomeActualCardView(
+                summary: currentSummary,
+                effectiveSchedules: currentEffectiveSchedules,
+                progress: currentProgress,
+                selectedLocalDay: selectedLocalDay,
+                timeZone: timeZone,
+                loadedDaySessionExercises: loadedDaySessionExercises,
+                loadedDaySetLogs: loadedDaySetLogs,
+                programLinks: programLinks,
+                programRevisions: programRevisions
+            )
+        } else if let planned = currentPlanned {
+            HomePlannedWorkoutHeroView(
+                planned: planned,
+                selectedLocalDay: selectedLocalDay,
+                todayLocalDay: todayLocalDay,
+                isFutureSelectedDay: isFutureSelectedDay,
+                starting: starting,
+                canReschedulePast: selectedLocalDay < todayLocalDay && manageablePastPlanIDs.contains(planned.id),
+                programLinks: programLinks,
+                programRevisions: programRevisions,
+                catalog: catalog,
+                onRecordCardio: onRecordCardio,
+                onEarlyStart: onEarlyStart,
+                onStart: onStart,
+                onReschedulePast: onReschedulePast
+            )
+        } else if let entry = localEntries.first {
+            HomeDayEntryCardView(
+                entry: entry,
+                progress: currentProgress,
+                isFutureDay: isFutureSelectedDay,
+                selectedLocalDay: selectedLocalDay,
+                todayLocalDay: todayLocalDay,
+                starting: starting,
+                manageablePastPlanIDs: manageablePastPlanIDs,
+                programLinks: programLinks,
+                programRevisions: programRevisions,
+                catalog: catalog,
+                loadedDaySessionExercises: loadedDaySessionExercises,
+                loadedDaySetLogs: loadedDaySetLogs,
+                onRecordCardio: onRecordCardio,
+                onEarlyStart: onEarlyStart,
+                onStart: onStart,
+                onReschedulePast: onReschedulePast,
+                onResumeSession: onResumeSession
+            )
+        } else {
+            VStack(spacing: 14) {
+                HomeEmptyCardView()
+                NavigationLink { TrainingDateMenuView(localDay: selectedLocalDay) } label: {
+                    HomeCarbonActionLabel(title: "安排训练")
+                }.accessibilityIdentifier("安排今天训练")
+            }
+        }
+    }
+}
+
+private struct HomeActiveSessionHeroView: View {
+    let active: WorkoutSession
+    let effectiveSchedules: [ScheduledWorkout]
+    let progress: [UUID: TrainingWorkSetProgress]
+    let loadedDaySessionExercises: [SessionExercise]
+    let loadedDaySetLogs: [SetLog]
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+    let onResume: () -> Void
+
+    var body: some View {
+        let cardio = CardioWorkoutPresentation.actual(active, exercises: loadedDaySessionExercises, logs: loadedDaySetLogs)
+        let linkedSchedule = effectiveSchedules.first(where: { $0.id == active.scheduledWorkoutID })
+        let category = cardio == nil ? "力量训练" : (cardio?.symbolName == "figure.outdoor.cycle" ? "户外骑行" : "有氧运动")
+        VStack(spacing: 14) {
+            HomeBreakoutCardView(
+                title: active.templateName,
+                category: category,
+                status: "进行中",
+                statusIcon: "play.circle",
+                exerciseCount: cardio == nil ? loadedDaySessionExercises.filter { $0.sessionID == active.id }.count : nil,
+                setCount: cardio == nil ? progress[active.id]?.total : nil,
+                cardio: cardio,
+                completionState: .active,
+                planSchedule: linkedSchedule,
+                programLinks: programLinks,
+                programRevisions: programRevisions
+            )
+            Button(action: onResume) {
+                HomeCarbonActionLabel(title: "继续训练")
+            }
+            .accessibilityLabel("继续训练").accessibilityIdentifier("继续训练")
+        }
+    }
+}
+
+private struct HomePlannedWorkoutHeroView: View {
+    let planned: ScheduledWorkout
+    let selectedLocalDay: String
+    let todayLocalDay: String
+    let isFutureSelectedDay: Bool
+    let starting: Bool
+    let canReschedulePast: Bool
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+    let catalog: [Exercise]
+    let onRecordCardio: (ScheduledWorkout, Bool) -> Void
+    let onEarlyStart: (ScheduledWorkout) -> Void
+    let onStart: (ScheduledWorkout) -> Void
+    let onReschedulePast: (ScheduledWorkout) -> Void
+
+    var body: some View {
+        let cardio = CardioWorkoutPresentation.plan(planned)
+        let isRope = TrainingDateMenuService.isJumpRope(planned, links: programLinks, revisions: programRevisions, exercises: catalog)
+        let category = cardio == nil
+            ? (isRope ? "跳绳" : "力量训练")
+            : (cardio?.symbolName == "figure.outdoor.cycle" ? "户外骑行" : "有氧运动")
+        VStack(spacing: 14) {
+            HomeBreakoutCardView(
+                title: planned.templateName,
+                category: category,
+                status: "待练",
+                statusIcon: "clock",
+                exerciseCount: cardio == nil && !isRope && !planned.planSnapshot.isEmpty ? planned.planSnapshot.count : nil,
+                setCount: cardio == nil && !isRope && !planned.planSnapshot.isEmpty ? planned.planSnapshot.reduce(0) { $0 + $1.targetSets } : nil,
+                cardio: cardio,
+                presentation: TrainingWorkoutPresentation.upcoming(planned),
+                completionState: .pending,
+                planSchedule: planned,
+                programLinks: programLinks,
+                programRevisions: programRevisions
+            )
+            if cardio != nil {
+                if !isFutureSelectedDay {
+                    Button { onRecordCardio(planned, false) } label: {
+                        HomeCarbonActionLabel(title: "记录完成")
+                    }
+                    .accessibilityIdentifier("训练-记录有氧")
+                } else {
+                    Button { onRecordCardio(planned, true) } label: {
+                        HomeCarbonActionLabel(title: "提前记录", subtitle: "计入今天")
+                    }
+                    .accessibilityLabel("提前到今天记录")
+                    .accessibilityIdentifier("训练-提前记录有氧")
+                }
+            } else if isRope {
+                NavigationLink { TrainingDateMenuView(localDay: selectedLocalDay) } label: {
+                    HomeCarbonActionLabel(title: "打开菜单")
+                }.accessibilityIdentifier("训练-打开跳绳菜单")
+            } else if isFutureSelectedDay {
+                Button { onEarlyStart(planned) } label: {
+                    HomeCarbonActionLabel(title: starting ? "准备中…" : "提前开练", subtitle: starting ? nil : "计入今天")
+                }
+                .disabled(starting)
+                .accessibilityLabel("提前到今天开练")
+                .accessibilityIdentifier("训练-提前开始")
+            } else {
+                Button { onStart(planned) } label: {
+                    HomeCarbonActionLabel(title: starting ? "准备中…" : "开始训练")
+                }
+                .disabled(starting)
+                .accessibilityLabel("开始训练")
+            }
+            if canReschedulePast {
+                Button { onReschedulePast(planned) } label: {
+                    Label("调整训练日期", systemImage: "calendar.badge.clock")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(EditorialTheme.muted)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }.accessibilityIdentifier("训练-调整过去计划日期")
+            }
+        }
+    }
+}
+
+private struct HomeActionCardsRowView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let selectedDate: Date
+    let selectedLocalDay: String
+    let todayLocalDay: String
+    let manageablePlans: [ScheduledWorkout]
+    let onAddCardio: () -> Void
+    let onAddRope: () -> Void
+    let onShowPastScheduleNotice: () -> Void
+    let onShowPullScheduleSheet: () -> Void
+    let onReschedulePlan: (ScheduledWorkout) -> Void
+
+    var body: some View {
+        let isPastDay = selectedLocalDay < todayLocalDay
+        let pullActionTitle = selectedLocalDay == todayLocalDay ? "把后续安排调到今天" : "把其他安排调到这天"
+        let actionCardsLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 10))
+        actionCardsLayout {
+            Menu {
+                NavigationLink("添加力量训练") {
+                    DailyWorkoutBuilderView(initialDate: selectedDate, intent: .append).legacyTrainingScreen()
+                }
+                Button("添加有氧运动", action: onAddCardio)
+                Button("添加跳绳", action: onAddRope)
+            } label: {
+                HomeTactileActionCardLabel(
+                    icon: "plus",
+                    title: "添加运动",
+                    subtitle: "力量 · 有氧 · 跳绳"
+                )
+            }
+            .accessibilityLabel(selectedLocalDay == todayLocalDay ? "添加今天的运动" : "添加当天运动")
+            .accessibilityIdentifier("训练-添加当天运动")
+
+            HomeAdjustScheduleControlView(
+                manageablePlans: manageablePlans,
+                isPastDay: isPastDay,
+                pullActionTitle: pullActionTitle,
+                onShowPastScheduleNotice: onShowPastScheduleNotice,
+                onShowPullScheduleSheet: onShowPullScheduleSheet,
+                onReschedulePlan: onReschedulePlan
+            )
+        }
+    }
+}
+
+private struct HomeAdjustScheduleControlView: View {
+    let manageablePlans: [ScheduledWorkout]
+    let isPastDay: Bool
+    let pullActionTitle: String
+    let onShowPastScheduleNotice: () -> Void
+    let onShowPullScheduleSheet: () -> Void
+    let onReschedulePlan: (ScheduledWorkout) -> Void
+
+    var body: some View {
+        let card = HomeTactileActionCardLabel(
+            icon: "arrow.left.arrow.right",
+            title: "调整日程",
+            subtitle: "改期 · 调入 · 互换"
+        )
+        if manageablePlans.isEmpty {
+            Button {
+                if isPastDay { onShowPastScheduleNotice() }
+                else { onShowPullScheduleSheet() }
+            } label: { card }
+            .accessibilityLabel("调整日程")
+            .accessibilityIdentifier("训练-调整日程")
+        } else if manageablePlans.count == 1, isPastDay {
+            Button { onReschedulePlan(manageablePlans[0]) } label: { card }
+            .accessibilityLabel("调整日程")
+            .accessibilityIdentifier("训练-调整日程")
+        } else {
+            Menu {
+                if manageablePlans.count == 1, let single = manageablePlans.first {
+                    Button("改期或与其他日期互换", systemImage: "calendar.badge.clock") {
+                        onReschedulePlan(single)
+                    }
+                } else {
+                    ForEach(manageablePlans) { plan in
+                        Button("调整 / 互换：\(TrainingWorkoutPresentation.title(plan.templateName))", systemImage: "calendar.badge.clock") {
+                            onReschedulePlan(plan)
+                        }
+                    }
+                }
+                if !isPastDay {
+                    Button(pullActionTitle, systemImage: "arrow.down.left", action: onShowPullScheduleSheet)
+                }
+            } label: { card }
+            .accessibilityLabel("调整日程")
+            .accessibilityIdentifier("训练-调整日程")
+        }
+    }
+}
+
+private struct HomeActualDestinationView: View {
+    let record: HomeActualRecord
+    let isCardioSession: Bool
+
+    var body: some View {
+        switch record {
+        case .session(let session):
+            if isCardioSession {
+                CardioWorkoutSummaryView(sessionID: session.id)
+            } else {
+                WorkoutDetailView(sessionID: session.id).legacyTrainingScreen()
+            }
+        case .rope(let entry):
+            JumpRopeMenuRecordDetail(entry: entry)
+        }
+    }
+}
+
+private struct HomeEntryHeaderView: View {
+    let category: String
+    let title: String
+    let symbol: String
+    var state: HomeCompletionVisualState = .pending
+
+    var body: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(category).font(.caption).foregroundStyle(EditorialTheme.muted)
@@ -1388,13 +2172,43 @@ struct EditorialTrainingHomeView: View {
             HomeWorkoutBadge(symbol: symbol, state: state)
         }
     }
+}
 
-    @ViewBuilder private func entryStatus(
-        _ text: String,
-        symbol: String,
-        state: HomeCompletionVisualState = .pending,
-        schedule: ScheduledWorkout?
-    ) -> some View {
+private struct HomeEntryPlanLinkView: View {
+    let schedule: ScheduledWorkout
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+
+    var body: some View {
+        NavigationLink {
+            SavedSchedulePlanView(
+                schedule: schedule,
+                draft: TrainingPlanPresentation.cardioDraft(
+                    scheduleID: schedule.id,
+                    links: programLinks,
+                    revisions: programRevisions
+                )
+            )
+        } label: {
+            HStack(spacing: 3) {
+                Text("查看计划")
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).accessibilityHidden(true)
+            }
+            .font(.caption).foregroundStyle(EditorialTheme.muted).frame(minHeight: 44)
+        }.accessibilityIdentifier("训练-查看计划-" + schedule.id.uuidString)
+    }
+}
+
+private struct HomeEntryStatusView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let text: String
+    let symbol: String
+    var state: HomeCompletionVisualState = .pending
+    let schedule: ScheduledWorkout?
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+
+    var body: some View {
         let status = Label(text, systemImage: symbol)
             .font(.caption.weight(state.isFinished ? .semibold : .medium))
             .foregroundStyle(state.pillForeground)
@@ -1403,39 +2217,44 @@ struct EditorialTrainingHomeView: View {
         if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 6) {
                 status
-                if let schedule { entryPlanLink(schedule) }
+                if let schedule {
+                    HomeEntryPlanLinkView(schedule: schedule, programLinks: programLinks, programRevisions: programRevisions)
+                }
             }
         } else {
             HStack(alignment: .top) {
                 status
                 Spacer(minLength: 0)
-                if let schedule { entryPlanLink(schedule) }
+                if let schedule {
+                    HomeEntryPlanLinkView(schedule: schedule, programLinks: programLinks, programRevisions: programRevisions)
+                }
             }
         }
     }
+}
 
-    private func entryPlanLink(_ schedule: ScheduledWorkout) -> some View {
-        NavigationLink { savedPlan(schedule) } label: {
-            HStack(spacing: 3) {
-                Text("查看计划")
-                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).accessibilityHidden(true)
-            }
-            .font(.caption).foregroundStyle(EditorialTheme.muted).frame(minHeight: 44)
-        }.accessibilityIdentifier("训练-查看计划-" + schedule.id.uuidString)
-    }
+private struct HomeEntryMetricView: View {
+    let value: String
+    let label: String
 
-    private func entryMetric(_ value: String, label: String) -> some View {
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(value).font(.title.bold().italic()).monospacedDigit()
             Text(label).font(.caption).foregroundStyle(EditorialTheme.muted)
         }
     }
+}
 
-    private func entryCompletionMetric(_ count: TrainingWorkSetProgress, state: HomeCompletionVisualState) -> some View {
+private struct HomeEntryCompletionMetricView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let count: TrainingWorkSetProgress
+    let state: HomeCompletionVisualState
+
+    var body: some View {
         let fraction = count.completionFraction ?? 1
         let percent = Int((fraction * 100).rounded())
         let unitLabel = state == .partial ? "组已记录" : "组已完成"
-        return VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(count.completed) / \(count.total)")
@@ -1471,159 +2290,321 @@ struct EditorialTrainingHomeView: View {
             }
         }
     }
+}
 
-    @ViewBuilder private func dayEntryCard(
-        _ entry: TrainingScheduleMonthContent.Entry,
-        progress: [UUID: TrainingWorkSetProgress],
-        isFutureDay: Bool
-    ) -> some View {
+private struct HomeDayEntryCardView: View {
+    let entry: TrainingScheduleMonthContent.Entry
+    let progress: [UUID: TrainingWorkSetProgress]
+    let isFutureDay: Bool
+    let selectedLocalDay: String
+    let todayLocalDay: String
+    let starting: Bool
+    let manageablePastPlanIDs: Set<UUID>
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+    let catalog: [Exercise]
+    let loadedDaySessionExercises: [SessionExercise]
+    let loadedDaySetLogs: [SetLog]
+    let onRecordCardio: (ScheduledWorkout, Bool) -> Void
+    let onEarlyStart: (ScheduledWorkout) -> Void
+    let onStart: (ScheduledWorkout) -> Void
+    let onReschedulePast: (ScheduledWorkout) -> Void
+    let onResumeSession: (UUID) -> Void
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             switch entry {
             case .arrangement(let schedule):
-                let cardio = CardioWorkoutPresentation.plan(schedule)
-                let display = TrainingWorkoutPresentation.upcoming(schedule)
-                let isRope = TrainingDateMenuService.isJumpRope(schedule, links: programLinks, revisions: programRevisions, exercises: catalog)
-                let symbol = cardio?.symbolName ?? display.symbolName
-                let visualState: HomeCompletionVisualState = switch schedule.status {
-                case .planned: .pending
-                case .inProgress: .active
-                case .completed: .completed
-                case .skipped: .skipped
-                }
-                entryHeader(category: cardio == nil ? (isRope ? "跳绳" : "力量训练") :
-                    (cardio?.symbolName == "figure.outdoor.cycle" ? "户外骑行" : "有氧运动"),
-                    title: cardio?.title ?? display.title, symbol: symbol, state: visualState)
-                let statusText: String = switch schedule.status {
-                case .planned: "待开始"
-                case .inProgress: "进行中"
-                case .completed: "已完成"
-                case .skipped: "已跳过"
-                }
-                let statusSymbol: String = switch schedule.status {
-                case .planned: "clock"
-                case .inProgress: "play.circle"
-                case .completed: "checkmark.circle.fill"
-                case .skipped: "forward.end.circle"
-                }
-                entryStatus(statusText, symbol: statusSymbol, state: visualState, schedule: schedule)
-                if let cardio {
-                    Text(cardio.durationSeconds == nil ? "计划时长未定" : "计划 " + cardio.durationLabel)
-                        .font(.caption).foregroundStyle(EditorialTheme.muted)
-                } else if !isRope && !schedule.planSnapshot.isEmpty {
-                    (dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 26))) {
-                        entryMetric(String(format: "%02d", schedule.planSnapshot.count), label: "计划动作")
-                        entryMetric(String(format: "%02d", schedule.planSnapshot.reduce(0) { $0 + $1.targetSets }), label: "计划组数")
-                    }
-                }
-                if cardio != nil && schedule.status != .planned {
-                    NavigationLink { savedPlan(schedule) } label: {
-                        EditorialCompletedAction(title: "查看安排", state: visualState)
-                    }
-                } else if cardio != nil {
-                    if !isFutureDay {
-                        Button { recordingCardioEarly = false; recordingCardio = schedule } label: {
-                            if cardio?.symbolName == "figure.outdoor.cycle" {
-                                HStack { Text("骑完记录"); Spacer(); Image(systemName: "arrow.right").accessibilityHidden(true) }
-                                    .font(.subheadline.weight(.medium)).foregroundStyle(AppTheme.ink)
-                                    .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 48)
-                                    .background(.white, in: RoundedRectangle(cornerRadius: 14))
-                                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.line, lineWidth: 1))
-                            } else {
-                                EditorialPrimary(title: "记录有氧", icon: cardio?.symbolName ?? "figure.indoor.cycle")
-                            }
-                        }.accessibilityIdentifier("训练-记录有氧-" + schedule.id.uuidString)
-                    } else {
-                        Button { recordingCardioEarly = true; recordingCardio = schedule } label: {
-                            EditorialPrimary(title: "提前到今天记录", icon: cardio?.symbolName ?? "figure.indoor.cycle")
-                        }.accessibilityIdentifier("训练-提前记录有氧-" + schedule.id.uuidString)
-                    }
-                } else if isRope {
-                    NavigationLink { TrainingDateMenuView(localDay: selection.selectedLocalDay) } label: { EditorialPrimary(title: "打开菜单", icon: "list.bullet") }
-                        .accessibilityIdentifier("训练-打开跳绳菜单-" + schedule.id.uuidString)
-                } else if schedule.status == .planned && isFutureDay {
-                    Button { prepareEarlyStart(schedule) } label: { EditorialPrimary(title: "提前到今天开练", icon: "play.fill") }.disabled(starting)
-                        .accessibilityIdentifier("训练-提前开始-" + schedule.id.uuidString)
-                } else if schedule.status == .planned {
-                    Button { start(schedule) } label: { EditorialPrimary(title: "开始力量训练", icon: "play.fill") }.disabled(starting)
-                        .accessibilityIdentifier("训练-开始-" + schedule.id.uuidString)
-                } else {
-                    NavigationLink { savedPlan(schedule) } label: {
-                        EditorialCompletedAction(title: "查看安排", state: visualState)
-                    }
-                }
-                if schedule.status == .planned, selection.selectedLocalDay < selection.todayLocalDay,
-                   manageablePastPlanIDs.contains(schedule.id) {
-                    Button { reschedulingPastPlan = schedule } label: {
-                        Label("调整训练日期", systemImage: "calendar.badge.clock")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(EditorialTheme.muted)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }.accessibilityIdentifier("训练-调整过去计划日期-" + schedule.id.uuidString)
-                }
-            case .session(let session, let linked):
-                let cardio = CardioWorkoutPresentation.actual(session, exercises: loadedDaySessionExercises, logs: loadedDaySetLogs)
-                let ownExercises = loadedDaySessionExercises.filter { $0.sessionID == session.id }
-                let isActive = session.status == .inProgress
-                let setCount = progress[session.id]
-                let isPartial = !isActive && cardio == nil && (setCount.map { $0.total > 0 && $0.completed < $0.total } ?? false)
-                let visualState: HomeCompletionVisualState = isActive ? .active : (isPartial ? .partial : .completed)
-                let sportSymbol = cardio?.symbolName
-                    ?? linked.map { TrainingWorkoutPresentation.upcoming($0).symbolName }
-                    ?? TrainingWorkoutPresentation.upcoming(session.templateName).symbolName
-                entryHeader(category: cardio == nil ? "力量训练" : (cardio?.symbolName == "figure.outdoor.cycle" ? "户外骑行" : "有氧运动"),
-                    title: cardio?.title ?? TrainingWorkoutPresentation.title(session.templateName),
-                    symbol: sportSymbol, state: visualState)
-                entryStatus(
-                    isActive ? "进行中" : (isPartial ? "已记录" : "已完成"),
-                    symbol: isActive ? "play.circle" : (isPartial ? "circle.lefthalf.filled" : "checkmark.circle.fill"),
-                    state: visualState,
-                    schedule: linked
+                HomeArrangementEntryContentView(
+                    schedule: schedule,
+                    isFutureDay: isFutureDay,
+                    selectedLocalDay: selectedLocalDay,
+                    todayLocalDay: todayLocalDay,
+                    starting: starting,
+                    manageablePastPlanIDs: manageablePastPlanIDs,
+                    programLinks: programLinks,
+                    programRevisions: programRevisions,
+                    catalog: catalog,
+                    onRecordCardio: onRecordCardio,
+                    onEarlyStart: onEarlyStart,
+                    onStart: onStart,
+                    onReschedulePast: onReschedulePast
                 )
-                if let cardio {
-                    Text(cardio.label).font(.caption).foregroundStyle(EditorialTheme.muted)
-                } else if isActive {
-                    (dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 26))) {
-                        entryMetric(String(format: "%02d", ownExercises.count), label: "计划动作")
-                        entryMetric(String(format: "%02d", progress[session.id]?.total ?? 0), label: "计划组数")
-                    }
-                } else if let count = setCount {
-                    entryCompletionMetric(count, state: visualState)
-                }
-                if isActive {
-                    Button { activeID = session.id; showActive = true } label: { EditorialPrimary(title: cardio == nil ? "继续力量训练" : "继续训练", icon: "play.fill") }
-                        .accessibilityIdentifier("训练-继续-" + session.id.uuidString)
-                } else {
-                    NavigationLink { actualDestination(.session(session)) } label: {
-                        EditorialCompletedAction(title: "查看记录", state: visualState)
-                    }.accessibilityIdentifier("训练-查看记录-" + session.id.uuidString)
-                }
+            case .session(let session, let linked):
+                HomeSessionEntryContentView(
+                    session: session,
+                    linked: linked,
+                    progress: progress,
+                    loadedDaySessionExercises: loadedDaySessionExercises,
+                    loadedDaySetLogs: loadedDaySetLogs,
+                    programLinks: programLinks,
+                    programRevisions: programRevisions,
+                    onResumeSession: onResumeSession
+                )
             case .jumpRope(let record, let linked):
-                entryHeader(category: "跳绳", title: "跳绳", symbol: "figure.jumprope", state: .completed)
-                entryStatus("已完成", symbol: "checkmark.circle.fill", state: .completed, schedule: linked)
+                HomeEntryHeaderView(category: "跳绳", title: "跳绳", symbol: "figure.jumprope", state: .completed)
+                HomeEntryStatusView(
+                    text: "已完成",
+                    symbol: "checkmark.circle.fill",
+                    state: .completed,
+                    schedule: linked,
+                    programLinks: programLinks,
+                    programRevisions: programRevisions
+                )
                 Text(record.displaySummary).font(.caption).foregroundStyle(EditorialTheme.muted)
-                NavigationLink { actualDestination(.rope(record)) } label: {
+                NavigationLink { HomeActualDestinationView(record: .rope(record), isCardioSession: false) } label: {
                     EditorialCompletedAction(title: "查看记录", state: .completed)
                 }.accessibilityIdentifier("训练-查看跳绳记录-" + record.id.uuidString)
             }
-        }.padding(20).background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
-            .accessibilityElement(children: .contain).accessibilityIdentifier("训练-场次-" + entry.id)
+        }
+        .padding(20)
+        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("训练-场次-" + entry.id)
+    }
+}
+
+private struct HomeArrangementEntryContentView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let schedule: ScheduledWorkout
+    let isFutureDay: Bool
+    let selectedLocalDay: String
+    let todayLocalDay: String
+    let starting: Bool
+    let manageablePastPlanIDs: Set<UUID>
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+    let catalog: [Exercise]
+    let onRecordCardio: (ScheduledWorkout, Bool) -> Void
+    let onEarlyStart: (ScheduledWorkout) -> Void
+    let onStart: (ScheduledWorkout) -> Void
+    let onReschedulePast: (ScheduledWorkout) -> Void
+
+    var body: some View {
+        let cardio = CardioWorkoutPresentation.plan(schedule)
+        let display = TrainingWorkoutPresentation.upcoming(schedule)
+        let isRope = TrainingDateMenuService.isJumpRope(schedule, links: programLinks, revisions: programRevisions, exercises: catalog)
+        let symbol = cardio?.symbolName ?? display.symbolName
+        let visualState: HomeCompletionVisualState = switch schedule.status {
+        case .planned: .pending
+        case .inProgress: .active
+        case .completed: .completed
+        case .skipped: .skipped
+        }
+        let statusText: String = switch schedule.status {
+        case .planned: "待开始"
+        case .inProgress: "进行中"
+        case .completed: "已完成"
+        case .skipped: "已跳过"
+        }
+        let statusSymbol: String = switch schedule.status {
+        case .planned: "clock"
+        case .inProgress: "play.circle"
+        case .completed: "checkmark.circle.fill"
+        case .skipped: "forward.end.circle"
+        }
+        HomeEntryHeaderView(
+            category: cardio == nil ? (isRope ? "跳绳" : "力量训练") :
+                (cardio?.symbolName == "figure.outdoor.cycle" ? "户外骑行" : "有氧运动"),
+            title: cardio?.title ?? display.title,
+            symbol: symbol,
+            state: visualState
+        )
+        HomeEntryStatusView(
+            text: statusText,
+            symbol: statusSymbol,
+            state: visualState,
+            schedule: schedule,
+            programLinks: programLinks,
+            programRevisions: programRevisions
+        )
+        if let cardio {
+            Text(cardio.durationSeconds == nil ? "计划时长未定" : "计划 " + cardio.durationLabel)
+                .font(.caption).foregroundStyle(EditorialTheme.muted)
+        } else if !isRope && !schedule.planSnapshot.isEmpty {
+            (dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 26))) {
+                HomeEntryMetricView(value: String(format: "%02d", schedule.planSnapshot.count), label: "计划动作")
+                HomeEntryMetricView(value: String(format: "%02d", schedule.planSnapshot.reduce(0) { $0 + $1.targetSets }), label: "计划组数")
+            }
+        }
+        HomeArrangementEntryActionView(
+            schedule: schedule,
+            cardio: cardio,
+            isRope: isRope,
+            visualState: visualState,
+            isFutureDay: isFutureDay,
+            selectedLocalDay: selectedLocalDay,
+            starting: starting,
+            programLinks: programLinks,
+            programRevisions: programRevisions,
+            onRecordCardio: onRecordCardio,
+            onEarlyStart: onEarlyStart,
+            onStart: onStart
+        )
+        if schedule.status == .planned, selectedLocalDay < todayLocalDay,
+           manageablePastPlanIDs.contains(schedule.id) {
+            Button { onReschedulePast(schedule) } label: {
+                Label("调整训练日期", systemImage: "calendar.badge.clock")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(EditorialTheme.muted)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+            }.accessibilityIdentifier("训练-调整过去计划日期-" + schedule.id.uuidString)
+        }
+    }
+}
+
+private struct HomeArrangementEntryActionView: View {
+    let schedule: ScheduledWorkout
+    let cardio: CardioWorkoutSummary?
+    let isRope: Bool
+    let visualState: HomeCompletionVisualState
+    let isFutureDay: Bool
+    let selectedLocalDay: String
+    let starting: Bool
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+    let onRecordCardio: (ScheduledWorkout, Bool) -> Void
+    let onEarlyStart: (ScheduledWorkout) -> Void
+    let onStart: (ScheduledWorkout) -> Void
+
+    var body: some View {
+        if cardio != nil && schedule.status != .planned {
+            NavigationLink { savedPlan } label: {
+                EditorialCompletedAction(title: "查看安排", state: visualState)
+            }
+        } else if cardio != nil {
+            if !isFutureDay {
+                Button { onRecordCardio(schedule, false) } label: {
+                    if cardio?.symbolName == "figure.outdoor.cycle" {
+                        HStack { Text("骑完记录"); Spacer(); Image(systemName: "arrow.right").accessibilityHidden(true) }
+                            .font(.subheadline.weight(.medium)).foregroundStyle(AppTheme.ink)
+                            .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 48)
+                            .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.line, lineWidth: 1))
+                    } else {
+                        EditorialPrimary(title: "记录有氧", icon: cardio?.symbolName ?? "figure.indoor.cycle")
+                    }
+                }.accessibilityIdentifier("训练-记录有氧-" + schedule.id.uuidString)
+            } else {
+                Button { onRecordCardio(schedule, true) } label: {
+                    EditorialPrimary(title: "提前到今天记录", icon: cardio?.symbolName ?? "figure.indoor.cycle")
+                }.accessibilityIdentifier("训练-提前记录有氧-" + schedule.id.uuidString)
+            }
+        } else if isRope {
+            NavigationLink { TrainingDateMenuView(localDay: selectedLocalDay) } label: {
+                EditorialPrimary(title: "打开菜单", icon: "list.bullet")
+            }
+            .accessibilityIdentifier("训练-打开跳绳菜单-" + schedule.id.uuidString)
+        } else if schedule.status == .planned && isFutureDay {
+            Button { onEarlyStart(schedule) } label: { EditorialPrimary(title: "提前到今天开练", icon: "play.fill") }
+                .disabled(starting)
+                .accessibilityIdentifier("训练-提前开始-" + schedule.id.uuidString)
+        } else if schedule.status == .planned {
+            Button { onStart(schedule) } label: { EditorialPrimary(title: "开始力量训练", icon: "play.fill") }
+                .disabled(starting)
+                .accessibilityIdentifier("训练-开始-" + schedule.id.uuidString)
+        } else {
+            NavigationLink { savedPlan } label: {
+                EditorialCompletedAction(title: "查看安排", state: visualState)
+            }
+        }
     }
 
-    private func watchRideCard(_ entry: HomeAppleWatchCycling.Entry) -> some View {
+    private var savedPlan: SavedSchedulePlanView {
+        SavedSchedulePlanView(
+            schedule: schedule,
+            draft: TrainingPlanPresentation.cardioDraft(
+                scheduleID: schedule.id,
+                links: programLinks,
+                revisions: programRevisions
+            )
+        )
+    }
+}
+
+private struct HomeSessionEntryContentView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let session: WorkoutSession
+    let linked: ScheduledWorkout?
+    let progress: [UUID: TrainingWorkSetProgress]
+    let loadedDaySessionExercises: [SessionExercise]
+    let loadedDaySetLogs: [SetLog]
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+    let onResumeSession: (UUID) -> Void
+
+    var body: some View {
+        let cardio = CardioWorkoutPresentation.actual(session, exercises: loadedDaySessionExercises, logs: loadedDaySetLogs)
+        let ownExercises = loadedDaySessionExercises.filter { $0.sessionID == session.id }
+        let isActive = session.status == .inProgress
+        let setCount = progress[session.id]
+        let isPartial = !isActive && cardio == nil && (setCount.map { $0.total > 0 && $0.completed < $0.total } ?? false)
+        let visualState: HomeCompletionVisualState = isActive ? .active : (isPartial ? .partial : .completed)
+        let sportSymbol = cardio?.symbolName
+            ?? linked.map { TrainingWorkoutPresentation.upcoming($0).symbolName }
+            ?? TrainingWorkoutPresentation.upcoming(session.templateName).symbolName
+        HomeEntryHeaderView(
+            category: cardio == nil ? "力量训练" : (cardio?.symbolName == "figure.outdoor.cycle" ? "户外骑行" : "有氧运动"),
+            title: cardio?.title ?? TrainingWorkoutPresentation.title(session.templateName),
+            symbol: sportSymbol,
+            state: visualState
+        )
+        HomeEntryStatusView(
+            text: isActive ? "进行中" : (isPartial ? "已记录" : "已完成"),
+            symbol: isActive ? "play.circle" : (isPartial ? "circle.lefthalf.filled" : "checkmark.circle.fill"),
+            state: visualState,
+            schedule: linked,
+            programLinks: programLinks,
+            programRevisions: programRevisions
+        )
+        if let cardio {
+            Text(cardio.label).font(.caption).foregroundStyle(EditorialTheme.muted)
+        } else if isActive {
+            (dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 26))) {
+                HomeEntryMetricView(value: String(format: "%02d", ownExercises.count), label: "计划动作")
+                HomeEntryMetricView(value: String(format: "%02d", progress[session.id]?.total ?? 0), label: "计划组数")
+            }
+        } else if let count = setCount {
+            HomeEntryCompletionMetricView(count: count, state: visualState)
+        }
+        if isActive {
+            Button { onResumeSession(session.id) } label: {
+                EditorialPrimary(title: cardio == nil ? "继续力量训练" : "继续训练", icon: "play.fill")
+            }.accessibilityIdentifier("训练-继续-" + session.id.uuidString)
+        } else {
+            NavigationLink { HomeActualDestinationView(record: .session(session), isCardioSession: cardio != nil) } label: {
+                EditorialCompletedAction(title: "查看记录", state: visualState)
+            }.accessibilityIdentifier("训练-查看记录-" + session.id.uuidString)
+        }
+    }
+}
+
+private struct HomeWatchRideCardView: View {
+    let entry: HomeAppleWatchCycling.Entry
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+    let onSelect: () -> Void
+
+    var body: some View {
         let isCompleted = entry.candidates.isEmpty
         let visualState: HomeCompletionVisualState = isCompleted ? .completed : .pending
-        return VStack(alignment: .leading, spacing: 12) {
-            entryHeader(category: "Apple Watch", title: entry.ride.title, symbol: entry.ride.symbolName, state: visualState)
+        VStack(alignment: .leading, spacing: 12) {
+            HomeEntryHeaderView(category: "Apple Watch", title: entry.ride.title, symbol: entry.ride.symbolName, state: visualState)
             if isCompleted {
-                entryStatus("已完成", symbol: "checkmark.circle.fill", state: .completed, schedule: entry.linked?.schedule)
+                HomeEntryStatusView(
+                    text: "已完成",
+                    symbol: "checkmark.circle.fill",
+                    state: .completed,
+                    schedule: entry.linked?.schedule,
+                    programLinks: programLinks,
+                    programRevisions: programRevisions
+                )
             } else {
                 Text("待确认是否为同一趟").font(.caption.weight(.medium)).foregroundStyle(EditorialTheme.muted)
             }
             AppleWatchCyclingFields(ride: entry.ride)
-            Button {
-                selectedWatchRide = WatchRideSelection(id: entry.id, localDay: entry.ride.localDay)
-            } label: {
+            Button(action: onSelect) {
                 if isCompleted {
                     EditorialCompletedAction(title: "查看骑行记录", state: .completed)
                 } else {
@@ -1635,42 +2616,57 @@ struct EditorialTrainingHomeView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("训练-Apple Watch 骑行-" + entry.id.uuidString)
     }
+}
 
-    private func scopedSessionDetails(for localDay: String, entries: [TrainingScheduleMonthContent.Entry]) -> (exercises: [SessionExercise], logs: [SetLog]) {
-        if localDay == selection.selectedLocalDay {
-            return (loadedDaySessionExercises, loadedDaySetLogs)
-        }
-        let sessionIDs = entries.compactMap { entry -> UUID? in
-            if case let .session(session, _) = entry { return session.id }
-            return nil
-        }
-        guard !sessionIDs.isEmpty else { return ([], []) }
-        let fetchedExercises = (try? context.fetch(FetchDescriptor<SessionExercise>(predicate: #Predicate {
-            sessionIDs.contains($0.sessionID)
-        }))) ?? []
-        let fetchedLogs = (try? context.fetch(FetchDescriptor<SetLog>(predicate: #Predicate {
-            sessionIDs.contains($0.sessionID)
-        }))) ?? []
-        return (fetchedExercises, fetchedLogs)
-    }
+private struct HomeWatchRideDestinationView: View {
+    @Environment(AppleWatchCyclingSync.self) private var cycling
+    let rideID: UUID
+    let localDay: String
+    let schedules: [ScheduledWorkout]
+    let sessions: [WorkoutSession]
+    let rope: [JumpRopeEntry]
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+    let selectionTimeZone: TimeZone
+    @Binding var watchRideError: String?
+    let scopedSessionDetails: (String, [TrainingScheduleMonthContent.Entry]) -> (exercises: [SessionExercise], logs: [SetLog])
+    let onUpdateWatchRideChoice: (AppleWatchRide, HomeAppleWatchCycling.ManualRecord?) -> Void
 
-    @ViewBuilder private func watchRideDestination(_ rideID: UUID, localDay: String) -> some View {
+    var body: some View {
         let retired = ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: schedules)
         let local = TrainingLocalDayEntries(localDay: localDay, schedules: schedules, sessions: sessions,
-            jumpRopeEntries: rope, excludedScheduleIDs: retired, timeZone: selection.timeZone)
-        let details = scopedSessionDetails(for: localDay, entries: local.entries)
+            jumpRopeEntries: rope, excludedScheduleIDs: retired, timeZone: selectionTimeZone)
+        let details = scopedSessionDetails(localDay, local.entries)
         let watch = HomeAppleWatchCycling(rides: cycling.rides, choices: cycling.choices,
             localDay: localDay, entries: local.entries, localExercises: details.exercises, logs: details.logs)
         if let entry = watch.entries.first(where: { $0.id == rideID }) {
-            watchRideDetails(entry)
+            HomeWatchRideDetailsView(
+                entry: entry,
+                detailsExercises: details.exercises,
+                detailsLogs: details.logs,
+                programLinks: programLinks,
+                programRevisions: programRevisions,
+                watchRideError: $watchRideError,
+                onUpdateWatchRideChoice: onUpdateWatchRideChoice
+            )
         } else {
             ContentUnavailableView("未找到这条骑行记录", systemImage: "bicycle")
                 .navigationTitle("骑行记录").navigationBarTitleDisplayMode(.inline)
                 .editorialPage().toolbar(.visible, for: .navigationBar)
         }
     }
+}
 
-    private func watchRideDetails(_ entry: HomeAppleWatchCycling.Entry) -> some View {
+private struct HomeWatchRideDetailsView: View {
+    let entry: HomeAppleWatchCycling.Entry
+    let detailsExercises: [SessionExercise]
+    let detailsLogs: [SetLog]
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+    @Binding var watchRideError: String?
+    let onUpdateWatchRideChoice: (AppleWatchRide, HomeAppleWatchCycling.ManualRecord?) -> Void
+
+    var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 SprintContextHeader(
@@ -1681,12 +2677,14 @@ struct EditorialTrainingHomeView: View {
                 )
                 AppleWatchCyclingFields(ride: entry.ride, detailed: true).softCardSurface()
                 if let linked = entry.linked {
+                    let isCardio = CardioWorkoutPresentation.actual(linked.session, exercises: detailsExercises, logs: detailsLogs) != nil
                     VStack(spacing: 0) {
-                        NavigationLink { actualDestination(.session(linked.session)) } label: {
+                        NavigationLink { HomeActualDestinationView(record: .session(linked.session), isCardioSession: isCardio) } label: {
                             EditorialRow(title: "查看原手填记录", subtitle: linked.summary.label, icon: "pencil")
                         }.accessibilityIdentifier("骑行-查看原手填记录")
                         if let schedule = linked.schedule {
-                            entryPlanLink(schedule).frame(maxWidth: .infinity, alignment: .leading)
+                            HomeEntryPlanLinkView(schedule: schedule, programLinks: programLinks, programRevisions: programRevisions)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     .borderedCardSurface(padding: 16)
@@ -1696,18 +2694,19 @@ struct EditorialTrainingHomeView: View {
                         .foregroundStyle(AppTheme.secondaryText)
                         .accessibilityAddTraits(.isHeader)
                     ForEach(entry.candidates) { candidate in
+                        let isCardio = CardioWorkoutPresentation.actual(candidate.session, exercises: detailsExercises, logs: detailsLogs) != nil
                         VStack(alignment: .leading, spacing: 10) {
-                            NavigationLink { actualDestination(.session(candidate.session)) } label: {
+                            NavigationLink { HomeActualDestinationView(record: .session(candidate.session), isCardioSession: isCardio) } label: {
                                 EditorialRow(title: candidate.session.templateName, subtitle: candidate.summary.label, icon: "pencil")
                             }
                             Button("关联这条手填记录") {
-                                updateWatchRideChoice(entry.ride, candidate: candidate)
+                                onUpdateWatchRideChoice(entry.ride, candidate)
                             }
-                                .buttonStyle(SprintPrimaryButtonStyle())
-                                .accessibilityIdentifier("骑行-关联手填记录-" + candidate.id.uuidString)
+                            .buttonStyle(SprintPrimaryButtonStyle())
+                            .accessibilityIdentifier("骑行-关联手填记录-" + candidate.id.uuidString)
                         }.borderedCardSurface()
                     }
-                    Button("作为另一趟") { updateWatchRideChoice(entry.ride, candidate: nil) }
+                    Button("作为另一趟") { onUpdateWatchRideChoice(entry.ride, nil) }
                         .buttonStyle(SprintOutlineButtonStyle())
                         .accessibilityIdentifier("骑行-作为另一趟")
                 }
@@ -1719,227 +2718,19 @@ struct EditorialTrainingHomeView: View {
             Button("知道了", role: .cancel) { watchRideError = nil }
         } message: { Text(watchRideError ?? "") }
     }
+}
 
-    private func updateWatchRideChoice(_ ride: AppleWatchRide, candidate: HomeAppleWatchCycling.ManualRecord?) {
-        do {
-            if let candidate {
-                let retired = ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: schedules)
-                let local = TrainingLocalDayEntries(localDay: ride.localDay, schedules: schedules, sessions: sessions,
-                    jumpRopeEntries: rope, excludedScheduleIDs: retired, timeZone: selection.timeZone)
-                let details = scopedSessionDetails(for: ride.localDay, entries: local.entries)
-                let latest = HomeAppleWatchCycling(rides: cycling.rides, choices: cycling.choices,
-                    localDay: ride.localDay, entries: local.entries, localExercises: details.exercises, logs: details.logs)
-                guard let validRecord = latest.toReview.first(where: { $0.id == ride.id })?.candidates.first(where: {
-                    $0.id == candidate.id
-                }) else {
-                    watchRideError = "手填记录已更新，请返回当天训练后重新核对。"
-                    return
-                }
-                try cycling.link(ride.id, to: validRecord.ride)
-            } else {
-                try cycling.keepSeparate(ride.id)
-            }
-        } catch {
-            watchRideError = error.localizedDescription
-        }
-    }
+private struct HomeUpcomingTimelineView: View {
+    let items: [ScheduledWorkout]
+    let selectedDate: Date
 
-    private func savedPlan(_ schedule: ScheduledWorkout) -> some View {
-        SavedSchedulePlanView(schedule: schedule, draft: TrainingPlanPresentation.cardioDraft(
-            scheduleID: schedule.id, links: programLinks, revisions: programRevisions))
-    }
-
-    private func validatePastReschedule(_ schedule: ScheduledWorkout, date: Date) throws {
-        guard TrainingLocalDate.key(date) >= TrainingLocalDate.key(.now) else {
-            throw NSError(domain: "PastPlanReschedule", code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "请选择今天或之后的日期。"])
-        }
-        try ScheduleService.validateManagedReschedule(schedule, to: date, in: context)
-    }
-
-    @ViewBuilder private var pastRescheduleResult: some View {
-        if let rescheduleMessage {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(rescheduleMessage).font(.caption).accessibilityIdentifier("过去计划改期-结果")
-                HStack(spacing: 14) {
-                    if let schedule = schedules.first(where: { $0.id == rescheduledID }),
-                       TrainingScheduleDate.localDay(schedule) != selection.selectedLocalDay {
-                        Button {
-                            let day = TrainingScheduleDate.localDay(schedule)
-                            selection.select(localDay: day, scrollToSelection: true)
-                            viewingRescheduledDay = day
-                        } label: {
-                            Text("查看计划").frame(minHeight: 44).contentShape(Rectangle())
-                        }
-                        .accessibilityIdentifier("过去计划改期-查看")
-                    }
-                    if rescheduleUndo != nil {
-                        Button { undoPastReschedule() } label: {
-                            Text("撤销").frame(minHeight: 44).contentShape(Rectangle())
-                        }
-                        .accessibilityIdentifier("过去计划改期-撤销")
-                    }
-                    Spacer()
-                    Button { self.rescheduleMessage = nil; rescheduleUndo = nil } label: {
-                        Text("关闭").frame(minHeight: 44).contentShape(Rectangle())
-                    }
-                    .accessibilityIdentifier("过去计划改期-关闭结果")
-                }.font(.caption.weight(.semibold))
-            }.padding(.horizontal, 23).padding(.top, 8)
-                .background(AppTheme.surface).foregroundStyle(AppTheme.ink)
-        }
-    }
-
-    private func undoPastReschedule() {
-        guard let undo = rescheduleUndo else { return }
-        do {
-            try ScheduleService.undoManaged(undo, in: context)
-            rescheduleUndo = nil
-            rescheduleMessage = "已撤销本次调整"
-            reloadHomeWorkoutDetails()
-        } catch { self.error = error.localizedDescription }
-    }
-
-    private struct IndexedDayStatus {
-        let symbolName: String?
-        let label: String
-        let feedbackTone: TrainingDayFeedback.Tone
-        let feedbackSymbolName: String
-    }
-
-    private static let emptyDayFeedback = TrainingDayFeedback(states: [])
-
-    private func buildDayStatusIndex(
-        effectiveSchedules: [ScheduledWorkout],
-        progress: [UUID: TrainingWorkSetProgress],
-        excludedIDs: Set<UUID>
-    ) -> [String: IndexedDayStatus] {
-        let zone = selection.timeZone
-        var scheduleByID: [UUID: ScheduledWorkout] = [:]
-        scheduleByID.reserveCapacity(schedules.count)
-        for schedule in schedules where scheduleByID[schedule.id] == nil {
-            scheduleByID[schedule.id] = schedule
-        }
-        var schedulesByDay: [String: [ScheduledWorkout]] = [:]
-        for schedule in effectiveSchedules {
-            let day = TrainingScheduleDate.localDay(schedule, timeZone: zone)
-            schedulesByDay[day, default: []].append(schedule)
-        }
-        var sessionsByDay: [String: [WorkoutSession]] = [:]
-        var seenSessions = Set<UUID>()
-        for session in sessions where session.status != .discarded && seenSessions.insert(session.id).inserted {
-            let linked = session.scheduledWorkoutID.flatMap { scheduleByID[$0] }
-            let day = TrainingHistoryDate.localDay(session, schedule: linked, timeZone: zone)
-            sessionsByDay[day, default: []].append(session)
-        }
-        var ropeByDay: [String: [JumpRopeEntry]] = [:]
-        var seenRope = Set<UUID>()
-        for entry in rope where seenRope.insert(entry.id).inserted {
-            let day: String
-            if let explicit = entry.trainingLocalDay {
-                day = explicit
-            } else if let id = entry.scheduledWorkoutID, let schedule = scheduleByID[id] {
-                day = TrainingScheduleDate.localDay(schedule, timeZone: zone)
-            } else {
-                day = TrainingLocalDate.key(entry.date, timeZone: zone)
-            }
-            ropeByDay[day, default: []].append(entry)
-        }
-        let activeDays = Set(schedulesByDay.keys).union(sessionsByDay.keys).union(ropeByDay.keys)
-        var index: [String: IndexedDayStatus] = [:]
-        index.reserveCapacity(activeDays.count)
-        for day in activeDays {
-            let daySchedules = schedulesByDay[day] ?? []
-            let daySessions = sessionsByDay[day] ?? []
-            let dayRope = ropeByDay[day] ?? []
-            let daySummary = TrainingDaySummary(
-                localDay: day,
-                schedules: daySchedules,
-                sessions: daySessions,
-                progress: progress,
-                jumpRopeEntries: dayRope,
-                excludedScheduleIDs: excludedIDs,
-                timeZone: zone
-            )
-            let status = daySummary.homeDateStatus
-            index[day] = IndexedDayStatus(
-                symbolName: status.symbolName,
-                label: status.label,
-                feedbackTone: daySummary.feedback.tone,
-                feedbackSymbolName: daySummary.feedback.symbolName
-            )
-        }
-        return index
-    }
-
-    private func weekStrip(
-        effectiveSchedules: [ScheduledWorkout],
-        progress: [UUID: TrainingWorkSetProgress],
-        excludedIDs: Set<UUID>
-    ) -> some View {
-        let statusIndex = buildDayStatusIndex(effectiveSchedules: effectiveSchedules, progress: progress, excludedIDs: excludedIDs)
-        let rideDays = Set(cycling.rides.map(\.localDay))
-        let calendar = TrainingLocalDate.gregorianCalendar(for: selection.timeZone)
-        let selectedLocalDay = selection.selectedLocalDay
-        let todayLocalDay = selection.todayLocalDay
-        return TrainingContinuousDateStrip(selectedDate: selection.selectedDate, today: selection.today,
-            timeZone: selection.timeZone, navigationRevision: selection.scrollRevision, dayContent: { day, key in
-                weekDay(
-                    day,
-                    key: key,
-                    calendar: calendar,
-                    selectedLocalDay: selectedLocalDay,
-                    todayLocalDay: todayLocalDay,
-                    status: statusIndex[key],
-                    hasWatchRide: rideDays.contains(key)
-                )
-            }, onTodayVisibilityChange: { isTodayVisible = $0 })
-            .id(selection.timeZone.identifier)
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .padding(.horizontal, -8)
-    }
-
-    private func weekDay(
-        _ day: Date,
-        key: String,
-        calendar: Calendar,
-        selectedLocalDay: String,
-        todayLocalDay: String,
-        status: IndexedDayStatus?,
-        hasWatchRide: Bool
-    ) -> TrainingDatePresentation {
-        let selected = key == selectedLocalDay
-        let today = key == todayLocalDay
-        let dayNumber = calendar.component(.day, from: day)
-        let tone = status?.feedbackTone ?? .none
-        let statusLabel = status?.label ?? Self.emptyDayFeedback.label
-        let feedbackSymbol = status?.feedbackSymbolName ?? Self.emptyDayFeedback.symbolName
-        let usesRideBadge = hasWatchRide && (tone == .none || tone == .gray)
-        let resolvedSymbol = usesRideBadge ? "checkmark.circle.fill" : status?.symbolName
-        let showsDot = key > todayLocalDay && feedbackSymbol == "clock"
-        let isRestDay = resolvedSymbol == nil && !showsDot && !hasWatchRide
-        return TrainingDatePresentation(
-            key: key,
-            weekday: TrainingLocalDate.chineseNarrowWeekday(day, timeZone: calendar.timeZone),
-            number: String(dayNumber),
-            isToday: today,
-            isSelected: selected,
-            isRestDay: isRestDay,
-            symbolName: resolvedSymbol,
-            showsFutureDot: showsDot,
-            accessibilityLabel: day.formatted(.dateTime.month().day().weekday()) + "，"
-                + (hasWatchRide ? (tone == .none ? "已记录骑行" : statusLabel + "，已记录骑行") : statusLabel),
-            onSelect: { selection.select(localDay: key) }
-        )
-    }
-
-    private func upcomingTimeline(_ items: [ScheduledWorkout]) -> some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("接下来").font(.headline).accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     NavigationLink { ScheduleView(initialScheduleID: item.id).legacyTrainingScreen() } label: {
-                        upcomingRow(item)
+                        HomeUpcomingRowView(item: item, selectedDate: selectedDate)
                     }.accessibilityIdentifier("训练-接下来-\(item.id.uuidString)")
                     if index < items.count - 1 {
                         HStack(spacing: 0) {
@@ -1951,16 +2742,21 @@ struct EditorialTrainingHomeView: View {
             }
         }.accessibilityElement(children: .contain).accessibilityIdentifier("训练-接下来时间线")
     }
+}
 
-    private func upcomingRow(_ item: ScheduledWorkout) -> some View {
+private struct HomeUpcomingRowView: View {
+    let item: ScheduledWorkout
+    let selectedDate: Date
+
+    var body: some View {
         let display = TrainingWorkoutPresentation.upcoming(item)
         let date = TrainingScheduleDate.displayDate(item)
-        let sameMonth = Calendar.current.isDate(date, equalTo: selection.selectedDate, toGranularity: .month)
+        let sameMonth = Calendar.current.isDate(date, equalTo: selectedDate, toGranularity: .month)
         let month = Calendar.current.component(.month, from: date)
         let day = Calendar.current.component(.day, from: date)
         let detail = display.detail ?? (item.planSnapshot.isEmpty ? nil
             : ["dumbbell", "figure.strengthtraining.functional"].contains(display.symbolName) ? "力量训练" : "有氧训练")
-        return HStack(spacing: 12) {
+        HStack(spacing: 12) {
             VStack(spacing: 3) {
                 Text(sameMonth ? String(day) : "\(month)/\(day)")
                     .font(sameMonth ? .title3.weight(.heavy) : .subheadline.bold()).monospacedDigit()
@@ -1983,29 +2779,35 @@ struct EditorialTrainingHomeView: View {
                 .compactMap { $0 }).joined(separator: "，"))
             .accessibilityHint("查看这条训练安排")
     }
+}
 
-    private func homeBreakoutCard(
-        title: String,
-        category: String,
-        status: String,
-        statusIcon: String = "clock",
-        value: String = "",
-        exerciseCount: Int? = nil,
-        setCount: Int? = nil,
-        cardio: CardioWorkoutSummary? = nil,
-        actualMetric: HomeActualMetric? = nil,
-        presentation display: TrainingWorkoutPresentation.Upcoming? = nil,
-        completionState: HomeCompletionVisualState = .pending,
-        completionFraction: Double? = nil,
-        planSchedule: ScheduledWorkout? = nil,
-        actualRecord: HomeActualRecord? = nil
-    ) -> some View {
-        let presentation = display ?? TrainingWorkoutPresentation.upcoming(title)
-        let displayTitle = cardio?.title ?? presentation.title
-        let emblemSymbol = cardio?.symbolName ?? display?.symbolName ?? presentation.symbolName
-        let upperContent = homeBreakoutUpperContent(
+private struct HomeBreakoutCardView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let title: String
+    let category: String
+    let status: String
+    var statusIcon: String = "clock"
+    var value: String = ""
+    var exerciseCount: Int? = nil
+    var setCount: Int? = nil
+    var cardio: CardioWorkoutSummary? = nil
+    var actualMetric: HomeActualMetric? = nil
+    var presentation: TrainingWorkoutPresentation.Upcoming? = nil
+    var completionState: HomeCompletionVisualState = .pending
+    var completionFraction: Double? = nil
+    var planSchedule: ScheduledWorkout? = nil
+    var actualRecord: HomeActualRecord? = nil
+    var actualIsCardio: Bool = false
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+
+    var body: some View {
+        let resolvedPresentation = presentation ?? TrainingWorkoutPresentation.upcoming(title)
+        let displayTitle = cardio?.title ?? resolvedPresentation.title
+        let emblemSymbol = cardio?.symbolName ?? presentation?.symbolName ?? resolvedPresentation.symbolName
+        let upper = HomeBreakoutUpperContentView(
             title: displayTitle.isEmpty ? title : displayTitle,
-            subtitle: cardio == nil ? presentation.detail : nil,
+            subtitle: cardio == nil ? resolvedPresentation.detail : nil,
             category: category,
             status: status,
             statusIcon: statusIcon,
@@ -2018,19 +2820,28 @@ struct EditorialTrainingHomeView: View {
             completionState: completionState,
             completionFraction: completionFraction
         )
-        return VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             if let actualRecord {
-                NavigationLink { actualDestination(actualRecord) } label: {
-                    upperContent
+                NavigationLink { HomeActualDestinationView(record: actualRecord, isCardioSession: actualIsCardio) } label: {
+                    upper
                 }
             } else {
-                upperContent
+                upper
             }
             if let planSchedule {
                 EditorialTheme.line
                     .frame(height: 0.5)
                     .padding(.horizontal, 20)
-                NavigationLink { savedPlan(planSchedule) } label: {
+                NavigationLink {
+                    SavedSchedulePlanView(
+                        schedule: planSchedule,
+                        draft: TrainingPlanPresentation.cardioDraft(
+                            scheduleID: planSchedule.id,
+                            links: programLinks,
+                            revisions: programRevisions
+                        )
+                    )
+                } label: {
                     HStack(spacing: 9) {
                         Image(systemName: "list.bullet")
                             .font(.subheadline.weight(.semibold))
@@ -2067,32 +2878,36 @@ struct EditorialTrainingHomeView: View {
         }
         .padding(.top, dynamicTypeSize.isAccessibilitySize ? 2 : 22)
     }
+}
 
-    private func homeBreakoutUpperContent(
-        title: String,
-        subtitle: String?,
-        category: String,
-        status: String,
-        statusIcon: String,
-        value: String,
-        exerciseCount: Int?,
-        setCount: Int?,
-        cardio: CardioWorkoutSummary?,
-        actualMetric: HomeActualMetric?,
-        emblemSymbol: String,
-        completionState: HomeCompletionVisualState,
-        completionFraction: Double?
-    ) -> some View {
+private struct HomeBreakoutUpperContentView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .largeTitle) private var ropeCountSize = 48
+    let title: String
+    let subtitle: String?
+    let category: String
+    let status: String
+    let statusIcon: String
+    let value: String
+    let exerciseCount: Int?
+    let setCount: Int?
+    let cardio: CardioWorkoutSummary?
+    let actualMetric: HomeActualMetric?
+    let emblemSymbol: String
+    let completionState: HomeCompletionVisualState
+    let completionFraction: Double?
+
+    var body: some View {
         let hasCount = value.contains("/")
-        return VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 14) {
             if dynamicTypeSize.isAccessibilitySize {
                 HStack {
-                    statusPill(status: status, category: category, statusIcon: statusIcon, completionState: completionState)
+                    HomeStatusPillView(status: status, category: category, statusIcon: statusIcon, completionState: completionState)
                     Spacer(minLength: 8)
                     HomeWorkoutBadge(symbol: emblemSymbol, state: completionState, size: 52)
                 }
             } else {
-                statusPill(status: status, category: category, statusIcon: statusIcon, completionState: completionState)
+                HomeStatusPillView(status: status, category: category, statusIcon: statusIcon, completionState: completionState)
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -2188,8 +3003,8 @@ struct EditorialTrainingHomeView: View {
                 }
             } else if exerciseCount != nil || setCount != nil {
                 HStack(alignment: .firstTextBaseline, spacing: 20) {
-                    if let exerciseCount { heroMetric(exerciseCount, unit: "动作") }
-                    if let setCount { heroMetric(setCount, unit: "组") }
+                    if let exerciseCount { HomeHeroMetricView(value: exerciseCount, unit: "动作") }
+                    if let setCount { HomeHeroMetricView(value: setCount, unit: "组") }
                 }
             }
         }
@@ -2200,13 +3015,15 @@ struct EditorialTrainingHomeView: View {
         .padding(.trailing, dynamicTypeSize.isAccessibilitySize ? 20 : 138)
         .contentShape(Rectangle())
     }
+}
 
-    @ViewBuilder private func statusPill(
-        status: String,
-        category: String,
-        statusIcon: String,
-        completionState: HomeCompletionVisualState
-    ) -> some View {
+private struct HomeStatusPillView: View {
+    let status: String
+    let category: String
+    let statusIcon: String
+    let completionState: HomeCompletionVisualState
+
+    var body: some View {
         if completionState.isFinished {
             HStack(spacing: 5) {
                 Image(systemName: statusIcon).accessibilityHidden(true)
@@ -2235,8 +3052,13 @@ struct EditorialTrainingHomeView: View {
             .background(EditorialTheme.paper, in: Capsule())
         }
     }
+}
 
-    private func heroMetric(_ value: Int, unit: String) -> some View {
+private struct HomeHeroMetricView: View {
+    let value: Int
+    let unit: String
+
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(String(format: "%02d", value))
                 .font(.system(size: 38, weight: .bold))
@@ -2248,8 +3070,10 @@ struct EditorialTrainingHomeView: View {
                 .foregroundStyle(EditorialTheme.muted)
         }
     }
+}
 
-    private func homeEmptyCard() -> some View {
+private struct HomeEmptyCardView: View {
+    var body: some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("暂无安排")
@@ -2283,34 +3107,74 @@ struct EditorialTrainingHomeView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(EditorialTheme.sage, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
+}
 
-    private func actualCard(
-        summary: TrainingDaySummary,
-        effectiveSchedules: [ScheduledWorkout],
-        progress: [UUID: TrainingWorkSetProgress]
-    ) -> some View {
+private struct HomeActualCardView: View {
+    let summary: TrainingDaySummary
+    let effectiveSchedules: [ScheduledWorkout]
+    let progress: [UUID: TrainingWorkSetProgress]
+    let selectedLocalDay: String
+    let timeZone: TimeZone
+    let loadedDaySessionExercises: [SessionExercise]
+    let loadedDaySetLogs: [SetLog]
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+
+    var body: some View {
         let records = HomeActualRecord.all(in: summary)
-        return VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 14) {
             if let first = records.first {
-                actualLink(first, featured: true, summary: summary, effectiveSchedules: effectiveSchedules, progress: progress)
+                HomeActualRecordRowView(
+                    record: first,
+                    featured: true,
+                    summary: summary,
+                    effectiveSchedules: effectiveSchedules,
+                    progress: progress,
+                    selectedLocalDay: selectedLocalDay,
+                    timeZone: timeZone,
+                    loadedDaySessionExercises: loadedDaySessionExercises,
+                    loadedDaySetLogs: loadedDaySetLogs,
+                    programLinks: programLinks,
+                    programRevisions: programRevisions
+                )
             }
-            ForEach(records.dropFirst()) {
-                actualLink($0, featured: false, summary: summary, effectiveSchedules: effectiveSchedules, progress: progress)
+            ForEach(records.dropFirst()) { record in
+                HomeActualRecordRowView(
+                    record: record,
+                    featured: false,
+                    summary: summary,
+                    effectiveSchedules: effectiveSchedules,
+                    progress: progress,
+                    selectedLocalDay: selectedLocalDay,
+                    timeZone: timeZone,
+                    loadedDaySessionExercises: loadedDaySessionExercises,
+                    loadedDaySetLogs: loadedDaySetLogs,
+                    programLinks: programLinks,
+                    programRevisions: programRevisions
+                )
             }
         }.accessibilityElement(children: .contain).accessibilityIdentifier("训练-当天实际")
     }
+}
 
-    @ViewBuilder private func actualLink(
-        _ record: HomeActualRecord,
-        featured: Bool,
-        summary: TrainingDaySummary,
-        effectiveSchedules: [ScheduledWorkout],
-        progress: [UUID: TrainingWorkSetProgress]
-    ) -> some View {
+private struct HomeActualRecordRowView: View {
+    let record: HomeActualRecord
+    let featured: Bool
+    let summary: TrainingDaySummary
+    let effectiveSchedules: [ScheduledWorkout]
+    let progress: [UUID: TrainingWorkSetProgress]
+    let selectedLocalDay: String
+    let timeZone: TimeZone
+    let loadedDaySessionExercises: [SessionExercise]
+    let loadedDaySetLogs: [SetLog]
+    let programLinks: [ProgramWorkoutLink]
+    let programRevisions: [TrainingProgramRevision]
+
+    var body: some View {
         if featured {
             let linkedSchedule = effectiveSchedules.first(where: {
                 $0.id == record.scheduledWorkoutID
-                    && TrainingScheduleDate.localDay($0, timeZone: selection.timeZone) == selection.selectedLocalDay
+                    && TrainingScheduleDate.localDay($0, timeZone: timeZone) == selectedLocalDay
             })
             switch record {
             case .session(let session):
@@ -2322,7 +3186,7 @@ struct EditorialTrainingHomeView: View {
                 let isPartial = cardio == nil && summary.feedback.isPartial
                 let visualState: HomeCompletionVisualState = isPartial ? .partial : .completed
                 let category = cardio == nil ? "力量训练" : (cardio?.symbolName == "figure.outdoor.cycle" ? "户外骑行" : "有氧运动")
-                homeBreakoutCard(
+                HomeBreakoutCardView(
                     title: session.templateName,
                     category: category,
                     status: isPartial ? summary.feedback.label : "已完成",
@@ -2333,14 +3197,17 @@ struct EditorialTrainingHomeView: View {
                     completionState: visualState,
                     completionFraction: cardio == nil ? count?.completionFraction : nil,
                     planSchedule: linkedSchedule,
-                    actualRecord: record
+                    actualRecord: record,
+                    actualIsCardio: cardio != nil,
+                    programLinks: programLinks,
+                    programRevisions: programRevisions
                 )
-                NavigationLink { actualDestination(record) } label: {
+                NavigationLink { HomeActualDestinationView(record: record, isCardioSession: cardio != nil) } label: {
                     EditorialCompletedAction(title: "查看记录", state: visualState)
                 }
                 .accessibilityIdentifier(record.detailIdentifier)
             case .rope(let entry):
-                homeBreakoutCard(
+                HomeBreakoutCardView(
                     title: "跳绳",
                     category: "跳绳",
                     status: "已完成",
@@ -2348,15 +3215,24 @@ struct EditorialTrainingHomeView: View {
                     actualMetric: .ropeCount(entry.count),
                     completionState: .completed,
                     planSchedule: linkedSchedule,
-                    actualRecord: record
+                    actualRecord: record,
+                    actualIsCardio: false,
+                    programLinks: programLinks,
+                    programRevisions: programRevisions
                 )
-                NavigationLink { actualDestination(record) } label: {
+                NavigationLink { HomeActualDestinationView(record: record, isCardioSession: false) } label: {
                     EditorialCompletedAction(title: "查看记录", state: .completed)
                 }
                 .accessibilityIdentifier(record.detailIdentifier)
             }
         } else {
-            NavigationLink { actualDestination(record) } label: {
+            let isCardio: Bool = {
+                if case let .session(session) = record {
+                    return CardioWorkoutPresentation.actual(session, exercises: loadedDaySessionExercises, logs: loadedDaySetLogs) != nil
+                }
+                return false
+            }()
+            NavigationLink { HomeActualDestinationView(record: record, isCardioSession: isCardio) } label: {
                 switch record {
                 case .session(let session):
                     EditorialRow(title: session.templateName, subtitle: "已完成", icon: "checkmark.circle.fill")
@@ -2364,47 +3240,6 @@ struct EditorialTrainingHomeView: View {
                     EditorialRow(title: "跳绳 · \(entry.count.map { "\($0)次" } ?? "次数未记录")", subtitle: "已完成", icon: "figure.jumprope")
                 }
             }.accessibilityIdentifier(record.detailIdentifier)
-        }
-    }
-
-    @ViewBuilder private func actualDestination(_ record: HomeActualRecord) -> some View {
-        switch record {
-        case .session(let session):
-            if CardioWorkoutPresentation.actual(session, exercises: loadedDaySessionExercises, logs: loadedDaySetLogs) != nil {
-                CardioWorkoutSummaryView(sessionID: session.id)
-            } else {
-                WorkoutDetailView(sessionID: session.id).legacyTrainingScreen()
-            }
-        case .rope(let entry):
-            JumpRopeMenuRecordDetail(entry: entry)
-        }
-    }
-
-    private func refreshDate(_ reason: TrainingDateSelection.RefreshReason) {
-        let hasActiveSessionOnScreen = showActive && sessions.contains { $0.status == .inProgress }
-        selection.refresh(reason: reason, hasActiveSession: hasActiveSessionOnScreen,
-            isEditing: reschedulingPastPlan != nil || recordingCardio != nil || earlyStartRequest != nil || addingCardio || addingRope,
-            isShowingDetail: !isVisible || showActive)
-    }
-
-    private func prepareEarlyStart(_ schedule: ScheduledWorkout) {
-        do {
-            if let plan = try ScheduleService.previewEarlyExecutionShift(for: schedule, in: context) {
-                earlyStartRequest = EarlyExecutionStartRequest(schedule: schedule, plan: plan)
-            } else {
-                start(schedule)
-            }
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func start(_ schedule: ScheduledWorkout) {
-        starting = true
-        Task { @MainActor in
-            defer { starting = false }
-            do { activeID = try await WorkoutService.startUsingAvailableBodyWeight(schedule: schedule, in: context); showActive = true }
-            catch { self.error = error.localizedDescription }
         }
     }
 }

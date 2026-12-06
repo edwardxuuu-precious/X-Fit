@@ -178,10 +178,94 @@ launch_device_app_with_lock_triage() {
   launch_json="$3"
   lock_json="$4"
   log_file="$artifact_dir/${step_id}.log"
+  before_crashes_json="${launch_json%.json}-crashes-before.json"
+  after_crashes_json="${launch_json%.json}-crashes-after.json"
+  before_crashes_txt="${launch_json%.json}-crashes-before.txt"
+  after_crashes_txt="${launch_json%.json}-crashes-after.txt"
+  procs_json="${launch_json%.json}-processes.json"
   echo "[$step_id] $label"
+  xcrun devicectl device info files \
+    --device "$device_id" \
+    --domain-type systemCrashLogs \
+    --timeout 30 \
+    --json-output "$before_crashes_json" >"$before_crashes_txt" 2>&1 || true
+
   if xcrun devicectl device process launch --device "$device_id" --terminate-existing --timeout 60 --json-output "$launch_json" "$bundle_id" >"$log_file" 2>&1; then
-    record_result "$step_id" "PASS" "$label" "$log_file"
-    return 0
+    sleep 3
+    procs_ok=0
+    crashes_ok=0
+    if xcrun devicectl device info processes --device "$device_id" --timeout 30 --json-output "$procs_json" >/dev/null 2>>"$log_file"; then
+      procs_ok=1
+    fi
+    if xcrun devicectl device info files --device "$device_id" --domain-type systemCrashLogs --timeout 30 --json-output "$after_crashes_json" >"$after_crashes_txt" 2>&1; then
+      crashes_ok=1
+    fi
+    if python3 - "$launch_json" "$procs_json" "$before_crashes_json" "$before_crashes_txt" "$after_crashes_json" "$after_crashes_txt" "$procs_ok" "$crashes_ok" >>"$log_file" 2>&1 <<'PY'
+import json, os, pathlib, re, sys
+
+launch_path, procs_path, before_j, before_t, after_j, after_t, procs_ok, crashes_ok = sys.argv[1:9]
+procs_ok = procs_ok == "1"
+crashes_ok = crashes_ok == "1"
+
+def load_json(path):
+    p = pathlib.Path(path)
+    if not p.exists():
+        return {}
+    try:
+        return json.loads(p.read_text())
+    except Exception:
+        return {}
+
+def extract_ips(json_path, txt_path):
+    found = set()
+    data = load_json(json_path)
+    def walk(obj):
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                if isinstance(v, str) and re.search(r"FitnessApp[^/]*\.ips$", v):
+                    found.add(os.path.basename(v))
+                else:
+                    walk(v)
+        elif isinstance(obj, list):
+            for item in obj:
+                walk(item)
+    walk(data)
+    if not found and pathlib.Path(txt_path).exists():
+        for m in re.findall(r"(?:Retired/)?(FitnessApp[^\s/]*\.ips)", pathlib.Path(txt_path).read_text()):
+            found.add(os.path.basename(m))
+    return found
+
+launch = load_json(launch_path)
+launched_pid = launch.get("result", {}).get("process", {}).get("processIdentifier")
+if not procs_ok or not crashes_ok:
+    print(f"LIVENESS CHECK FAILED: procs_ok={procs_ok} crashes_ok={crashes_ok} launched_pid={launched_pid}")
+    sys.exit(1)
+
+procs = load_json(procs_path).get("result", {}).get("runningProcesses", [])
+alive = False
+matched_proc = None
+for proc in procs:
+    pid = proc.get("processIdentifier")
+    exe = proc.get("executable") or ""
+    if (launched_pid is not None and pid == launched_pid) or "FitnessApp.app/FitnessApp" in exe:
+        alive = True
+        matched_proc = {"pid": pid, "executable": exe}
+        break
+
+before_ips = extract_ips(before_j, before_t)
+after_ips = extract_ips(after_j, after_t)
+new_ips = sorted(after_ips - before_ips)
+print(f"POST-LAUNCH LIVENESS (3s): launched_pid={launched_pid} alive={alive} matched={matched_proc} new_crashes={new_ips}")
+if not alive or new_ips:
+    sys.exit(1)
+PY
+    then
+      record_result "$step_id" "PASS" "${label}（3s 存活 + 0 新崩溃）" "$log_file"
+      return 0
+    else
+      record_result "$step_id" "FAIL" "${label}（启动后进程退出或产生新崩溃日志）" "$log_file"
+      return 1
+    fi
   else
     launch_exit=$?
     if xcrun devicectl device info lockState --device "$device_id" --timeout 30 --json-output "$lock_json" >>"$log_file" 2>&1; then

@@ -608,11 +608,22 @@ struct TrainingStatusMarker: View {
     }
 }
 
+struct TrainingScheduleSessionStats: Equatable {
+    let progress: TrainingWorkSetProgress
+    let exerciseCount: Int
+}
+
 @MainActor
 enum TrainingWorkingSetProgressLoader {
     /// Bounded fetch on page entry/return/date change; no live global SetLog query while typing.
     static func load(schedules: [ScheduledWorkout], sessions: [WorkoutSession],
                      includingLocalDays: Set<String> = [], in context: ModelContext) throws -> [UUID: TrainingWorkSetProgress] {
+        try loadDetailed(schedules: schedules, sessions: sessions, includingLocalDays: includingLocalDays, in: context)
+            .mapValues(\.progress)
+    }
+
+    static func loadDetailed(schedules: [ScheduledWorkout], sessions: [WorkoutSession],
+                             includingLocalDays: Set<String> = [], in context: ModelContext) throws -> [UUID: TrainingScheduleSessionStats] {
         let scheduleIDs = Set(schedules.map(\.id))
         let sessionIDs = sessions.filter { session in
             guard session.status == .completed else { return false }
@@ -626,7 +637,10 @@ enum TrainingWorkingSetProgressLoader {
         }))
         return Dictionary(grouping: rows, by: \.sessionID).mapValues { rows in
             let active = rows.filter { $0.reductionOrder == nil }
-            return TrainingWorkSetProgress(completed: active.filter(\.isCompleted).count, total: active.count)
+            let progress = TrainingWorkSetProgress(completed: active.filter(\.isCompleted).count, total: active.count)
+            let completedExercises = Set(active.filter(\.isCompleted).map(\.exerciseID))
+            let exerciseCount = completedExercises.isEmpty ? Set(active.map(\.exerciseID)).count : completedExercises.count
+            return TrainingScheduleSessionStats(progress: progress, exerciseCount: exerciseCount)
         }
     }
 }
@@ -1316,5 +1330,409 @@ struct HomeScheduleAdjustmentCandidates: Equatable {
             if lhs.title != rhs.title { return lhs.title < rhs.title }
             return lhs.scheduleID.uuidString < rhs.scheduleID.uuidString
         }
+    }
+}
+
+typealias ScheduleCalendarDot = PeakCalendarDot
+typealias ScheduleCalendarCell = PeakCalendarDayItem
+
+struct ScheduleMonthSummary: Equatable {
+    let completed: Int
+    let total: Int
+}
+
+struct ScheduleWeekGroup: Identifiable, Equatable {
+    let weekStartLocalDay: String
+    let title: String
+    let days: [String]
+
+    var id: String { weekStartLocalDay }
+}
+
+enum ScheduleMonthPresentation {
+    static func yearAndMonthLabels(for displayedMonth: String) -> (monthLabel: String, yearLabel: String) {
+        let parts = displayedMonth.split(separator: "-")
+        let year = parts.first.map(String.init) ?? ""
+        let monthNumber = Int(parts.last ?? "") ?? 1
+        return ("\(monthNumber)月", year)
+    }
+
+    static func isViewingToday(displayedMonth: String, locatedLocalDay: String, todayLocalDay: String) -> Bool {
+        let todayMonth = String(todayLocalDay.prefix(7))
+        guard displayedMonth == todayMonth else { return false }
+        return locatedLocalDay.isEmpty || locatedLocalDay == todayLocalDay
+    }
+
+    static func summary(
+        content: TrainingScheduleMonthContent,
+        supersededIDs: Set<UUID>
+    ) -> ScheduleMonthSummary {
+        var completed = 0
+        var total = 0
+        for day in content.days {
+            for entry in day.entries {
+                switch entry {
+                case .session(let session, _):
+                    if session.status == .completed {
+                        completed += 1
+                        total += 1
+                    } else if session.status == .inProgress {
+                        total += 1
+                    }
+                case .jumpRope:
+                    completed += 1
+                    total += 1
+                case .arrangement(let schedule):
+                    guard !supersededIDs.contains(schedule.id), schedule.status != .skipped else { continue }
+                    if schedule.status == .completed {
+                        completed += 1
+                        total += 1
+                    } else {
+                        total += 1
+                    }
+                }
+            }
+        }
+        return ScheduleMonthSummary(completed: completed, total: total)
+    }
+
+    static func dotsByDay(
+        content: TrainingScheduleMonthContent,
+        supersededIDs: Set<UUID>
+    ) -> [String: [ScheduleCalendarDot]] {
+        var result: [String: [ScheduleCalendarDot]] = [:]
+        for day in content.days {
+            var completedCount = 0
+            var plannedCount = 0
+            for entry in day.entries {
+                switch entry {
+                case .session(let session, _):
+                    if session.status == .completed { completedCount += 1 }
+                    else if session.status == .inProgress { plannedCount += 1 }
+                case .jumpRope:
+                    completedCount += 1
+                case .arrangement(let schedule):
+                    guard !supersededIDs.contains(schedule.id), schedule.status != .skipped else { continue }
+                    if schedule.status == .completed { completedCount += 1 }
+                    else { plannedCount += 1 }
+                }
+            }
+            var dots: [ScheduleCalendarDot] = Array(repeating: .completed, count: completedCount)
+                + Array(repeating: .planned, count: plannedCount)
+            if dots.count > 2 {
+                dots = Array(dots.prefix(2))
+            }
+            if !dots.isEmpty {
+                result[day.localDay] = dots
+            }
+        }
+        return result
+    }
+
+    private static func gregorianCalendar(timeZone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        calendar.firstWeekday = 2
+        return calendar
+    }
+
+    static func weekMonday(for localDay: String, timeZone: TimeZone = .current) -> String? {
+        guard let date = TrainingLocalDate.date(localDay, timeZone: timeZone) else { return nil }
+        let calendar = gregorianCalendar(timeZone: timeZone)
+        let weekday = calendar.component(.weekday, from: date)
+        let offset = (weekday + 5) % 7
+        guard let monday = calendar.date(byAdding: .day, value: -offset, to: date) else { return nil }
+        return TrainingLocalDate.key(monday, timeZone: timeZone)
+    }
+
+    static func twoWeekCells(
+        month: String,
+        anchorDay: String,
+        todayLocalDay: String,
+        selectedLocalDay: String?,
+        dotsByDay: [String: [ScheduleCalendarDot]],
+        timeZone: TimeZone = .current
+    ) -> [ScheduleCalendarCell] {
+        let monthDays = TrainingScheduleMonth.days(month, timeZone: timeZone)
+        guard let firstMonthDay = monthDays.first,
+              let lastMonthDay = monthDays.last else { return [] }
+
+        let resolvedAnchor: String
+        if !anchorDay.isEmpty, anchorDay.hasPrefix(month) {
+            resolvedAnchor = anchorDay
+        } else if todayLocalDay.hasPrefix(month) {
+            resolvedAnchor = todayLocalDay
+        } else {
+            resolvedAnchor = firstMonthDay
+        }
+
+        guard let anchorMondayKey = weekMonday(for: resolvedAnchor, timeZone: timeZone),
+              let anchorMonday = TrainingLocalDate.date(anchorMondayKey, timeZone: timeZone) else { return [] }
+
+        let calendar = gregorianCalendar(timeZone: timeZone)
+        let nextWeekMonday = calendar.date(byAdding: .day, value: 7, to: anchorMonday) ?? anchorMonday
+        let nextWeekMondayKey = TrainingLocalDate.key(nextWeekMonday, timeZone: timeZone)
+
+        let startMonday: Date
+        if nextWeekMondayKey <= lastMonthDay {
+            startMonday = anchorMonday
+        } else {
+            startMonday = calendar.date(byAdding: .day, value: -7, to: anchorMonday) ?? anchorMonday
+        }
+
+        return (0..<14).compactMap { offset in
+            guard let date = calendar.date(byAdding: .day, value: offset, to: startMonday) else { return nil }
+            let dayKey = TrainingLocalDate.key(date, timeZone: timeZone)
+            let inMonth = dayKey.hasPrefix(month)
+            return ScheduleCalendarCell(
+                localDay: dayKey,
+                dayNumber: Int(dayKey.suffix(2)) ?? 1,
+                isInDisplayedMonth: inMonth,
+                isToday: dayKey == todayLocalDay,
+                isSelected: inMonth && selectedLocalDay == dayKey && dayKey != todayLocalDay,
+                dots: inMonth ? (dotsByDay[dayKey] ?? []) : []
+            )
+        }
+    }
+
+    static func fullMonthCells(
+        month: String,
+        todayLocalDay: String,
+        selectedLocalDay: String?,
+        dotsByDay: [String: [ScheduleCalendarDot]],
+        timeZone: TimeZone = .current
+    ) -> [ScheduleCalendarCell] {
+        let monthDays = TrainingScheduleMonth.days(month, timeZone: timeZone)
+        guard let firstMonthDay = monthDays.first,
+              let firstDate = TrainingLocalDate.date(firstMonthDay, timeZone: timeZone) else { return [] }
+
+        let calendar = gregorianCalendar(timeZone: timeZone)
+        let leadingOffset = (calendar.component(.weekday, from: firstDate) + 5) % 7
+        var cells: [ScheduleCalendarCell] = []
+
+        if leadingOffset > 0 {
+            for offset in stride(from: leadingOffset, through: 1, by: -1) {
+                if let prevDate = calendar.date(byAdding: .day, value: -offset, to: firstDate) {
+                    let dayKey = TrainingLocalDate.key(prevDate, timeZone: timeZone)
+                    cells.append(ScheduleCalendarCell(
+                        localDay: dayKey,
+                        dayNumber: Int(dayKey.suffix(2)) ?? 1,
+                        isInDisplayedMonth: false,
+                        isToday: dayKey == todayLocalDay,
+                        isSelected: false,
+                        dots: []
+                    ))
+                }
+            }
+        }
+
+        for dayKey in monthDays {
+            cells.append(ScheduleCalendarCell(
+                localDay: dayKey,
+                dayNumber: Int(dayKey.suffix(2)) ?? 1,
+                isInDisplayedMonth: true,
+                isToday: dayKey == todayLocalDay,
+                isSelected: selectedLocalDay == dayKey && dayKey != todayLocalDay,
+                dots: dotsByDay[dayKey] ?? []
+            ))
+        }
+        return cells
+    }
+
+    static func weekGroups(
+        days: [String],
+        entriesByDay: [String: [TrainingScheduleMonthContent.Entry]],
+        supersededIDs: Set<UUID>,
+        todayLocalDay: String,
+        timeZone: TimeZone = .current
+    ) -> [ScheduleWeekGroup] {
+        var order: [String] = []
+        var grouped: [String: [String]] = [:]
+        for day in days {
+            let monday = weekMonday(for: day, timeZone: timeZone) ?? day
+            if grouped[monday] == nil { order.append(monday) }
+            grouped[monday, default: []].append(day)
+        }
+
+        let calendar = gregorianCalendar(timeZone: timeZone)
+        let todayMonday = weekMonday(for: todayLocalDay, timeZone: timeZone)
+        let todayMondayDate = todayMonday.flatMap { TrainingLocalDate.date($0, timeZone: timeZone) }
+        let nextWeekMonday = todayMondayDate
+            .flatMap { calendar.date(byAdding: .day, value: 7, to: $0) }
+            .map { TrainingLocalDate.key($0, timeZone: timeZone) }
+        let prevWeekMonday = todayMondayDate
+            .flatMap { calendar.date(byAdding: .day, value: -7, to: $0) }
+            .map { TrainingLocalDate.key($0, timeZone: timeZone) }
+
+        return order.map { monday in
+            let weekDays = grouped[monday] ?? []
+            let baseTitle: String
+            if monday == todayMonday {
+                baseTitle = "本周"
+            } else if monday == nextWeekMonday {
+                baseTitle = "下周"
+            } else if monday == prevWeekMonday {
+                baseTitle = "上周"
+            } else {
+                baseTitle = weekDateRangeTitle(monday: monday, timeZone: timeZone)
+            }
+            let focus = inferredWeekFocus(
+                days: weekDays,
+                entriesByDay: entriesByDay,
+                supersededIDs: supersededIDs
+            )
+            let fullTitle = focus.map { "\(baseTitle) · \($0)" } ?? baseTitle
+            return ScheduleWeekGroup(weekStartLocalDay: monday, title: fullTitle, days: weekDays)
+        }
+    }
+
+    static func subtitle(for schedule: ScheduledWorkout, isJumpRope: Bool) -> String? {
+        if schedule.status == .skipped { return "已跳过" }
+        if schedule.status == .inProgress { return "进行中" }
+        if let rope = schedule.jumpRopePlan { return rope.summary }
+        let upcoming = TrainingWorkoutPresentation.upcoming(schedule)
+        if isJumpRope { return upcoming.detail ?? "跳绳" }
+        if let cardio = CardioWorkoutPresentation.plan(schedule) {
+            if cardio.durationSeconds != nil { return cardio.durationLabel }
+            return upcoming.detail ?? "有氧"
+        }
+        if !schedule.planSnapshot.isEmpty {
+            let sets = schedule.planSnapshot.reduce(0) { total, item in
+                total + max(item.plannedSets.count, item.targetSets)
+            }
+            if sets > 0 { return "\(schedule.planSnapshot.count) 动作 · \(sets) 组" }
+            return "\(schedule.planSnapshot.count) 动作"
+        }
+        return upcoming.detail
+    }
+
+    static func subtitle(
+        for session: WorkoutSession,
+        linkedSchedule: ScheduledWorkout?,
+        stats: TrainingScheduleSessionStats?
+    ) -> String? {
+        if session.status == .inProgress { return "进行中" }
+        let linkedCardio = linkedSchedule.flatMap { CardioWorkoutPresentation.plan($0) }
+        let nameCardioSymbol = CardioWorkoutPresentation.symbol(
+            name: session.templateName, muscle: "心肺", equipment: "", unit: .second
+        )
+        let isCardio = linkedCardio != nil || nameCardioSymbol != nil
+        let upcoming = TrainingWorkoutPresentation.upcoming(session.templateName)
+
+        if isCardio {
+            if let linkedCardio, linkedCardio.durationSeconds != nil {
+                return linkedCardio.durationLabel
+            }
+            if let detail = upcoming.detail { return detail }
+            if let completedAt = session.completedAt {
+                let mins = Int(round(completedAt.timeIntervalSince(session.startedAt) / 60))
+                if mins > 0 { return "\(mins) 分钟" }
+            }
+            return nil
+        }
+
+        if let stats, stats.progress.total > 0 {
+            let setText = stats.progress.completed < stats.progress.total
+                ? "\(stats.progress.completed)/\(stats.progress.total) 组"
+                : "\(stats.progress.completed) 组"
+            if stats.exerciseCount > 0 {
+                return "\(stats.exerciseCount) 动作 · \(setText)"
+            }
+            return setText
+        }
+
+        if let completedAt = session.completedAt {
+            let mins = Int(round(completedAt.timeIntervalSince(session.startedAt) / 60))
+            if mins > 0 { return "\(mins) 分钟" }
+        }
+        if let linkedSchedule, !linkedSchedule.planSnapshot.isEmpty {
+            return "\(linkedSchedule.planSnapshot.count) 动作"
+        }
+        return upcoming.detail
+    }
+
+    private static func weekDateRangeTitle(monday: String, timeZone: TimeZone) -> String {
+        guard let start = TrainingLocalDate.date(monday, timeZone: timeZone) else { return monday }
+        let calendar = gregorianCalendar(timeZone: timeZone)
+        let end = calendar.date(byAdding: .day, value: 6, to: start) ?? start
+        let startMonth = calendar.component(.month, from: start)
+        let startDay = calendar.component(.day, from: start)
+        let endMonth = calendar.component(.month, from: end)
+        let endDay = calendar.component(.day, from: end)
+        if startMonth == endMonth {
+            return "\(startMonth)月\(startDay)日–\(endDay)日"
+        }
+        return "\(startMonth)月\(startDay)日–\(endMonth)月\(endDay)日"
+    }
+
+    private static func inferredWeekFocus(
+        days: [String],
+        entriesByDay: [String: [TrainingScheduleMonthContent.Entry]],
+        supersededIDs: Set<UUID>
+    ) -> String? {
+        let upperMarkers = ["上肢", "胸", "背", "肩", "二头", "三头", "手臂", "推", "拉"]
+        let lowerMarkers = ["下肢", "腿", "臀", "深蹲", "硬拉", "小腿"]
+        var upperCount = 0
+        var lowerCount = 0
+        var otherStrengthCount = 0
+
+        for day in days {
+            for entry in entriesByDay[day] ?? [] {
+                let rawTitle: String
+                switch entry {
+                case .session(let session, let linked):
+                    guard session.status != .discarded else { continue }
+                    let isCardio = linked.flatMap { CardioWorkoutPresentation.plan($0) } != nil
+                        || CardioWorkoutPresentation.symbol(name: session.templateName, muscle: "心肺", equipment: "", unit: .second) != nil
+                    if isCardio { continue }
+                    rawTitle = session.templateName
+                case .jumpRope:
+                    continue
+                case .arrangement(let schedule):
+                    guard !supersededIDs.contains(schedule.id), schedule.status != .skipped else { continue }
+                    let isCardio = CardioWorkoutPresentation.plan(schedule) != nil
+                        || schedule.jumpRopePlan != nil
+                        || schedule.templateName.contains("跳绳")
+                        || CardioWorkoutPresentation.symbol(name: schedule.templateName, muscle: "心肺", equipment: "", unit: .second) != nil
+                    if isCardio { continue }
+                    rawTitle = schedule.templateName
+                }
+                let isUpper = upperMarkers.contains { rawTitle.contains($0) }
+                let isLower = lowerMarkers.contains { rawTitle.contains($0) }
+                if isUpper && !isLower { upperCount += 1 }
+                else if isLower && !isUpper { lowerCount += 1 }
+                else { otherStrengthCount += 1 }
+            }
+        }
+
+        if upperCount >= 2 && lowerCount == 0 && otherStrengthCount == 0 { return "上肢周" }
+        if lowerCount >= 2 && upperCount == 0 && otherStrengthCount == 0 { return "下肢周" }
+        return nil
+    }
+
+    static func statusMark(
+        feedback: TrainingDayFeedback,
+        progress: TrainingWorkSetProgress?,
+        completionVerified: Bool
+    ) -> PeakStatusMark.State {
+        if feedback.isPartial, let fraction = progress?.completionFraction {
+            return .partial(fraction: fraction)
+        }
+        if feedback.tone == .green && completionVerified { return .completed }
+        if feedback.tone == .green && !completionVerified { return .unverified }
+        if feedback.tone == .purple { return .inProgress }
+        if feedback.tone == .gray { return .skipped }
+        return .planned
+    }
+
+    static func accentTone(
+        feedback: TrainingDayFeedback,
+        isCardio: Bool,
+        completionVerified: Bool
+    ) -> PeakAccentRowCard.AccentTone {
+        if feedback.tone == .gray { return .skipped }
+        if feedback.tone == .green && completionVerified && !feedback.isPartial { return .completed }
+        if feedback.tone == .purple || feedback.isPartial { return .strength }
+        return isCardio ? .cardio : .strength
     }
 }
