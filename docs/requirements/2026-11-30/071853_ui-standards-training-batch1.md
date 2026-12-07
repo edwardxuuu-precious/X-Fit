@@ -20,7 +20,7 @@
 
 ## 目标
 
-- 固化全 App UI 规范真源：更新 [渐强 UI 规范](../../design/渐强%20UI%20规范.md)、[渐强 UI 页面清单](../../design/渐强%20UI%20页面清单.md)（补登 `TR-27`、`TR-28`，共 119 项）和 [AppTheme.swift](../../../FitnessApp/DesignSystem/AppTheme.swift)，以已验收的 `TR-07`、`TR-10`、`TR-14` 及 `TR-08` 为唯一视觉基准，锁定色彩、页头、边距（常规 `20pt` / 组表 `16pt`）、圆角（卡片 `16pt` / 主按钮 `15pt` / 次按钮与输入格 `14pt` / 标签 `10pt`）、容器与按钮组件。
+- 固化全 App UI 规范真源：更新 [PeakEra UI 规范](../../design/PeakEra%20UI%20规范.md)、[PeakEra UI 页面清单](../../design/PeakEra%20UI%20页面清单.md)（补登 `TR-27`、`TR-28`，共 119 项）和 [AppTheme.swift](../../../FitnessApp/DesignSystem/AppTheme.swift)，以已验收的 `TR-07`、`TR-10`、`TR-14` 及 `TR-08` 为唯一视觉基准，锁定色彩、页头、边距（常规 `20pt` / 组表 `16pt`）、圆角（卡片 `16pt` / 主按钮 `15pt` / 次按钮与输入格 `14pt` / 标签 `10pt`）、容器与按钮组件。
 - 统一优化模块一「训练核心链路」全部 28 页（3 页已验收基线保持不变，25 页完成视觉收口与统一）：
   - 重点改造（11 页）：`TR-01` 训练首页、`TR-02` 训练菜单、`TR-03` 训练日程、`TR-04` 选择月份、`TR-05` 临时加练、`TR-06` 调整训练日期、`TR-12` 当天训练编排、`TR-13` 单独调整、`TR-20` 添加有氧、`TR-21` 记录有氧、`TR-22` 有氧训练总结。
   - 细节对齐（10 页）：`TR-09` 调整剩余、`TR-15` 动作详情、`TR-16` 本次动作排序、`TR-17` 调整动作、`TR-18` 记录余力、`TR-19` 训练完成反馈、`TR-23` 安排跳绳、`TR-24` 记录跳绳、`TR-25` 跳绳记录、`TR-26` 骑行记录。
@@ -45,12 +45,12 @@
 
 | ID | 可检查结果 | 优先级 | 验证层 | 预期结果 |
 |---|---|---|---|---|
-| AC-01 | UI 规范真源、页面清单与主题组件收口 | P1 | STATIC | `渐强 UI 规范.md` 取代旧 `SprintPageHeader` 条款，`渐强 UI 页面清单.md` 补齐 `TR-27`/`TR-28`（共 119 项），`AppTheme.swift` 提供统一圆角常量、边框卡片、轻页头与表单分组组件。 |
+| AC-01 | UI 规范真源、页面清单与主题组件收口 | P1 | STATIC | `PeakEra UI 规范.md` 取代旧 `SprintPageHeader` 条款，`PeakEra UI 页面清单.md` 补齐 `TR-27`/`TR-28`（共 119 项），`AppTheme.swift` 提供统一圆角常量、边框卡片、轻页头与表单分组组件。 |
 | AC-02 | 训练模块 25 页视觉统一 | P1 | SIM-UI、原生截图 | 模块一全部非基线页面消除重复 `SprintPageHeader`、原生灰 `Form`、`EditorialPrimary` 绿块按钮、`AppTheme.purple`、硬编码灰底与杂乱边距/圆角，常规页 `20pt`、组表 `16pt`。 |
 | AC-03 | 训练业务与数据零回归 | P0 | UNIT、SERVICE、SIM-UI | 既有训练单元测试、服务测试与 UI 回归测试全部通过，不破坏排序、改期、互换、实练录入、有氧/跳绳记录与手表骑行关联。 |
 | AC-04 | 常规与大字号可用性 | P1 | SIM-UI | 核心信息和底部主操作在常规与大字号下可读、可滚、触控 ≥ 44×44pt。 |
 | AC-05 | 逐页人工视觉核验与主模拟器预览 | P1 | MANUAL-REVIEW | 28 页全部产出隔离模拟器原生高清截图供用户逐页核验；主预览模拟器覆盖安装成功且原真实数据完整保留；仅用户确认通过的页面在清单标为 `已验收`。 |
-| AC-06 | C-05 动感平衡风规范与主题徽章组件 | P1 | STATIC | `渐强 UI 规范.md` 升级至 C-05 动感平衡风，`AppTheme.swift` 提供 `SprintIconBadge`、`SprintActionButtonLabel` 与徽章版 `SprintContextHeader`，`TrainingExerciseOrderRow` 支持动作插图缩略图。 |
+| AC-06 | C-05 动感平衡风规范与主题徽章组件 | P1 | STATIC | `PeakEra UI 规范.md` 升级至 C-05 动感平衡风，`AppTheme.swift` 提供 `SprintIconBadge`、`SprintActionButtonLabel` 与徽章版 `SprintContextHeader`，`TrainingExerciseOrderRow` 支持动作插图缩略图。 |
 | AC-07 | 全模块动作图示补位与运动图标徽章覆盖 | P1 | SIM-UI、原生截图 | `TR-16`/`17`/`27`/`28` 补齐 `ExerciseArtworkView`；`TR-02`/`03`/`05`/`06`/`08b`/`11`/`12`/`18`/`20`/`21`/`22`/`23`/`24`/`25`/`26`/`29` 补齐运动徽章与卡片层次；隔离测试夹具使用真实标准动作 UUID 重拍 12 张三联画册且全量训练 UI 回归通过。 |
 | AC-08 | 新版主预览模拟器与逐页人工核验 | P1 | MANUAL-REVIEW | 覆盖安装新版至主 `iPhone 17` 模拟器且手机真实数据完整保留；新版 12 张三联画册由用户逐页确认后才标 `已验收`。 |
 
@@ -58,7 +58,7 @@
 
 | ID | 冲突双方 | 影响 | 需要用户决定的问题 | 用户决定 | 状态 |
 |---|---|---|---|---|---|
-| C-01 | 旧版 [渐强 UI 规范](../../design/渐强%20UI%20规范.md) 将 `SprintPageHeader` 列为起点 vs 已验收样板无 56pt 绿块重复页头 | 规范真源与二级页/弹层页头 | 是否明确取代旧条款，二级页/弹层不再使用 `SprintPageHeader` 重复标题 | 确认取代旧条款；其中「二级页纯黑白无绿徽章」部分于 2026-12-01 由 C-05 升级取代 | 部分由 C-05 升级取代 |
+| C-01 | 旧版 [PeakEra UI 规范](../../design/PeakEra%20UI%20规范.md) 将 `SprintPageHeader` 列为起点 vs 已验收样板无 56pt 绿块重复页头 | 规范真源与二级页/弹层页头 | 是否明确取代旧条款，二级页/弹层不再使用 `SprintPageHeader` 重复标题 | 确认取代旧条款；其中「二级页纯黑白无绿徽章」部分于 2026-12-01 由 C-05 升级取代 | 部分由 C-05 升级取代 |
 | C-02 | `TR-01` 训练首页现有 124pt 倾斜绿块 `SprintTrainingEmblem` 与 `EditorialPrimary` 绿块按钮 vs 克制荧光绿极简基线 | 训练首页首屏风格与按钮统一 | 选 A（去大绿块倾斜徽标、收口 20pt 边距与纯墨黑主按钮）或选 B（保留大徽标） | 2026-11-30 13:38 在 [REQ-20261130-071816](071816_app-full-slimming.md)（`C-07` 选 A）中被用户取代：`TR-01` 训练首页已于 Build 100 恢复原大斜切荧光绿徽标、居中斜体大数字与深黑＋荧光绿操作栏，其余训练二级页优化继续保留 | 被 `REQ-20261130-071816` C-07 取代 |
 | C-03 | 训练相关页面范围（模块一 28 页 vs 含历史/周计划/动作库 69 页） | 本批范围与逐页核验粒度 | 本批是否先只做模块一 28 页，核验后再推进后续批次 | 确认先做模块一 28 页 | 已确认 |
 | C-04 | 并发需求 [REQ-20261130-071816 渐强App全量瘦身](071816_app-full-slimming.md) 与本需求同时写入同一工作区 | 共享文件合并、4 Tab 瘦身与 `TR-01` 真机反馈 | 先等待瘦身完成再基于瘦身后 4 Tab 新基线补齐剩余页并逐页截图核验 | 已解决：`071816` 按 C-06B 合并 9 个训练 UI 文件并按 C-07 恢复 `TR-01` 原动感视觉交付 Build 100；15:55 用户通知瘦身完成，现基于 4 Tab 基线补齐 `TR-12`/`TR-26`/`TR-29` 并出 28 页逐页原生截图供核验 | 已解决 |
@@ -69,11 +69,11 @@
 
 | 需求/验收 ID | 代码或文档 | 测试 | 状态 |
 |---|---|---|---|
-| AC-01 | `docs/design/渐强 UI 规范.md`（按瘦身后 4 Tab + C-01 取代 + C-07 例外固化）、`docs/design/渐强 UI 页面清单.md`（按瘦身后 62 项现役页面更新，含模块一 28 项 `TR-01`~`TR-12`/`TR-14`~`TR-29`）、`FitnessApp/DesignSystem/AppTheme.swift`（新增圆角常量、`BorderedCardSurface`/`SoftCardSurface`、`SprintOutlineButtonStyle`、`SprintPrimaryLabel`、`SprintContextHeader`、`SprintFormSection`、`SprintFormDivider`） | 静态样式扫描与隔离模拟器编译 | 已完成 |
+| AC-01 | `docs/design/PeakEra UI 规范.md`（按瘦身后 4 Tab + C-01 取代 + C-07 例外固化）、`docs/design/PeakEra UI 页面清单.md`（按瘦身后 62 项现役页面更新，含模块一 28 项 `TR-01`~`TR-12`/`TR-14`~`TR-29`）、`FitnessApp/DesignSystem/AppTheme.swift`（新增圆角常量、`BorderedCardSurface`/`SoftCardSurface`、`SprintOutlineButtonStyle`、`SprintPrimaryLabel`、`SprintContextHeader`、`SprintFormSection`、`SprintFormDivider`） | 静态样式扫描与隔离模拟器编译 | 已完成 |
 | AC-02 | `TrainingExerciseHeader.swift`（`20pt` 边距与日历小眉标）、`EditorialHomeViews.swift`（保留 `TR-01` Build 100 C-07 原动感首屏，恢复 `TR-26` 轻页头/描边卡/主次按钮，为 `EditorialRow` 增向后兼容 `showsDivider`）、`TrainingDateMenuView.swift`（`TR-02`/`TR-23`/`TR-24`/`TR-25`）、`ScheduleView.swift`（`TR-03`/`TR-04`/`TR-05`/`TR-06`）、`CardioWorkoutViews.swift`（`TR-20`/`TR-21`/`TR-22`）、`ScheduledPlanEditor.swift`（`TR-08`/`TR-11`/`TR-27`）、`ActivePlanRemainingEditor.swift`（`TR-09`/`TR-28`）、`ActiveWorkoutView.swift`（`TR-15`/`TR-16`/`TR-17`/`TR-18`）、`DailyWorkoutBuilderView.swift`（瘦身后精简版 `TR-12`）、`JumpRopeQuickEntrySheet.swift`（迁入模块一的 `TR-29`） | 静态样式扫描（11/12 文件 0 残留，`EditorialHomeViews.swift` 仅保留 C-07 `TR-01` 与本批范围外 `ME-02`）+ 33 张逐页原生截图 | 已完成（`TR-22`/`TR-29` 2 处自检微调已入码待并发会话收口后重拍） |
 | AC-03、AC-04 | `FitnessAppUITests/TrainingNavigationSettingsUITests.swift`（新增受 `XFIT_CAPTURE_TRAINING_AUDIT=1` 开关门控的 `TrainingUIAcceptanceCaptureUITests` 5 组采集用例，默认零开销） | 18/18 训练 UI 回归 + 5/5 28 页原生截图采集全通 | 已验证 |
 | AC-05 | 33 张原生高清截图包 + `training_ui_review.md` 逐页核验画册 + 主预览模拟器 `iPhone 17` 覆盖安装（保留手机真实数据） | 人工逐页视觉核验 | 待真人逐页核验 |
-| AC-06 | `docs/design/渐强 UI 规范.md`（升级 C-05 动感平衡风）、`FitnessApp/DesignSystem/AppTheme.swift`（新增 `SprintIconBadge`、`SprintActionButtonStyle`、`SprintActionButtonLabel`、`SprintActionLinkLabel` 并升级 `SprintContextHeader` 荧光绿徽章）、`FitnessApp/Features/Workout/TrainingExerciseHeader.swift`（`TrainingRecordLayout` 荧光绿徽章 + 中文日期；`TrainingExerciseOrderRow` 补齐 `ExerciseArtworkView` 动作缩略图与圆角序号标） | 隔离模拟器编译与静态复核 | 已完成 |
+| AC-06 | `docs/design/PeakEra UI 规范.md`（升级 C-05 动感平衡风）、`FitnessApp/DesignSystem/AppTheme.swift`（新增 `SprintIconBadge`、`SprintActionButtonStyle`、`SprintActionButtonLabel`、`SprintActionLinkLabel` 并升级 `SprintContextHeader` 荧光绿徽章）、`FitnessApp/Features/Workout/TrainingExerciseHeader.swift`（`TrainingRecordLayout` 荧光绿徽章 + 中文日期；`TrainingExerciseOrderRow` 补齐 `ExerciseArtworkView` 动作缩略图与圆角序号标） | 隔离模拟器编译与静态复核 | 已完成 |
 | AC-07 | `ActiveWorkoutView.swift`（`TR-16`/`TR-17` 补齐 `ExerciseArtworkView`、`TR-17` 动感添加按钮与排序卡、`TR-18` RIR 仪表徽章与刻度提示）、`ScheduledPlanEditor.swift`（`TR-08b` 荧光绿徽章摘要卡与串联时长文案、`TR-11` 专属单车/椭圆机/跑步机徽章选项卡、`TR-27a/b` 补齐动作插图）、`ActivePlanRemainingEditor.swift`（`TR-09`/`TR-28` 徽章头与动作插图）、`CardioWorkoutViews.swift`（`TR-20` 实时运动徽章预览头与行图标、`TR-22` 徽章与中文日期）、`TrainingDateMenuView.swift`（`TR-02`/`TR-23`/`TR-25` 徽章升级）、`ScheduleView.swift`（`TR-03`/`TR-05`/`TR-06a/b` 运动徽章与行图标）、`DailyWorkoutBuilderView.swift`（`TR-12` 图标徽章、动作图边框与动感主按钮）、`JumpRopeQuickEntrySheet.swift`（`TR-29` 全高展开 + 徽章头与主按钮）、`SeedDataService.swift` / `TrainingPlanUITestFixture.swift` / `TrainingNavigationSettingsUITests.swift`（仅受 `--ui-testing-real-artwork-plan` 门控的标准 UUID 截图夹具，不改变线上匹配规则） | 45/45 训练 UI 回归全通 + 5/5 真实动作插图截图采集全通 + 12 张三联画册逐张目视复核 | 已验证 |
 | AC-08 | 更新后 12 张三联整屏画册 `training_ui_review.md` + 主预览模拟器 `iPhone 17` 覆盖安装（保留手机真实数据） | 真人逐页核验 | 待真人逐页核验 |
 
@@ -101,4 +101,4 @@
 - 当前结论：**Build `0.5.0 (102)` 已安全覆盖安装至 `Edward_iPhone`**，训练模块 28 页 C-05 动感平衡风＋全动作插图＋Carbon & Volt 新配色已就位，安装前后真机数据 100% 守恒（状态：`真机待验收`）。
 - 遗留与后续：
   1. `D05` 中 `install app` 已成功且版本回读 `0.5.0 (102)`，仅自动拉起一步因构建期间屏幕锁屏受阻，用户解锁手机直接点开「渐强」即可；`D07` 真机 XCTest 未授权（`NOT_RUN`），`D09` 真机人工验收为 `BLOCKED_HUMAN`。
-  2. 待你在真机上手确认无问题后，再把训练模块页面在 `docs/design/渐强 UI 页面清单.md` 标记为 `已验收`，并按你的节奏推进后续批次（饮食 / 进展与身体 / 历史与动作库 / 我的）以及 git commit/tag。
+  2. 待你在真机上手确认无问题后，再把训练模块页面在 `docs/design/PeakEra UI 页面清单.md` 标记为 `已验收`，并按你的节奏推进后续批次（饮食 / 进展与身体 / 历史与动作库 / 我的）以及 git commit/tag。

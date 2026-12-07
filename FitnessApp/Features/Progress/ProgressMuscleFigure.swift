@@ -26,39 +26,119 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+enum ProgressMuscleHeatTier: Int, Equatable, CaseIterable {
+    case unworked = 0
+    case low = 1
+    case medium = 2
+    case peak = 3
+
+    /// Maps a muscle group's weekly completed work-set count into a luminance-true intensity tier.
+    static func tier(for count: Int, maxCount: Int) -> Self {
+        guard count > 0, maxCount > 0 else { return .unworked }
+        let ratio = Double(count) / Double(maxCount)
+        if ratio >= 0.85 { return .peak }
+        if ratio >= 0.58 { return .medium }
+        return .low
+    }
+
+    /// Electric Volt luminance ladder on the matte carbon `#111518` darkroom stage (peak = 14.3:1 contrast).
+    var darkroomFill: Color {
+        switch self {
+        case .unworked: return AppTheme.carbonStageSubtle
+        case .low: return AppTheme.accent.opacity(0.30)
+        case .medium: return AppTheme.accent.opacity(0.58)
+        case .peak: return AppTheme.accent
+        }
+    }
+
+    var darkroomBarFill: Color {
+        switch self {
+        case .unworked: return Color.white.opacity(0.12)
+        case .low: return AppTheme.accent.opacity(0.38)
+        case .medium: return AppTheme.accent.opacity(0.64)
+        case .peak: return AppTheme.accent
+        }
+    }
+}
+
 struct ProgressMuscleFigure: View {
     let countsByGroup: [String: Int]
     let select: (String) -> Void
+    var figureHeight: CGFloat = 156
+
+    private var maxCount: Int {
+        countsByGroup.values.max() ?? 0
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            figure(back: false)
-            figure(back: true)
+        HStack(alignment: .top, spacing: 10) {
+            MuscleSilhouetteColumn(
+                back: false,
+                countsByGroup: countsByGroup,
+                maxCount: maxCount,
+                height: figureHeight,
+                regions: Self.frontRegions,
+                select: select
+            )
+            MuscleSilhouetteColumn(
+                back: true,
+                countsByGroup: countsByGroup,
+                maxCount: maxCount,
+                height: figureHeight,
+                regions: Self.backRegions,
+                select: select
+            )
         }
     }
-    private func figure(back: Bool) -> some View {
-        VStack(spacing: 6) {
-            GeometryReader { geometry in
-                ZStack {
-                    ForEach(Array(Self.regions.enumerated()), id: \.offset) { _, region in
-                        if region.back == back {
-                            let count = region.group.map { countsByGroup[$0, default: 0] } ?? 0
+
+    private struct Region { let back: Bool; let group: String?; let coordinates: [Double] }
+    private static let frontRegions: [Region] = regions.filter { !$0.back }
+    private static let backRegions: [Region] = regions.filter(\.back)
+
+    private struct MuscleSilhouetteColumn: View {
+        let back: Bool
+        let countsByGroup: [String: Int]
+        let maxCount: Int
+        let height: CGFloat
+        let regions: [Region]
+        let select: (String) -> Void
+
+        var body: some View {
+            VStack(spacing: 6) {
+                GeometryReader { geometry in
+                    ZStack {
+                        ForEach(Array(regions.enumerated()), id: \.offset) { _, region in
                             let polygon = MusclePolygon(coordinates: region.coordinates, height: back ? 2200 : 2000)
                             if let group = region.group {
+                                let count = countsByGroup[group, default: 0]
+                                let tier = ProgressMuscleHeatTier.tier(for: count, maxCount: maxCount)
                                 Button { select(group) } label: {
-                                    polygon.fill(count > 0 ? EditorialTheme.lime : Color(white: 0.88))
-                                        .overlay { polygon.stroke(.white, lineWidth: 0.8) }
-                                }.buttonStyle(.plain).contentShape(polygon)
-                                    .accessibilityLabel("\(back ? "背面" : "正面")\(group)，\(count) 组")
-                            } else { polygon.fill(Color(white: 0.90)).accessibilityHidden(true) }
+                                    polygon
+                                        .fill(tier.darkroomFill)
+                                        .overlay { polygon.stroke(AppTheme.ink, lineWidth: 0.9) }
+                                }
+                                .buttonStyle(.plain)
+                                .contentShape(polygon)
+                                .accessibilityLabel("\(back ? "背面" : "正面")\(group)，\(count) 组")
+                            } else {
+                                polygon
+                                    .fill(AppTheme.carbonStageJoint)
+                                    .overlay { polygon.stroke(AppTheme.ink, lineWidth: 0.5) }
+                                    .accessibilityHidden(true)
+                            }
                         }
                     }
-                }.frame(width: min(geometry.size.width, 74), height: geometry.size.height)
+                    .frame(width: min(geometry.size.width, 78), height: geometry.size.height)
                     .frame(maxWidth: .infinity)
-            }.frame(height: 148)
-            Text(back ? "背面" : "正面").font(.caption2).foregroundStyle(EditorialTheme.muted)
-        }.frame(maxWidth: .infinity)
+                }
+                .frame(height: height)
+                Text(back ? "背面" : "正面")
+                    .font(AppTheme.Typography.caption)
+                    .foregroundStyle(Color.white.opacity(0.62))
+            }
+            .frame(maxWidth: .infinity)
+        }
     }
-    private struct Region { let back: Bool; let group: String?; let coordinates: [Double] }
     private static let regions: [Region] = [
         Region(back: false, group: "胸部", coordinates: [518, 416, 510, 551, 580, 580, 678, 555, 706, 473, 620, 416]),
         Region(back: false, group: "胸部", coordinates: [298, 465, 314, 555, 408, 580, 482, 551, 478, 420, 376, 420]),

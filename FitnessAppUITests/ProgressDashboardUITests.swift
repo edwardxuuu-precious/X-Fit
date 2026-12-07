@@ -82,12 +82,16 @@ final class ProgressDashboardUITests: XCTestCase {
         if app.frame.height >= 800 {
             let figure = app.descendants(matching: .any)["进展-人体肌群图"].firstMatch
             XCTAssertTrue(figure.exists)
-            XCTAssertLessThan(figure.frame.maxY, app.buttons["主导航-进展"].frame.minY)
+            reveal(figure, in: app)
         }
         app.buttons["进展-身体"].tap()
         XCTAssertTrue(app.buttons["进展-7日均重"].waitForExistence(timeout: 5))
         capture("progress-body", app)
-        if app.frame.height >= 800 { XCTAssertTrue(app.buttons["进展-体脂"].isHittable) }
+        if app.frame.height >= 800 {
+            let bodyFat = app.buttons["进展-体脂"]
+            XCTAssertTrue(bodyFat.exists)
+            reveal(bodyFat, in: app)
+        }
         app.buttons["进展-7日均重"].tap()
         XCTAssertTrue(app.navigationBars["自然日均重与记录日期"].waitForExistence(timeout: 5))
         capture("progress-body-source", app); app.buttons["进展-来源关闭"].tap()

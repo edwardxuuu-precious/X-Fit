@@ -214,4 +214,246 @@ import XCTest
         XCTAssertEqual(value.durations.map(\.seconds), [2400, 300, 60, 90, nil, nil])
         XCTAssertEqual(value.durations[4].missing, 1)
     }
+
+    func testMuscleHeatTierMapsRelativeIntensityAndEmptySafely() {
+        XCTAssertEqual(ProgressMuscleHeatTier.tier(for: 0, maxCount: 43), .unworked)
+        XCTAssertEqual(ProgressMuscleHeatTier.tier(for: 10, maxCount: 0), .unworked)
+        XCTAssertEqual(ProgressMuscleHeatTier.tier(for: 12, maxCount: 12), .peak)
+        // Upper-body week distribution: 43 (shoulder), 26 (back), 25 (chest), 24 (core/arms), 0 (legs)
+        XCTAssertEqual(ProgressMuscleHeatTier.tier(for: 43, maxCount: 43), .peak)
+        XCTAssertEqual(ProgressMuscleHeatTier.tier(for: 37, maxCount: 43), .peak)
+        XCTAssertEqual(ProgressMuscleHeatTier.tier(for: 26, maxCount: 43), .medium)
+        XCTAssertEqual(ProgressMuscleHeatTier.tier(for: 25, maxCount: 43), .medium)
+        XCTAssertEqual(ProgressMuscleHeatTier.tier(for: 24, maxCount: 43), .low)
+    }
+
+    func testWeekRibbonCrossMonthStreakAndMultiSessionDots() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+        let start = cal.date(from: DateComponents(year: 2026, month: 11, day: 30))!
+        let specs: [(Int, Int, Int)] = [
+            (1, 0, 0), // 11/30 done
+            (1, 0, 0), // 12/01 done
+            (1, 0, 0), // 12/02 done
+            (2, 0, 0), // 12/03 double session done
+            (0, 1, 0), // 12/04 planned
+            (0, 0, 0), // 12/05 rest
+            (0, 0, 0), // 12/06 today
+        ]
+        let days = specs.enumerated().map { offset, spec in
+            ProgressProjection.Day(
+                date: cal.date(byAdding: .day, value: offset, to: start)!,
+                entries: [],
+                completed: spec.0,
+                planned: spec.1,
+                inProgress: spec.2
+            )
+        }
+        let today = days[6].date
+        let items = ProgressDashboardPresentation.weekRibbonItems(days: days, asOf: today, calendar: cal)
+        XCTAssertEqual(items.count, 7)
+        XCTAssertEqual(items[0].dayNumber, 30)
+        XCTAssertEqual(items[3].dots, [.completed, .completed])
+        XCTAssertEqual(items[4].dots, [.planned])
+        XCTAssertTrue(items[6].isToday)
+        XCTAssertFalse(items[0].isToday)
+
+        let runs = PeakCalendarStreakRun.runs(in: items)
+        XCTAssertEqual(runs, [PeakCalendarStreakRun(startColumn: 0, endColumn: 3)])
+        XCTAssertEqual(ProgressDashboardPresentation.conciseWeekRange(days: days, calendar: cal), "11/30–12/6")
+        XCTAssertEqual(
+            ProgressDashboardPresentation.weekStatusText(days: days, completedCount: 5, plannedCount: 5, completedPlans: 4),
+            "已练 4 天 · 共 5 场"
+        )
+        XCTAssertTrue(ProgressDashboardPresentation.isWeekPlanCompleted(plannedCount: 5, completedPlans: 5))
+    }
+
+    func testChartScrubNearestPointDeltaAndPaddedDomain() {
+        let base = Date(timeIntervalSince1970: 1_795_000_000)
+        let ev = ProgressEvidence(id: "e", title: "t", detail: "手工记录 · x")
+        let p1 = ProgressProjection.Point(id: UUID(), date: base, value: 10, evidence: ev)
+        let p2 = ProgressProjection.Point(id: UUID(), date: base.addingTimeInterval(11 * 86400), value: 12, evidence: ev)
+        let p3 = ProgressProjection.Point(id: UUID(), date: base.addingTimeInterval(13 * 86400), value: 12, evidence: ev)
+
+        XCTAssertEqual(
+            ProgressDashboardPresentation.nearestPoint(to: base.addingTimeInterval(9 * 86400), in: [p1, p2, p3])?.id,
+            p2.id
+        )
+        XCTAssertEqual(ProgressDashboardPresentation.deltaValue(points: [p1, p2, p3]), 2)
+        XCTAssertTrue(ProgressDashboardPresentation.isBreakthrough(points: [p1, p2, p3]))
+        XCTAssertFalse(ProgressDashboardPresentation.isBreakthrough(points: [p2, p3]))
+        XCTAssertEqual(ProgressDashboardPresentation.bodySourceLabel(for: p1), "手工记录")
+
+        let flatDomain = ProgressDashboardPresentation.paddedDomain(values: [14, 14, 14], minimumPadding: 1.0)
+        XCTAssertEqual(flatDomain, 13.0...15.0)
+    }
+
+    func testCompactDurationRoundsAtTenMinutes() {
+        let nilResult = ProgressDashboardPresentation.compactDuration(nil)
+        XCTAssertEqual(nilResult.value, "—")
+        XCTAssertEqual(nilResult.unit, "分")
+
+        let underMinute = ProgressDashboardPresentation.compactDuration(45)
+        XCTAssertEqual(underMinute.value, "45")
+        XCTAssertEqual(underMinute.unit, "秒")
+
+        let exactUnderTen = ProgressDashboardPresentation.compactDuration(240)
+        XCTAssertEqual(exactUnderTen.value, "4")
+        XCTAssertEqual(exactUnderTen.unit, "分")
+
+        let mixedUnderTen = ProgressDashboardPresentation.compactDuration(270)
+        XCTAssertEqual(mixedUnderTen.value, "4:30")
+        XCTAssertEqual(mixedUnderTen.unit, "分:秒")
+
+        let boundaryTen = ProgressDashboardPresentation.compactDuration(600)
+        XCTAssertEqual(boundaryTen.value, "10")
+        XCTAssertEqual(boundaryTen.unit, "分")
+
+        let roundedUp = ProgressDashboardPresentation.compactDuration(635)
+        XCTAssertEqual(roundedUp.value, "11")
+        XCTAssertEqual(roundedUp.unit, "分")
+
+        let weeklyReal = ProgressDashboardPresentation.compactDuration(14_123.5)
+        XCTAssertEqual(weeklyReal.value, "235")
+        XCTAssertEqual(weeklyReal.unit, "分")
+    }
+
+    func testUnavailablePerformancePopulatesRawSessionsAndMetadataWithoutRelaxingRule() {
+        let inclineID = UUID()
+        let catalog = Exercise(
+            id: inclineID,
+            name: "上斜杠铃卧推（原名）",
+            muscleGroup: "胸部 / 三头",
+            equipment: "杠铃"
+        )
+        let olderSession = session(-72)
+        let snap = snapshot(olderSession, exerciseID: inclineID, group: "未知")
+        snap.equipmentSnapshot = nil
+        let sets = [
+            log(snap, number: 1, weight: 20, reps: 10),
+            log(snap, number: 2, weight: 25, reps: 10),
+            log(snap, number: 3, weight: 25, reps: 10),
+            log(snap, number: 4, weight: 20, reps: 10),
+        ]
+
+        let blankID = UUID()
+        let blankSession = session(-3)
+        let blankSnap = snapshot(blankSession, exerciseID: blankID, group: "未分类")
+        let blankLog = log(blankSnap, number: 1, weight: 0, reps: 12)
+        blankLog.actualWeightIsBlank = true
+        blankLog.actualWeightSideRaw = nil
+
+        let projection = ProgressProjection.read(
+            sessions: [olderSession, blankSession],
+            snapshots: [snap, blankSnap],
+            sets: sets + [blankLog],
+            schedules: [],
+            rope: [],
+            measurements: [],
+            exercises: [catalog],
+            asOf: now,
+            calendar: calendar
+        )
+
+        let incline = try? XCTUnwrap(projection.performances.first(where: { $0.id == inclineID }))
+        XCTAssertNotNil(incline?.unavailable)
+        XCTAssertEqual(incline?.points.count, 0)
+        XCTAssertEqual(incline?.name, catalog.displayName)
+        XCTAssertEqual(incline?.rawName, "上斜杠铃卧推（原名）")
+        XCTAssertEqual(incline?.artworkExerciseID, inclineID)
+        XCTAssertEqual(incline?.primaryMuscle, "胸部")
+        XCTAssertEqual(incline?.muscleGroups, ["胸部", "手臂"])
+        XCTAssertEqual(incline?.recentSessions.count, 1)
+        XCTAssertEqual(incline?.recentSessions.first?.setCount, 4)
+        XCTAssertEqual(incline?.recentSessions.first?.topSetLabel, "25 kg × 10")
+        XCTAssertEqual(incline?.recentSessions.first?.compactSetsLine, "20×10 · 25×10 · 25×10 · 20×10")
+
+        let blank = try? XCTUnwrap(projection.performances.first(where: { $0.id == blankID }))
+        XCTAssertNotNil(blank?.unavailable)
+        XCTAssertEqual(blank?.primaryMuscle, "其他")
+        XCTAssertEqual(blank?.recentSessions.first?.topSetLabel, "负重未知 × 12")
+        XCTAssertEqual(blank?.recentSessions.first?.compactSetsLine, "未知×12")
+    }
+
+    func testTimeWindowFilteringAndShortDateFormatting() {
+        let ref = calendar.startOfDay(for: now)
+        let bodyDays = (-27...0).map { calendar.date(byAdding: .day, value: $0, to: ref)! }
+        let ev = ProgressEvidence(id: "e", title: "t", detail: "d")
+        let d5 = calendar.date(byAdding: .day, value: -5, to: ref)!
+        let d45 = calendar.date(byAdding: .day, value: -45, to: ref)!
+        let d120 = calendar.date(byAdding: .day, value: -120, to: ref)!
+        let pts = [
+            ProgressProjection.Point(id: UUID(), date: d120, value: 8, evidence: ev),
+            ProgressProjection.Point(id: UUID(), date: d45, value: 10, evidence: ev),
+            ProgressProjection.Point(id: UUID(), date: d5, value: 12, evidence: ev),
+        ]
+        let sess = [d120, d45, d5].map {
+            ProgressProjection.SessionSummary(sessionID: UUID(), date: $0, setCount: 3, topSetLabel: "60 kg × 8", compactSetsLine: "60×8")
+        }
+
+        XCTAssertEqual(ProgressDashboardPresentation.filterPoints(pts, window: .fourWeeks, reference: ref, bodyDays: bodyDays, calendar: calendar).count, 1)
+        XCTAssertEqual(ProgressDashboardPresentation.filterPoints(pts, window: .threeMonths, reference: ref, bodyDays: bodyDays, calendar: calendar).count, 2)
+        XCTAssertEqual(ProgressDashboardPresentation.filterPoints(pts, window: .all, reference: ref, bodyDays: bodyDays, calendar: calendar).count, 3)
+
+        XCTAssertEqual(ProgressDashboardPresentation.filterSessions(sess, window: .fourWeeks, reference: ref, bodyDays: bodyDays, calendar: calendar).count, 1)
+        XCTAssertEqual(ProgressDashboardPresentation.filterSessions(sess, window: .threeMonths, reference: ref, bodyDays: bodyDays, calendar: calendar).count, 2)
+        XCTAssertEqual(ProgressDashboardPresentation.filterSessions(sess, window: .all, reference: ref, bodyDays: bodyDays, calendar: calendar).count, 3)
+
+        XCTAssertEqual(ProgressDashboardPresentation.shortDateWithYearIfNeeded(d5, reference: ref, calendar: calendar), "11/14")
+        XCTAssertEqual(ProgressDashboardPresentation.shortDateWithYearIfNeeded(d120, reference: ref, calendar: calendar), "2026/7/22")
+    }
+
+    func testPerformanceSortingAndMuscleCategorySections() {
+        let ref = calendar.startOfDay(for: now)
+        let cutoff = calendar.date(byAdding: .day, value: -27, to: ref)!
+        let ev = ProgressEvidence(id: "e", title: "t", detail: "d")
+        func pt(_ offset: Int) -> ProgressProjection.Point {
+            ProgressProjection.Point(id: UUID(), date: calendar.date(byAdding: .day, value: offset, to: ref)!, value: 10, evidence: ev)
+        }
+        let multiRecent = ProgressProjection.Performance(
+            id: UUID(), name: "平板卧推", basis: "b", points: [pt(-10), pt(-2)],
+            unavailable: nil, evidence: [], primaryMuscle: "胸部", muscleGroups: ["胸部"],
+            latestDate: calendar.date(byAdding: .day, value: -2, to: ref)
+        )
+        let singleRecent = ProgressProjection.Performance(
+            id: UUID(), name: "哑铃飞鸟", basis: "b", points: [pt(-1)],
+            unavailable: nil, evidence: [], primaryMuscle: "胸部", muscleGroups: ["胸部"],
+            latestDate: calendar.date(byAdding: .day, value: -1, to: ref)
+        )
+        let olderComparable = ProgressProjection.Performance(
+            id: UUID(), name: "双杠臂屈伸", basis: "b", points: [pt(-40), pt(-35)],
+            unavailable: nil, evidence: [], primaryMuscle: "胸部", muscleGroups: ["胸部"],
+            latestDate: calendar.date(byAdding: .day, value: -35, to: ref)
+        )
+        let rawRecent = ProgressProjection.Performance(
+            id: UUID(), name: "史密斯上斜卧推", basis: "b", points: [],
+            unavailable: "侧别未知", evidence: [], primaryMuscle: "胸部", muscleGroups: ["胸部"],
+            latestDate: calendar.date(byAdding: .day, value: -1, to: ref)
+        )
+        let uncategorized = ProgressProjection.Performance(
+            id: UUID(), name: "农夫行走", basis: "b", points: [],
+            unavailable: "器械未知", evidence: [], primaryMuscle: "其他", muscleGroups: ["其他"],
+            latestDate: calendar.date(byAdding: .day, value: -5, to: ref)
+        )
+        let back = ProgressProjection.Performance(
+            id: UUID(), name: "高位下拉", basis: "b", points: [pt(-6)],
+            unavailable: nil, evidence: [], primaryMuscle: "背部", muscleGroups: ["背部"],
+            latestDate: calendar.date(byAdding: .day, value: -6, to: ref)
+        )
+
+        let sorted = ProgressDashboardPresentation.sortedPerformances(
+            [rawRecent, olderComparable, singleRecent, multiRecent],
+            recentCutoff: cutoff
+        )
+        XCTAssertEqual(sorted.map(\.name), ["平板卧推", "哑铃飞鸟", "双杠臂屈伸", "史密斯上斜卧推"])
+
+        let sections = ProgressDashboardPresentation.muscleCategorySections(
+            [uncategorized, back, rawRecent, multiRecent],
+            recentCutoff: cutoff
+        )
+        XCTAssertEqual(sections.map(\.muscle), ["胸部", "背部", "其他"])
+        XCTAssertEqual(sections[0].totalCount, 2)
+        XCTAssertEqual(sections[0].comparableCount, 1)
+        XCTAssertEqual(sections[0].latestExerciseName, "史密斯上斜卧推")
+    }
 }

@@ -36,6 +36,15 @@ enum AppTheme {
     static let skippedAccent = Color(red: 0.796, green: 0.824, blue: 0.851)
     static let outOfMonthText = Color(red: 0.831, green: 0.855, blue: 0.878)
     static let grabberPill = Color(red: 0.863, green: 0.886, blue: 0.910)
+    static let carbonStageHighlight = Color(red: 0.122, green: 0.149, blue: 0.173)
+    static let carbonStageSubtle = Color(red: 0.149, green: 0.173, blue: 0.200)
+    static let carbonStageJoint = Color(red: 0.133, green: 0.153, blue: 0.176)
+    static let carbonStageGradient = RadialGradient(
+        colors: [carbonStageHighlight, ink],
+        center: UnitPoint(x: 0.95, y: 0.0),
+        startRadius: 12,
+        endRadius: 340
+    )
     static let tabBar = background
     static let posterBackground = surface
     static let posterWarmWhite = ink
@@ -1119,7 +1128,24 @@ struct PeakCalendarStrip: View {
     }
 }
 
-/// Authoritative registry of the 6 specialized UI modules exempted from generic public components.
+/// Tactile damped micro-scale feedback for interactive PeakEra 2.0 cards (respects Reduce Motion).
+struct PeakTactileCardButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shouldScale = configuration.isPressed && isEnabled && !reduceMotion
+        configuration.label
+            .scaleEffect(shouldScale ? 0.985 : 1.0)
+            .opacity(!isEnabled ? 0.5 : (configuration.isPressed ? 0.94 : 1.0))
+            .animation(
+                reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.78),
+                value: configuration.isPressed
+            )
+    }
+}
+
+/// Authoritative registry of the 7 specialized UI modules exempted from generic public components.
 enum DesignSystemSpecializedRegistry {
     struct Entry: Identifiable {
         let id: String
@@ -1133,6 +1159,7 @@ enum DesignSystemSpecializedRegistry {
         Entry(id: "TR-06", title: "日程感知调期月历", location: "ScheduleView.swift", reason: "纯白无框周行网格、单一亮绿圆选中态与互换对照卡"),
         Entry(id: "TR-10", title: "互换双列结果卡", location: "ScheduledPlanEditor.swift", reason: "两天并排互换预览与独立日期签布局"),
         Entry(id: "TR-14", title: "进行中训练组表", location: "ActiveWorkoutView.swift", reason: "健身房高频大触控完成圈、快速加减组与计时条"),
+        Entry(id: "PR-01", title: "进展动能数据舞台", location: "ProgressDashboard.swift / ProgressMuscleFigure.swift", reason: "单屏至多 1 张哑光碳黑 #111518 舞台卡，承载暗房 3 阶极光亮绿肌群热力图与体重趋势曲线（REQ-20261206-202339）"),
         Entry(id: "ART", title: "动作精确图示", location: "ExerciseArtworkView.swift", reason: "按 UUID + 完整原名精确绑定离线插图资源"),
         Entry(id: "MAP", title: "300×600 解剖肌群图", location: "MuscleSelectionView.swift", reason: "矢量解剖路径同步承担渲染与点击命中判定")
     ]

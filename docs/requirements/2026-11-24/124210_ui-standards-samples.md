@@ -20,7 +20,7 @@
 
 ## 目标
 
-- 确立 [渐强 UI 规范](../../design/渐强%20UI%20规范.md) 和 [渐强页面清单](../../design/渐强%20UI%20页面清单.md)。为每个自有页面、独立弹层和关键步骤登记入口、适用布局和验收状态。
+- 确立 [PeakEra UI 规范](../../design/PeakEra%20UI%20规范.md) 和 [渐强页面清单](../../design/PeakEra%20UI%20页面清单.md)。为每个自有页面、独立弹层和关键步骤登记入口、适用布局和验收状态。
 - 在 App 的正常业务入口实现互换选择及确认、查看计划及进行中训练两组样板。提供 iPhone 17 模拟器原生截图供本人审核。
 - 样板经本人确认后，按同一清单推进其余页面并验收。
 
@@ -61,7 +61,7 @@
 
 | 需求／验收 ID | 代码或文档 | 测试 | 状态 |
 |---|---|---|---|
-| AC-01 | [UI 规范](../../design/渐强%20UI%20规范.md)、[页面清单](../../design/渐强%20UI%20页面清单.md) | 链接、页面 ID 和样板映射核对 | 本地已验证 |
+| AC-01 | [UI 规范](../../design/PeakEra%20UI%20规范.md)、[页面清单](../../design/PeakEra%20UI%20页面清单.md) | 链接、页面 ID 和样板映射核对 | 本地已验证 |
 | AC-02、AC-03 | `TrainingPlanDateSwapSheet` | `EditableTrainingPlanUITests` 定向互换路径 | 本地已验证 |
 | AC-04、AC-05 | 查看计划、进行中训练、共用训练组表 | 原生截图、已有计划及实练回归 | 本地已验证 |
 | AC-06 | 两条样板的截图 | 本人视觉确认 | 两组原生样板已验收 |
@@ -70,7 +70,7 @@
 
 | AC ID／层级 | 预期结果 | 实际结果 | 状态 | 证据 |
 |---|---|---|---|---|
-| AC-01／静态 | UI 规范与页面清单可核验 | 117 条唯一条目。三项样板映射及相关文档链接通过。 | PASS | [页面清单](../../design/渐强%20UI%20页面清单.md) |
+| AC-01／静态 | UI 规范与页面清单可核验 | 117 条唯一条目。三项样板映射及相关文档链接通过。 | PASS | [页面清单](../../design/PeakEra%20UI%20页面清单.md) |
 | AC-02、AC-03／模拟器 | 两步互换、取消、重新选择和日期守恒 | iPhone 17 上普通与最大辅助字号通过。最大字号滚动后最后日期完整露出，底部确认可达。同日第三堂仍在。 | PASS | [互换截图与用例](/Users/edward/.codex/visualizations/2026/11/24/01a20bca-276a-72b2-801c-87fff7ad9dd1/ui-sample-verification.json) |
 | AC-04、AC-05／模拟器 | 计划只读、实练录入与键盘回归 | 同一双滑轮低位划船原生截图、处方范围与实际分离、剩余目标保存、键盘和底栏恢复通过。 | PASS | [训练截图与用例](/Users/edward/.codex/visualizations/2026/11/24/01a20bca-276a-72b2-801c-87fff7ad9dd1/ui-sample-verification.json) |
 | AC-02／更窄屏幕 | 布局和主操作可达 | iPhone SE（第 3 代）最大辅助字号下，互换两步和同日第三堂课保留通过。 | PASS | [窄屏原生截图](/Users/edward/.codex/visualizations/2026/11/24/01a20bca-276a-72b2-801c-87fff7ad9dd1/ui-rollout-native/swap-confirm-narrow-large.png) |
@@ -121,7 +121,7 @@
 - 已按清单落地首轮改动并在隔离模拟器验证。首轮 14 项通过。补测四项通过，一项复现周期记录选日卡住。调整为所选日期详情显示在日历上方后，最后四项通过。补齐改期日期的辅助功能标识后，普通字号改期和撤销复跑通过。 [首轮](/private/tmp/xfit-ui-rollout.CPbMQe/Rollout-Verified.xcresult) · [补测](/private/tmp/xfit-ui-rollout.CPbMQe/Rollout-Additional.xcresult) · [最后核对](/private/tmp/xfit-ui-rollout.CPbMQe/Rollout-FinalChecks.xcresult) · [改期复跑](/private/tmp/xfit-ui-rollout.CPbMQe/Rollout-Reschedule.xcresult)
 - 共用主按钮覆盖当天训练编排、历史训练导入、快速记录体重、备餐喝水、食谱、备餐分享、周复盘、备份及动作审核。下次计划可以明确取消选日，选定才更新草案日期。
 - 下次计划日期入口上移到草案摘要下方，选日取消及草案日期回读通过。「训练管理」在窄屏滚动卡住后改用普通纵向布局，复跑能进入动作库并取消新建。窄屏最大字号下核对了训练日程、食谱、互换和设置入口。全轮 35 条定向 UI 用例通过，覆盖清单中的 62 个入口或状态。 [常规路径](/private/tmp/xfit-ui-rollout.CPbMQe/Rollout-SecondaryStandard.xcresult) · [窄屏路径](/private/tmp/xfit-ui-rollout.CPbMQe/Rollout-SecondaryNarrow.xcresult) · [常规复跑](/private/tmp/xfit-ui-rollout.CPbMQe/Rollout-SecondaryFinalStandard.xcresult) · [窄屏复跑](/private/tmp/xfit-ui-rollout.CPbMQe/Rollout-SecondaryFinalNarrow.xcresult)
-- 逐项状态和涉及样板的原生证据见 [页面清单](../../design/渐强%20UI%20页面清单.md)。真机专属权限、系统交互与未走到的分支仍待逐页验收。
+- 逐项状态和涉及样板的原生证据见 [页面清单](../../design/PeakEra%20UI%20页面清单.md)。真机专属权限、系统交互与未走到的分支仍待逐页验收。
 
 ## 2026-11-24 单机真机覆盖安装
 

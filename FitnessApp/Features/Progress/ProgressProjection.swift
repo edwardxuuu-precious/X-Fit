@@ -38,6 +38,14 @@ struct ProgressProjection {
         let evidence: ProgressEvidence
         var observedAt: Date? = nil
     }
+    struct SessionSummary: Identifiable {
+        let sessionID: UUID
+        let date: Date
+        let setCount: Int
+        let topSetLabel: String
+        let compactSetsLine: String
+        var id: UUID { sessionID }
+    }
     struct Performance: Identifiable {
         let id: UUID
         let name: String
@@ -45,6 +53,12 @@ struct ProgressProjection {
         let points: [Point]
         let unavailable: String?
         let evidence: [ProgressEvidence]
+        var rawName: String = ""
+        var artworkExerciseID: UUID? = nil
+        var primaryMuscle: String = "其他"
+        var muscleGroups: [String] = ["其他"]
+        var latestDate: Date? = nil
+        var recentSessions: [SessionSummary] = []
         var change: Double? { points.count > 1 ? points.last!.value - points.first!.value : nil }
     }
     struct WeightWindow {
@@ -320,7 +334,28 @@ struct ProgressProjection {
             let latestSessionLogs = ordered.filter { $0.sessionID == latestSessionID && $0.reductionOrder == nil }
             let first = latestSessionLogs.first
             let item = first.flatMap { snapshotByID[$0.sessionExerciseID] } ?? latestItem
-            let displayName = resolvedCatalog[exerciseID]?.displayName ?? item.displayName
+            let catalogExercise = resolvedCatalog[exerciseID]
+            let displayName = catalogExercise?.displayName ?? item.displayName
+            let rawName = catalogExercise?.name ?? item.exerciseName
+            let artworkID = catalogExercise?.id ?? item.exerciseID
+            let muscleSource: String = {
+                if let catMuscle = catalogExercise?.muscleGroup.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !catMuscle.isEmpty {
+                    return catMuscle
+                }
+                return item.muscleGroup
+            }()
+            let mappedSet = MuscleCoverageService.groups(in: muscleSource)
+            let orderedMuscles = MuscleCoverageService.groups.filter { mappedSet.contains($0) }
+            let resolvedMuscles = orderedMuscles.isEmpty ? ["其他"] : orderedMuscles
+            let primaryMuscle = resolvedMuscles[0]
+            let recentSessions = Self.buildSessionSummaries(
+                orderedLogs: ordered,
+                completedByID: completedByID,
+                snapshotByID: snapshotByID,
+                dayOf: day
+            )
+            let latestDate = recentSessions.last?.date ?? day(completedByID[latestSessionID]!)
             let reason = first.map { comparisonReason($0, snapshot: item, normalizedEquipment: normalizedEquipmentBySnapshotID[item.id]) } ?? "最新训练没有常规工作组"
             guard let first, reason == nil, let equipment = normalizedEquipmentBySnapshotID[item.id] else {
                 var sources = first.map { [evidence($0)] } ?? ordered.filter { $0.sessionID == latestSessionID }.map { evidence($0) }
@@ -328,8 +363,20 @@ struct ProgressProjection {
                     sources = [ProgressEvidence(id: latestItem.id.uuidString, title: displayName,
                         detail: "最新已完成场次没有实际常规工作组。\n动作快照 ID \(latestItem.id.uuidString)", sessionID: latestSessionID)]
                 }
-                return Performance(id: exerciseID, name: displayName, basis: "第 1 常规工作组", points: [], unavailable: reason,
-                    evidence: sources)
+                return Performance(
+                    id: exerciseID,
+                    name: displayName,
+                    basis: "第 1 常规工作组",
+                    points: [],
+                    unavailable: reason,
+                    evidence: sources,
+                    rawName: rawName,
+                    artworkExerciseID: artworkID,
+                    primaryMuscle: primaryMuscle,
+                    muscleGroups: resolvedMuscles,
+                    latestDate: latestDate,
+                    recentSessions: recentSessions
+                )
             }
             let points: [Point] = Dictionary(grouping: ordered.filter { $0.reductionOrder == nil }, by: \.sessionID).values.compactMap { rows -> Point? in
                 guard let log = rows.first, let snapshot = snapshotByID[log.sessionExerciseID],
@@ -350,8 +397,20 @@ struct ProgressProjection {
                 : "\(TrainingFormatters.weight(first.actualWeight)) \(item.volumeUnit.symbol)"
             let basis = loadLabel + " · " + equipment + " · 第 1 常规组\n重量" + weightSide + "／次数" + repsSide
             let sources: [ProgressEvidence] = points.map { $0.evidence }
-            return Performance(id: exerciseID, name: displayName, basis: basis,
-                points: points, unavailable: nil, evidence: sources)
+            return Performance(
+                id: exerciseID,
+                name: displayName,
+                basis: basis,
+                points: points,
+                unavailable: nil,
+                evidence: sources,
+                rawName: rawName,
+                artworkExerciseID: artworkID,
+                primaryMuscle: primaryMuscle,
+                muscleGroups: resolvedMuscles,
+                latestDate: latestDate,
+                recentSessions: recentSessions
+            )
         }.sorted { $0.name == $1.name ? $0.id.uuidString < $1.id.uuidString : $0.name < $1.name }
         let representatives = BodyMeasurementService.dailyRepresentativeWeights(from: measurements.filter { $0.date <= asOf }, calendar: calendar)
         let measurementByID = Dictionary(uniqueKeysWithValues: unique(measurements, id: \.id).map { ($0.id, $0) })
@@ -400,6 +459,79 @@ struct ProgressProjection {
         guard !log.isActualWeightBlank, log.actualWeight.isFinite, log.actualWeight >= 0, log.actualReps > 0 else { return "最新记录缺少有效实际负重或次数" }
         return nil
     }
+    private static func buildSessionSummaries(
+        orderedLogs: [SetLog],
+        completedByID: [UUID: WorkoutSession],
+        snapshotByID: [UUID: SessionExercise],
+        dayOf: (WorkoutSession) -> Date
+    ) -> [SessionSummary] {
+        let grouped = Dictionary(grouping: orderedLogs, by: \.sessionID)
+        let sortedSessionIDs = grouped.keys.sorted { lhs, rhs in
+            let lDate = completedByID[lhs]?.startedAt ?? .distantPast
+            let rDate = completedByID[rhs]?.startedAt ?? .distantPast
+            return lDate == rDate ? lhs.uuidString < rhs.uuidString : lDate < rDate
+        }
+        return sortedSessionIDs.compactMap { sessionID -> SessionSummary? in
+            guard let session = completedByID[sessionID],
+                  let logs = grouped[sessionID], !logs.isEmpty else { return nil }
+            let sortedLogs = logs.sorted { lhs, rhs in
+                if lhs.setNumber != rhs.setNumber { return lhs.setNumber < rhs.setNumber }
+                let lr = lhs.reductionOrder ?? 0
+                let rr = rhs.reductionOrder ?? 0
+                return lr == rr ? lhs.id.uuidString < rhs.id.uuidString : lr < rr
+            }
+            let unit = sortedLogs.first.flatMap { snapshotByID[$0.sessionExerciseID]?.volumeUnit } ?? .kilogram
+            let topLabel: String
+            let tokens: [String]
+            if unit.recordsSingleAmount {
+                let top = sortedLogs.max { $0.actualReps < $1.actualReps } ?? sortedLogs[0]
+                topLabel = "\(top.actualReps) \(unit.symbol)"
+                tokens = sortedLogs.prefix(6).map { "\($0.actualReps)\(unit.symbol)" }
+            } else if unit == .bodyweight {
+                let top = sortedLogs.max {
+                    let lw = $0.isActualWeightBlank ? 0 : $0.actualWeight
+                    let rw = $1.isActualWeightBlank ? 0 : $1.actualWeight
+                    return lw == rw ? $0.actualReps < $1.actualReps : lw < rw
+                } ?? sortedLogs[0]
+                if top.isActualWeightBlank || top.actualWeight <= 0 {
+                    topLabel = "自重 × \(top.actualReps)"
+                } else {
+                    topLabel = "自重 \(TrainingFormatters.weight(top.actualWeight)) kg × \(top.actualReps)"
+                }
+                tokens = sortedLogs.prefix(6).map { log in
+                    if log.isActualWeightBlank || log.actualWeight <= 0 {
+                        return "自重×\(log.actualReps)"
+                    }
+                    return "\(TrainingFormatters.weight(log.actualWeight))×\(log.actualReps)"
+                }
+            } else {
+                let weighted = sortedLogs.filter { !$0.isActualWeightBlank && $0.actualWeight.isFinite }
+                let top = weighted.max {
+                    $0.actualWeight == $1.actualWeight ? $0.actualReps < $1.actualReps : $0.actualWeight < $1.actualWeight
+                } ?? sortedLogs[0]
+                if top.isActualWeightBlank || !top.actualWeight.isFinite {
+                    topLabel = "负重未知 × \(top.actualReps)"
+                } else {
+                    topLabel = "\(TrainingFormatters.weight(top.actualWeight)) \(unit.symbol) × \(top.actualReps)"
+                }
+                tokens = sortedLogs.prefix(6).map { log in
+                    if log.isActualWeightBlank || !log.actualWeight.isFinite {
+                        return "未知×\(log.actualReps)"
+                    }
+                    return "\(TrainingFormatters.weight(log.actualWeight))×\(log.actualReps)"
+                }
+            }
+            let suffix = sortedLogs.count > 6 ? " …" : ""
+            return SessionSummary(
+                sessionID: sessionID,
+                date: dayOf(session),
+                setCount: sortedLogs.count,
+                topSetLabel: topLabel,
+                compactSetsLine: tokens.joined(separator: " · ") + suffix
+            )
+        }
+    }
+
     static func durationLabel(_ seconds: Double) -> String {
         let value = Int(seconds)
         return value % 60 == 0 ? "\(value / 60) 分钟" : "\(value / 60) 分 \(value % 60) 秒"

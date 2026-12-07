@@ -1995,3 +1995,135 @@ final class RegressionFixTests: XCTestCase {
         XCTAssertEqual(TrainingScheduleDate.localDay(bikeAlreadyDone, timeZone: shanghai), "2026-12-01", "已完成的单车不应被迁移顺延")
     }
 }
+
+final class ProfileArchivePresentationTests: XCTestCase {
+    @MainActor
+    func testEmptyArchiveShowsHonestPlaceholdersAndZeroHeatmap() throws {
+        let shanghai = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = shanghai
+        let asOf = try XCTUnwrap(TrainingLocalDate.date("2026-12-07", timeZone: shanghai))
+
+        let model = ProfileArchivePresentation.make(
+            sessions: [],
+            sets: [],
+            schedules: [],
+            rope: [],
+            measurements: [],
+            exercises: [],
+            templates: [],
+            preference: nil,
+            appVersion: "0.5.0",
+            asOf: asOf,
+            calendar: cal
+        )
+
+        XCTAssertEqual(model.splitTitle, "尚待确认")
+        XCTAssertNil(model.frequencyBadge)
+        XCTAssertEqual(model.sinceLabel, "尚未开练")
+        XCTAssertEqual(model.completedSessionCount, 0)
+        XCTAssertEqual(model.completedWorkingSetCount, 0)
+        XCTAssertEqual(model.activeWeekCount, 0)
+        XCTAssertEqual(model.heatmapWeeks.count, 16)
+        XCTAssertTrue(model.heatmapWeeks.allSatisfy { $0.count == 7 && $0.allSatisfy { $0 == 0 } })
+        XCTAssertEqual(model.heatmapSessionCount, 0)
+        XCTAssertEqual(model.heatmapDoubleDayCount, 0)
+        XCTAssertEqual(model.latestCompletedValue, "暂无")
+        XCTAssertEqual(model.historySubtitle, "尚无训练记录")
+        XCTAssertFalse(model.hasCompletedHistory)
+        XCTAssertEqual(model.latestWeightValue, "暂无")
+        XCTAssertEqual(model.bodySubtitle, "尚无测量记录")
+        XCTAssertEqual(model.nextScheduleSubtitle, "暂无待练安排")
+        XCTAssertEqual(model.upcomingScheduleTrailing, "查看")
+        XCTAssertEqual(model.catalogTrailing, "0 动作")
+        XCTAssertEqual(model.preferenceTrailing, "查看")
+    }
+
+    @MainActor
+    func testArchiveCountsDeduplicatesFiltersAndDetectsDoubleSessionDay() throws {
+        let shanghai = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = shanghai
+        let asOf = try XCTUnwrap(TrainingLocalDate.date("2026-12-06", timeZone: shanghai))
+
+        func session(day: String, status: WorkoutSessionStatus = .completed, id: UUID = UUID()) throws -> WorkoutSession {
+            let d = try XCTUnwrap(TrainingLocalDate.date(day, timeZone: shanghai))
+            let s = WorkoutSession(id: id, templateName: "测试课", plannedDate: d, startedAt: d, completedAt: d, status: status)
+            s.trainingLocalDay = day
+            s.trainingTimeZoneIdentifier = shanghai.identifier
+            return s
+        }
+
+        let oldJuly = try session(day: "2026-07-01")
+        let nov16A = try session(day: "2026-11-16")
+        let nov16B = try session(day: "2026-11-16")
+        let dec04ID = UUID()
+        let dec04 = try session(day: "2026-12-04", id: dec04ID)
+        let dec04Dup = try session(day: "2026-12-04", id: dec04ID)
+        let discarded = try session(day: "2026-12-05", status: .discarded)
+        let future = try session(day: "2026-12-08", status: .completed)
+
+        let exID = UUID()
+        let seID = UUID()
+        let validSet = SetLog(sessionID: dec04.id, sessionExerciseID: seID, exerciseID: exID, setNumber: 1, targetWeight: 60, targetReps: 10, actualWeight: 60, actualReps: 10, isWarmup: false, isCompleted: true)
+        let warmupSet = SetLog(sessionID: dec04.id, sessionExerciseID: seID, exerciseID: exID, setNumber: 0, targetWeight: 20, targetReps: 12, actualWeight: 20, actualReps: 12, isWarmup: true, isCompleted: true)
+        let incompleteSet = SetLog(sessionID: dec04.id, sessionExerciseID: seID, exerciseID: exID, setNumber: 2, targetWeight: 60, targetReps: 10, actualWeight: 60, actualReps: 10, isWarmup: false, isCompleted: false)
+        let discardedSet = SetLog(sessionID: discarded.id, sessionExerciseID: seID, exerciseID: exID, setNumber: 1, targetWeight: 60, targetReps: 10, actualWeight: 60, actualReps: 10, isWarmup: false, isCompleted: true)
+
+        let pastPlan = ScheduledWorkout(templateID: UUID(), templateName: "过期未练", plannedDate: try XCTUnwrap(TrainingLocalDate.date("2026-11-20", timeZone: shanghai)), status: .planned)
+        pastPlan.plannedLocalDay = "2026-11-20"
+        let nextPlan = ScheduledWorkout(templateID: UUID(), templateName: "下肢前链＋小腿＋核心 · 32组", plannedDate: try XCTUnwrap(TrainingLocalDate.date("2026-12-07", timeZone: shanghai)), status: .planned)
+        nextPlan.plannedLocalDay = "2026-12-07"
+        let laterPlan = ScheduledWorkout(templateID: UUID(), templateName: "室内单车骑行 · 30分钟", plannedDate: try XCTUnwrap(TrainingLocalDate.date("2026-12-08", timeZone: shanghai)), status: .planned)
+        laterPlan.plannedLocalDay = "2026-12-08"
+
+        let activeEx = Exercise(name: "深蹲", muscleGroup: "腿部", equipment: "杠铃", isArchived: false)
+        let archivedEx = Exercise(name: "旧动作", muscleGroup: "腿部", equipment: "杠铃", isArchived: true)
+        let tpl = WorkoutTemplate(name: "下肢 A", weekday: 1)
+
+        let olderWeight = BodyMeasurement(date: try XCTUnwrap(TrainingLocalDate.date("2026-09-23", timeZone: shanghai)), weightKg: 87.4)
+        let newerWaistOnly = BodyMeasurement(date: try XCTUnwrap(TrainingLocalDate.date("2026-10-01", timeZone: shanghai)), weightKg: nil, waistCm: 84.0)
+
+        let model = ProfileArchivePresentation.make(
+            sessions: [oldJuly, nov16A, nov16B, dec04, dec04Dup, discarded, future],
+            sets: [validSet, validSet, warmupSet, incompleteSet, discardedSet],
+            schedules: [pastPlan, laterPlan, nextPlan],
+            rope: [],
+            measurements: [olderWeight, newerWaistOnly],
+            exercises: [activeEx, archivedEx],
+            templates: [tpl],
+            preference: nil,
+            appVersion: "0.5.0",
+            asOf: asOf,
+            calendar: cal
+        )
+
+        XCTAssertEqual(model.sinceLabel, "2026年7月至今")
+        XCTAssertEqual(model.completedSessionCount, 4)
+        XCTAssertEqual(model.completedWorkingSetCount, 1)
+        XCTAssertEqual(model.activeWeekCount, 3)
+        XCTAssertEqual(model.heatmapSessionCount, 3, "7 月记录在 16 周窗口之外，不应计入热力图总数")
+        XCTAssertEqual(model.heatmapDoubleDayCount, 1, "2026-11-16 两场训练应记为 1 个双场日")
+        XCTAssertEqual(model.latestCompletedValue, "12/4")
+        XCTAssertEqual(model.latestWeightValue, "87.4")
+        XCTAssertEqual(model.bodySubtitle, "2026/9/23 · 2 条")
+        XCTAssertEqual(model.upcomingScheduleTrailing, "2 场待练")
+        XCTAssertEqual(model.nextScheduleSubtitle, "下次 12/7 · 下肢前链＋小腿＋核心")
+        XCTAssertEqual(model.catalogTrailing, "1 动作")
+        XCTAssertEqual(model.catalogSubtitle, "1 个模板 · 个人动作库")
+    }
+
+    func testPreferenceTopicCountsSortDescendingAndOmitEmptyTopics() {
+        let rules = [
+            "常规动作四个有效工作组",
+            "主要复合动作每组增加重量 5 kg",
+            "小肌群重量递增 2.5 kg",
+            "肩部不适时暂停推举并观察恢复",
+            "未知自定义约束原文",
+            "未知自定义约束原文"
+        ]
+        let counts = TrainingPreferenceTopic.orderedTopicCounts(for: rules)
+        XCTAssertEqual(counts.map(\.topic), [.strength, .other, .recovery])
+        XCTAssertEqual(counts.map(\.count), [3, 2, 1])
+    }
+}

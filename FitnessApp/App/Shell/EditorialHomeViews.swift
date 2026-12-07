@@ -3408,96 +3408,1232 @@ private struct EditorialProgressQueryHost: View {
     }
 }
 
+struct ProfileArchiveMonthTick: Equatable, Identifiable {
+    let id: Int
+    let column: Int
+    let label: String
+}
+
+struct ProfileArchivePresentation: Equatable {
+    let splitTitle: String
+    let frequencyBadge: String?
+    let sinceLabel: String
+    let completedSessionCount: Int
+    let completedWorkingSetCount: Int
+    let activeWeekCount: Int
+    let heatmapWeeks: [[Int]]
+    let heatmapSessionCount: Int
+    let heatmapDoubleDayCount: Int
+    let heatmapMonthTicks: [ProfileArchiveMonthTick]
+    let latestCompletedValue: String
+    let latestCompletedUnit: String
+    let historySubtitle: String
+    let hasCompletedHistory: Bool
+    let latestWeightValue: String
+    let latestWeightUnit: String
+    let bodySubtitle: String
+    let nextScheduleSubtitle: String
+    let upcomingScheduleTrailing: String
+    let catalogSubtitle: String
+    let catalogTrailing: String
+    let preferenceSubtitle: String
+    let preferenceTrailing: String
+    let appVersion: String
+
+    @MainActor
+    static func make(
+        sessions: [WorkoutSession],
+        sets: [SetLog],
+        schedules: [ScheduledWorkout],
+        rope: [JumpRopeEntry],
+        measurements: [BodyMeasurement],
+        exercises: [Exercise],
+        templates: [WorkoutTemplate],
+        preference: TrainingPreferenceRevision?,
+        appVersion: String,
+        asOf: Date = .now,
+        calendar inputCalendar: Calendar = .current
+    ) -> Self {
+        var calendar = inputCalendar
+        calendar.firstWeekday = 2
+        calendar.minimumDaysInFirstWeek = 4
+        let today = calendar.startOfDay(for: asOf)
+        let todayKey = TrainingLocalDate.key(today, timeZone: calendar.timeZone)
+        let currentYear = calendar.component(.year, from: today)
+
+        let uniqueSessions = deduplicated(sessions, id: \.id)
+        let uniquePlans = deduplicated(schedules, id: \.id)
+        let uniqueSets = deduplicated(sets, id: \.id)
+        let uniqueRope = deduplicated(rope, id: \.id)
+        let uniqueMeasurements = deduplicated(measurements, id: \.id)
+        let uniqueExercises = deduplicated(exercises, id: \.id)
+        let uniqueTemplates = deduplicated(templates, id: \.id)
+
+        let planByID = Dictionary(uniqueKeysWithValues: uniquePlans.map { ($0.id, $0) })
+
+        var completedDayByID: [UUID: Date] = [:]
+        var countByDayKey: [String: Int] = [:]
+        var activeWeekKeys = Set<String>()
+        var earliestDate: Date?
+        var latestDate: Date?
+
+        for session in uniqueSessions where session.status == .completed {
+            let key = TrainingHistoryDate.localDay(
+                session,
+                schedule: session.scheduledWorkoutID.flatMap { planByID[$0] },
+                timeZone: calendar.timeZone
+            )
+            let resolvedDate = calendar.startOfDay(
+                for: TrainingLocalDate.date(key, timeZone: calendar.timeZone) ?? session.plannedDate
+            )
+            guard resolvedDate <= today else { continue }
+            completedDayByID[session.id] = resolvedDate
+            countByDayKey[key, default: 0] += 1
+            let isoYear = calendar.component(.yearForWeekOfYear, from: resolvedDate)
+            let isoWeek = calendar.component(.weekOfYear, from: resolvedDate)
+            activeWeekKeys.insert("\(isoYear)-W\(isoWeek)")
+            if earliestDate == nil || resolvedDate < earliestDate! { earliestDate = resolvedDate }
+            if latestDate == nil || resolvedDate > latestDate! { latestDate = resolvedDate }
+        }
+
+        let workingSetCount = uniqueSets.reduce(into: 0) { total, log in
+            if log.isCompleted, !log.isWarmup, completedDayByID[log.sessionID] != nil {
+                total += 1
+            }
+        }
+
+        let weekCount = 16
+        let currentWeekMonday = calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today
+        let startMonday = calendar.date(byAdding: .day, value: -(weekCount - 1) * 7, to: currentWeekMonday) ?? today
+
+        var heatmapWeeks: [[Int]] = []
+        heatmapWeeks.reserveCapacity(weekCount)
+        var heatmapTotal = 0
+        var doubleDays = 0
+
+        for col in 0..<weekCount {
+            var weekValues: [Int] = []
+            weekValues.reserveCapacity(7)
+            for row in 0..<7 {
+                let offset = col * 7 + row
+                let cellDate = calendar.date(byAdding: .day, value: offset, to: startMonday) ?? startMonday
+                if cellDate > today {
+                    weekValues.append(0)
+                } else {
+                    let key = TrainingLocalDate.key(cellDate, timeZone: calendar.timeZone)
+                    let value = countByDayKey[key, default: 0]
+                    weekValues.append(value)
+                    heatmapTotal += value
+                    if value >= 2 { doubleDays += 1 }
+                }
+            }
+            heatmapWeeks.append(weekValues)
+        }
+
+        let monthTicks = buildMonthTicks(startMonday: startMonday, weekCount: weekCount, calendar: calendar)
+
+        let sinceLabel: String
+        if let earliestDate {
+            let y = calendar.component(.year, from: earliestDate)
+            let m = calendar.component(.month, from: earliestDate)
+            sinceLabel = "\(y)年\(m)月至今"
+        } else {
+            sinceLabel = "尚未开练"
+        }
+
+        let latestCompletedValue: String
+        let latestCompletedUnit: String
+        if let latestDate {
+            let y = calendar.component(.year, from: latestDate)
+            let m = calendar.component(.month, from: latestDate)
+            let d = calendar.component(.day, from: latestDate)
+            latestCompletedValue = y == currentYear ? "\(m)/\(d)" : "\(y)/\(m)/\(d)"
+            latestCompletedUnit = "最近"
+        } else {
+            latestCompletedValue = "暂无"
+            latestCompletedUnit = ""
+        }
+
+        let ropeCount = uniqueRope.count
+        let historySubtitle: String
+        if ropeCount > 0 {
+            historySubtitle = "含 \(ropeCount) 次跳绳记录"
+        } else if !completedDayByID.isEmpty {
+            historySubtitle = "共 \(completedDayByID.count) 场记录"
+        } else {
+            historySubtitle = "尚无训练记录"
+        }
+
+        let measurementCount = uniqueMeasurements.count
+        let latestWeight = uniqueMeasurements
+            .filter { $0.weightKg != nil }
+            .max { lhs, rhs in
+                if lhs.date != rhs.date { return lhs.date < rhs.date }
+                return lhs.updatedAt < rhs.updatedAt
+            }
+
+        let latestWeightValue: String
+        let latestWeightUnit: String
+        let bodySubtitle: String
+        if let latestWeight, let kg = latestWeight.weightKg {
+            let y = calendar.component(.year, from: latestWeight.date)
+            let m = calendar.component(.month, from: latestWeight.date)
+            let d = calendar.component(.day, from: latestWeight.date)
+            latestWeightValue = TrainingFormatters.weight(kg)
+            latestWeightUnit = "kg"
+            bodySubtitle = "\(y)/\(m)/\(d) · \(measurementCount) 条"
+        } else {
+            latestWeightValue = "暂无"
+            latestWeightUnit = ""
+            bodySubtitle = measurementCount > 0 ? "共 \(measurementCount) 条记录" : "尚无测量记录"
+        }
+
+        let superseded = ConfirmedDailyTrainingPlanService.supersededScheduleIDs(in: uniquePlans)
+        let upcomingPlans = uniquePlans
+            .compactMap { plan -> (dayKey: String, plan: ScheduledWorkout)? in
+                guard plan.status == .planned, !superseded.contains(plan.id) else { return nil }
+                let dayKey = TrainingScheduleDate.localDay(plan, timeZone: calendar.timeZone)
+                guard dayKey >= todayKey else { return nil }
+                return (dayKey, plan)
+            }
+            .sorted { lhs, rhs in
+                if lhs.dayKey != rhs.dayKey { return lhs.dayKey < rhs.dayKey }
+                if lhs.plan.plannedDate != rhs.plan.plannedDate { return lhs.plan.plannedDate < rhs.plan.plannedDate }
+                return lhs.plan.createdAt < rhs.plan.createdAt
+            }
+
+        let nextScheduleSubtitle: String
+        let upcomingScheduleTrailing: String
+        if let first = upcomingPlans.first {
+            let title = TrainingWorkoutPresentation.title(first.plan.templateName)
+            let dateDate = TrainingLocalDate.date(first.dayKey, timeZone: calendar.timeZone) ?? first.plan.plannedDate
+            let m = calendar.component(.month, from: dateDate)
+            let d = calendar.component(.day, from: dateDate)
+            let prefix = first.dayKey == todayKey ? "今日" : "下次"
+            nextScheduleSubtitle = "\(prefix) \(m)/\(d) · \(title)"
+            upcomingScheduleTrailing = "\(upcomingPlans.count) 场待练"
+        } else {
+            nextScheduleSubtitle = "暂无待练安排"
+            upcomingScheduleTrailing = "查看"
+        }
+
+        let activeExerciseCount = uniqueExercises.filter { !$0.isArchived }.count
+        let templateCount = uniqueTemplates.count
+
+        let snapshot = preference?.snapshot
+        let splitTitle = snapshot?.splitStyle.title ?? "尚待确认"
+        let frequencyBadge: String?
+        let preferenceSubtitle: String
+        let preferenceTrailing: String
+        if let preference, let snapshot {
+            let cardioTotal = snapshot.totalCardioSessionsPerWeek
+                ?? (snapshot.jumpRopeSessionsPerWeek + snapshot.zone2SessionsPerWeek)
+            if cardioTotal > 0 {
+                frequencyBadge = "\(snapshot.strengthDaysPerWeek) 力量 · \(cardioTotal) 有氧 / 周"
+            } else {
+                frequencyBadge = "\(snapshot.strengthDaysPerWeek) 力量 / 周"
+            }
+            preferenceSubtitle = "\(preference.revisionCode) · \(snapshot.sessionMinutesLower)–\(snapshot.sessionMinutesUpper) 分钟"
+            preferenceTrailing = "\(snapshot.constraints.count) 条规则"
+        } else {
+            frequencyBadge = nil
+            preferenceSubtitle = "查看当前编排偏好"
+            preferenceTrailing = "查看"
+        }
+
+        return Self(
+            splitTitle: splitTitle,
+            frequencyBadge: frequencyBadge,
+            sinceLabel: sinceLabel,
+            completedSessionCount: completedDayByID.count,
+            completedWorkingSetCount: workingSetCount,
+            activeWeekCount: activeWeekKeys.count,
+            heatmapWeeks: heatmapWeeks,
+            heatmapSessionCount: heatmapTotal,
+            heatmapDoubleDayCount: doubleDays,
+            heatmapMonthTicks: monthTicks,
+            latestCompletedValue: latestCompletedValue,
+            latestCompletedUnit: latestCompletedUnit,
+            historySubtitle: historySubtitle,
+            hasCompletedHistory: !completedDayByID.isEmpty,
+            latestWeightValue: latestWeightValue,
+            latestWeightUnit: latestWeightUnit,
+            bodySubtitle: bodySubtitle,
+            nextScheduleSubtitle: nextScheduleSubtitle,
+            upcomingScheduleTrailing: upcomingScheduleTrailing,
+            catalogSubtitle: "\(templateCount) 个模板 · 个人动作库",
+            catalogTrailing: "\(activeExerciseCount) 动作",
+            preferenceSubtitle: preferenceSubtitle,
+            preferenceTrailing: preferenceTrailing,
+            appVersion: appVersion
+        )
+    }
+
+    private static func deduplicated<T>(_ items: [T], id: (T) -> UUID) -> [T] {
+        var seen = Set<UUID>()
+        seen.reserveCapacity(items.count)
+        return items.filter { seen.insert(id($0)).inserted }
+    }
+
+    private static func buildMonthTicks(
+        startMonday: Date,
+        weekCount: Int,
+        calendar: Calendar
+    ) -> [ProfileArchiveMonthTick] {
+        var ticks: [ProfileArchiveMonthTick] = []
+        let firstMonth = calendar.component(.month, from: startMonday)
+        ticks.append(ProfileArchiveMonthTick(id: 0, column: 0, label: "\(firstMonth)月"))
+        var lastMonth = firstMonth
+
+        for col in 0..<weekCount {
+            let weekStart = calendar.date(byAdding: .day, value: col * 7, to: startMonday) ?? startMonday
+            for dayOffset in 0..<7 {
+                let d = calendar.date(byAdding: .day, value: dayOffset, to: weekStart) ?? weekStart
+                let m = calendar.component(.month, from: d)
+                if m != lastMonth {
+                    if let prev = ticks.last, col - prev.column <= 1 {
+                        ticks[ticks.count - 1] = ProfileArchiveMonthTick(id: col, column: col, label: "\(m)月")
+                    } else {
+                        ticks.append(ProfileArchiveMonthTick(id: col, column: col, label: "\(m)月"))
+                    }
+                    lastMonth = m
+                }
+            }
+        }
+        return ticks
+    }
+}
+
 struct EditorialProfileHomeView: View {
     @Query(sort: \TrainingPreferenceRevision.effectiveAt, order: .reverse) private var preferences: [TrainingPreferenceRevision]
-    private var preference: TrainingPreferenceRevision? { TrainingPreferenceService.effective(preferences) }
+    @Query(sort: \WorkoutSession.startedAt, order: .reverse) private var sessions: [WorkoutSession]
+    @Query private var sets: [SetLog]
+    @Query private var schedules: [ScheduledWorkout]
+    @Query private var rope: [JumpRopeEntry]
+    @Query(sort: \BodyMeasurement.date, order: .reverse) private var measurements: [BodyMeasurement]
+    @Query private var exercises: [Exercise]
+    @Query private var templates: [WorkoutTemplate]
+
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.5.0"
+    }
+
+    var body: some View {
+        let model = ProfileArchivePresentation.make(
+            sessions: sessions,
+            sets: sets,
+            schedules: schedules,
+            rope: rope,
+            measurements: measurements,
+            exercises: exercises,
+            templates: templates,
+            preference: TrainingPreferenceService.effective(preferences),
+            appVersion: appVersion
+        )
+        ProfileArchiveContentView(model: model)
+    }
+}
+
+private struct ProfileArchiveContentView: View {
+    let model: ProfileArchivePresentation
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(spacing: 16) {
-                    SprintIcon(systemName: "person", size: 84, prominent: true)
-                    Text("训练档案").font(.title2.bold()).tracking(-0.4)
-                    Text(preference?.snapshot?.splitStyle.title ?? "尚待确认").font(.subheadline.weight(.semibold))
-                        .foregroundStyle(EditorialTheme.muted)
-                }.frame(maxWidth: .infinity).padding(.top, 20).padding(.bottom, 10)
-                HStack(spacing: 8) {
-                    NavigationLink { TrainingCoachPreferencesView().editorialPage() } label: { SprintShortcut(title: "偏好", icon: "slider.horizontal.3") }.accessibilityLabel("偏好与编排")
-                    NavigationLink { BodyMeasurementsView().legacyTrainingScreen() } label: { SprintShortcut(title: "身体", icon: "ruler") }.accessibilityLabel("身体记录")
-                    NavigationLink { HistoryView().legacyTrainingScreen() } label: { SprintShortcut(title: "历史", icon: "clock.arrow.circlepath") }.accessibilityLabel("训练历史")
-                    NavigationLink { PlanView().legacyTrainingScreen() } label: { SprintShortcut(title: "动作", icon: "dumbbell") }.accessibilityLabel("模板与动作")
-                }
-                VStack(spacing: 0) {
-                    NavigationLink { ScheduleView().legacyTrainingScreen() } label: { EditorialRow(title: "训练日程", icon: "calendar") }
-                    NavigationLink { AppSettingsView().legacyTrainingScreen() } label: { EditorialRow(title: "设置", icon: "gearshape") }.accessibilityIdentifier("打开设置")
-                }
-            }.padding(24)
+            VStack(alignment: .leading, spacing: 12) {
+                ProfileArchiveHeader(sinceLabel: model.sinceLabel)
+                ProfileArchiveHeroCard(model: model)
+                ProfileArchiveFeaturedPair(model: model)
+                ProfileArchiveNavCard(model: model)
+            }
+            .padding(.horizontal, AppTheme.pageMargin)
+            .padding(.top, 10)
+            .padding(.bottom, 20)
         }
-        .editorialPage().buttonStyle(.plain).toolbar(.hidden, for: .navigationBar)
+        .editorialPage()
+        .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+private struct ProfileArchiveHeader: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let sinceLabel: String
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    titleText
+                    sinceText
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    titleText
+                    Spacer(minLength: 8)
+                    sinceText
+                }
+            }
+        }
+        .padding(.bottom, 2)
+    }
+
+    private var titleText: some View {
+        Text("训练档案")
+            .font(AppTheme.Typography.heroMetric)
+            .tracking(-0.6)
+            .foregroundStyle(AppTheme.ink)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var sinceText: some View {
+        Text(sinceLabel)
+            .font(AppTheme.Typography.subheadline)
+            .foregroundStyle(AppTheme.secondaryText)
+            .monospacedDigit()
+    }
+}
+
+private struct ProfileArchiveHeroCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let model: ProfileArchivePresentation
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            topRow
+            ProfileArchiveStatsRail(
+                sessions: model.completedSessionCount,
+                sets: model.completedWorkingSetCount,
+                weeks: model.activeWeekCount
+            )
+            ProfileArchiveHeatmapCard(
+                weeks: model.heatmapWeeks,
+                totalSessions: model.heatmapSessionCount,
+                doubleDayCount: model.heatmapDoubleDayCount,
+                monthTicks: model.heatmapMonthTicks
+            )
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: AppTheme.heroCardCornerRadius, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var topRow: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                identityRow
+                if let badge = model.frequencyBadge {
+                    frequencyPill(badge)
+                }
+            }
+        } else {
+            HStack(alignment: .center, spacing: 8) {
+                identityRow
+                Spacer(minLength: 6)
+                if let badge = model.frequencyBadge {
+                    frequencyPill(badge)
+                }
+            }
+        }
+    }
+
+    private var identityRow: some View {
+        HStack(spacing: 8) {
+            ProfileArchiveKineticGlyph()
+            Text(model.splitTitle)
+                .font(AppTheme.Typography.sectionTitle.weight(.bold))
+                .foregroundStyle(AppTheme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+    }
+
+    private func frequencyPill(_ text: String) -> some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(AppTheme.completedGreen)
+                .frame(width: 6, height: 6)
+            Text(text)
+                .font(AppTheme.Typography.caption)
+                .foregroundStyle(AppTheme.secondaryText)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(AppTheme.background, in: Capsule())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ProfileArchiveKineticGlyph: View {
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 3) {
+            RoundedRectangle(cornerRadius: 1.4, style: .continuous)
+                .fill(AppTheme.skippedAccent)
+                .frame(width: 4, height: 6)
+            RoundedRectangle(cornerRadius: 1.4, style: .continuous)
+                .fill(AppTheme.completedGreen.opacity(0.58))
+                .frame(width: 4, height: 10)
+            RoundedRectangle(cornerRadius: 1.4, style: .continuous)
+                .fill(AppTheme.completedGreen)
+                .frame(width: 4, height: 14)
+        }
+        .frame(width: 18, height: 15, alignment: .bottom)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct ProfileArchiveStatsRail: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let sessions: Int
+    let sets: Int
+    let weeks: Int
+
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 10) {
+                ProfileArchiveStatCell(value: sessions.formatted(.number), unit: "场", label: "已完成训练")
+                Divider().overlay(AppTheme.line)
+                ProfileArchiveStatCell(value: sets.formatted(.number), unit: "组", label: "有效工作组")
+                Divider().overlay(AppTheme.line)
+                ProfileArchiveStatCell(value: weeks.formatted(.number), unit: "周", label: "活跃训练周")
+            }
+        } else {
+            HStack(spacing: 0) {
+                ProfileArchiveStatCell(value: sessions.formatted(.number), unit: "场", label: "已完成训练")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                railDivider
+                ProfileArchiveStatCell(value: sets.formatted(.number), unit: "组", label: "有效工作组")
+                    .padding(.leading, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                railDivider
+                ProfileArchiveStatCell(value: weeks.formatted(.number), unit: "周", label: "活跃训练周")
+                    .padding(.leading, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private var railDivider: some View {
+        Rectangle()
+            .fill(AppTheme.line)
+            .frame(width: 0.5, height: 34)
+    }
+}
+
+private struct ProfileArchiveStatCell: View {
+    let value: String
+    let unit: String
+    let label: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value)
+                    .font(AppTheme.Typography.metric(.title2, weight: .bold))
+                    .tracking(-0.6)
+                    .foregroundStyle(AppTheme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Text(unit)
+                    .font(AppTheme.Typography.caption)
+                    .foregroundStyle(AppTheme.secondaryText)
+            }
+            Text(label)
+                .font(AppTheme.Typography.caption)
+                .foregroundStyle(AppTheme.secondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ProfileArchiveHeatmapCard: View {
+    let weeks: [[Int]]
+    let totalSessions: Int
+    let doubleDayCount: Int
+    let monthTicks: [ProfileArchiveMonthTick]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            headerRow
+            HStack(alignment: .center, spacing: 6) {
+                weekdayAxis
+                ProfileArchiveHeatmapGrid(weeks: weeks)
+                    .frame(height: 104)
+            }
+            monthAxis
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(AppTheme.background, in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius, style: .continuous))
+        .sprintChart()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("近 16 周训练节律热力图，已完成 \(totalSessions) 场，双场 \(doubleDayCount) 天")
+    }
+
+    private var headerRow: some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 3) {
+                Text("近 16 周节律 ·")
+                    .foregroundStyle(AppTheme.secondaryText)
+                Text("\(totalSessions) 场已完成")
+                    .foregroundStyle(totalSessions > 0 ? AppTheme.completedGreen : AppTheme.secondaryText)
+                    .fontWeight(.semibold)
+            }
+            .font(AppTheme.Typography.caption)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+
+            Spacer(minLength: 4)
+            ProfileArchiveHeatmapLegend()
+        }
+    }
+
+    private var weekdayAxis: some View {
+        VStack {
+            Text("一")
+            Spacer(minLength: 0)
+            Text("四")
+            Spacer(minLength: 0)
+            Text("日")
+        }
+        .font(.system(size: 10, weight: .medium))
+        .foregroundStyle(AppTheme.secondaryText)
+        .frame(width: 12, height: 102)
+    }
+
+    private var monthAxis: some View {
+        HStack {
+            ForEach(monthTicks) { tick in
+                if tick.id != monthTicks.first?.id {
+                    Spacer(minLength: 0)
+                }
+                Text(tick.label)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .monospacedDigit()
+            }
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 2)
+    }
+}
+
+private struct ProfileArchiveHeatmapLegend: View {
+    var body: some View {
+        HStack(spacing: 7) {
+            legendItem(color: AppTheme.elevatedSurface, title: "休")
+            legendItem(color: AppTheme.completedGreen.opacity(0.78), title: "1 场")
+            legendItem(color: AppTheme.accent, title: "双场")
+        }
+        .font(.system(size: 10, weight: .medium))
+        .foregroundStyle(AppTheme.secondaryText)
+    }
+
+    private func legendItem(color: Color, title: String) -> some View {
+        HStack(spacing: 3) {
+            RoundedRectangle(cornerRadius: 2.2, style: .continuous)
+                .fill(color)
+                .frame(width: 8, height: 8)
+            Text(title)
+        }
+    }
+}
+
+private struct ProfileArchiveHeatmapGrid: View {
+    let weeks: [[Int]]
+
+    var body: some View {
+        Canvas { context, size in
+            let cols = max(weeks.count, 1)
+            let rows = 7
+            let rowGap: CGFloat = 3.5
+            let maxCellFromHeight = (size.height - rowGap * CGFloat(rows - 1)) / CGFloat(rows)
+            let minColGap: CGFloat = 3.0
+            let maxCellFromWidth = (size.width - minColGap * CGFloat(cols - 1)) / CGFloat(cols)
+            let cell = max(4, min(maxCellFromHeight, maxCellFromWidth))
+            let colGap = cols > 1 ? (size.width - cell * CGFloat(cols)) / CGFloat(cols - 1) : 0
+            let totalHeight = cell * CGFloat(rows) + rowGap * CGFloat(rows - 1)
+            let originY = (size.height - totalHeight) * 0.5
+            let radius = min(3.4, cell * 0.28)
+
+            let restColor = AppTheme.elevatedSurface
+            let singleColor = AppTheme.completedGreen.opacity(0.78)
+            let doubleColor = AppTheme.accent
+
+            for col in 0..<weeks.count {
+                let week = weeks[col]
+                let x = CGFloat(col) * (cell + colGap)
+                for row in 0..<min(rows, week.count) {
+                    let count = week[row]
+                    let y = originY + CGFloat(row) * (cell + rowGap)
+                    let rect = CGRect(x: x, y: y, width: cell, height: cell)
+                    let path = Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
+                    let fill: Color = count >= 2 ? doubleColor : (count == 1 ? singleColor : restColor)
+                    context.fill(path, with: .color(fill))
+                }
+            }
+        }
+    }
+}
+
+private struct ProfileArchiveFeaturedPair: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let model: ProfileArchivePresentation
+
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(spacing: 10) {
+                historyLink
+                bodyLink
+            }
+        } else {
+            HStack(spacing: 10) {
+                historyLink
+                bodyLink
+            }
+        }
+    }
+
+    private var historyLink: some View {
+        NavigationLink {
+            HistoryView().legacyTrainingScreen()
+        } label: {
+            ProfileArchiveFeaturedTile(
+                title: "训练历史",
+                value: model.latestCompletedValue,
+                unit: model.latestCompletedUnit,
+                subtitle: model.historySubtitle,
+                showCompletedCheck: model.hasCompletedHistory
+            )
+        }
+        .buttonStyle(PeakTactileCardButtonStyle())
+        .accessibilityLabel("训练历史")
+        .accessibilityValue("\(model.latestCompletedValue)\(model.latestCompletedUnit)，\(model.historySubtitle)")
+    }
+
+    private var bodyLink: some View {
+        NavigationLink {
+            BodyMeasurementsView().legacyTrainingScreen()
+        } label: {
+            ProfileArchiveFeaturedTile(
+                title: "身体记录",
+                value: model.latestWeightValue,
+                unit: model.latestWeightUnit,
+                subtitle: model.bodySubtitle,
+                showCompletedCheck: false
+            )
+        }
+        .buttonStyle(PeakTactileCardButtonStyle())
+        .accessibilityLabel("身体记录")
+        .accessibilityValue("\(model.latestWeightValue)\(model.latestWeightUnit)，\(model.bodySubtitle)")
+    }
+}
+
+private struct ProfileArchiveFeaturedTile: View {
+    let title: String
+    let value: String
+    let unit: String
+    let subtitle: String
+    let showCompletedCheck: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(title)
+                    .font(AppTheme.Typography.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.secondaryText)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .accessibilityHidden(true)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value)
+                    .font(AppTheme.Typography.metric(.title3, weight: .bold))
+                    .tracking(-0.4)
+                    .foregroundStyle(AppTheme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if !unit.isEmpty {
+                    Text(unit)
+                        .font(AppTheme.Typography.caption)
+                        .foregroundStyle(AppTheme.secondaryText)
+                }
+            }
+            HStack(spacing: 4) {
+                if showCompletedCheck {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(AppTheme.completedGreen)
+                        .accessibilityHidden(true)
+                }
+                Text(subtitle)
+                    .font(AppTheme.Typography.caption)
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
+        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: AppTheme.standardCardCornerRadius, style: .continuous))
+    }
+}
+
+private struct ProfileArchiveNavCard: View {
+    let model: ProfileArchivePresentation
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavigationLink {
+                ScheduleView().legacyTrainingScreen()
+            } label: {
+                ProfileArchiveNavRow(
+                    icon: "calendar",
+                    title: "训练日程",
+                    subtitle: model.nextScheduleSubtitle,
+                    trailing: model.upcomingScheduleTrailing
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("训练日程")
+            .accessibilityValue("\(model.upcomingScheduleTrailing)，\(model.nextScheduleSubtitle)")
+
+            rowDivider
+
+            NavigationLink {
+                PlanView().legacyTrainingScreen()
+            } label: {
+                ProfileArchiveNavRow(
+                    icon: "dumbbell",
+                    title: "模板与动作",
+                    subtitle: model.catalogSubtitle,
+                    trailing: model.catalogTrailing
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("模板与动作")
+            .accessibilityValue("\(model.catalogTrailing)，\(model.catalogSubtitle)")
+
+            rowDivider
+
+            NavigationLink {
+                TrainingCoachPreferencesView().editorialPage()
+            } label: {
+                ProfileArchiveNavRow(
+                    icon: "slider.horizontal.3",
+                    title: "偏好与编排",
+                    subtitle: model.preferenceSubtitle,
+                    trailing: model.preferenceTrailing
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("偏好与编排")
+            .accessibilityValue("\(model.preferenceTrailing)，\(model.preferenceSubtitle)")
+
+            rowDivider
+
+            NavigationLink {
+                AppSettingsView().legacyTrainingScreen()
+            } label: {
+                ProfileArchiveNavRow(
+                    icon: "gearshape",
+                    title: "设置",
+                    subtitle: "备份恢复 · Apple 健康 · 导入",
+                    trailing: model.appVersion
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("打开设置")
+            .accessibilityLabel("设置")
+            .accessibilityValue("版本 \(model.appVersion)")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 2)
+        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: AppTheme.standardCardCornerRadius, style: .continuous))
+    }
+
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(AppTheme.line)
+            .frame(height: 0.5)
+    }
+}
+
+private struct ProfileArchiveNavRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let icon: String
+    let title: String
+    let subtitle: String
+    let trailing: String
+
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(AppTheme.secondaryText)
+                .frame(width: 22, alignment: .center)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(AppTheme.Typography.body.weight(.semibold))
+                    .foregroundStyle(AppTheme.ink)
+                Text(subtitle)
+                    .font(AppTheme.Typography.caption)
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                    .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
+                if dynamicTypeSize.isAccessibilitySize {
+                    Text(trailing)
+                        .font(AppTheme.Typography.caption)
+                        .foregroundStyle(AppTheme.secondaryText)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 5) {
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Text(trailing)
+                        .font(AppTheme.Typography.subheadline.weight(.medium))
+                        .foregroundStyle(AppTheme.secondaryText)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, 12)
+        .frame(minHeight: 52)
+        .contentShape(Rectangle())
     }
 }
 
 struct TrainingCoachPreferencesView: View {
     @Query(sort: \TrainingPreferenceRevision.effectiveAt, order: .reverse) private var preferences: [TrainingPreferenceRevision]
+    @State private var selectedTopic: TrainingPreferenceTopic?
+
     var body: some View {
-        List {
-            if let current = TrainingPreferenceService.effective(preferences), let snapshot = current.snapshot {
-                Section {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text(snapshot.splitStyle.title).font(.title3.bold())
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text("\(snapshot.strengthDaysPerWeek)").font(.title.bold().monospacedDigit())
-                            Text("次力量 / 周").font(.subheadline).foregroundStyle(AppTheme.secondaryText)
-                        }
-                        Label("每次 \(snapshot.sessionMinutesLower)–\(snapshot.sessionMinutesUpper) 分钟", systemImage: "clock")
-                        if let cardio = snapshot.totalCardioSessionsPerWeek {
-                            Label("每周有氧 \(cardio) 次，模式可调整", systemImage: "heart")
-                        } else {
-                            Text("每周跳绳 \(snapshot.jumpRopeSessionsPerWeek) 次 · Zone 2 \(snapshot.zone2SessionsPerWeek) 次")
-                        }
-                        Text("\(snapshot.preferredTrainingTime) · \(snapshot.preferredLocations.joined(separator: "、"))")
-                            .foregroundStyle(AppTheme.secondaryText)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                if let current = TrainingPreferenceService.effective(preferences), let snapshot = current.snapshot {
+                    VStack(alignment: .leading, spacing: 18) {
+                        PreferenceEditorialHeader(revision: current, snapshot: snapshot)
+                        PreferenceKPIRail(snapshot: snapshot)
                     }
-                    .font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("训练偏好-摘要")
-                    LabeledContent("生效版本", value: current.revisionCode)
-                    LabeledContent("生效日期", value: current.effectiveAt.formatted(date: .abbreviated, time: .omitted))
+
+                    PreferenceTopicFilterStrip(
+                        constraints: snapshot.constraints,
+                        selectedTopic: $selectedTopic
+                    )
+
+                    PreferenceRulesList(
+                        constraints: snapshot.constraints,
+                        selectedTopic: selectedTopic
+                    )
+                } else {
+                    Text("暂无生效训练偏好")
+                        .font(AppTheme.Typography.bodyRegular)
+                        .foregroundStyle(AppTheme.secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .cardSurface(padding: 18, cornerRadius: AppTheme.standardCardCornerRadius)
                 }
-                Section("训练规则") {
-                    ForEach(TrainingPreferenceTopic.allCases) { topic in
-                        let indices = snapshot.constraints.indices.filter { TrainingPreferenceTopic.classify(snapshot.constraints[$0]) == topic }
-                        if !indices.isEmpty {
-                            DisclosureGroup {
-                                ForEach(indices, id: \.self) { index in
-                                    Text(snapshot.constraints[index]).fixedSize(horizontal: false, vertical: true)
-                                }
-                            } label: {
-                                Label("\(topic.rawValue) · \(indices.count)", systemImage: topic.symbolName)
-                            }
-                            .accessibilityIdentifier("训练偏好-主题-\(topic.rawValue)")
-                        }
-                    }
-                }
-                Section {
-                    DisclosureGroup("完整原文规则") {
-                        ForEach(snapshot.constraints.indices, id: \.self) { index in
-                            Text(snapshot.constraints[index]).fixedSize(horizontal: false, vertical: true)
-                        }
-                    }.accessibilityIdentifier("训练偏好-完整规则")
-                }
+
+                PreferenceMethodologyCard()
             }
-            Section {
-                DisclosureGroup("编排方法") {
-                    Text("结合近期重量、次数、RIR 与恢复状态制定工作组，技术与特殊动作单独校准。")
-                    Text("计划调整需确认后生效，热身组不计入工作量。")
-                }.font(AppTheme.Typography.bodyRegular)
-            }
-        }.navigationTitle("训练偏好").navigationBarTitleDisplayMode(.inline)
-            .toolbar(.visible, for: .navigationBar).sprintPage()
+            .padding(.horizontal, AppTheme.pageMargin)
+            .padding(.top, 12)
+            .padding(.bottom, 28)
+        }
+        .navigationTitle("训练偏好")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .sprintPage()
     }
 }
 
-private enum TrainingPreferenceTopic: String, CaseIterable, Identifiable {
+private struct PreferenceEditorialHeader: View {
+    let revision: TrainingPreferenceRevision
+    let snapshot: TrainingPreferenceSnapshot
+
+    private var dateLabel: String {
+        let cal = Calendar.current
+        let y = cal.component(.year, from: revision.effectiveAt)
+        let m = cal.component(.month, from: revision.effectiveAt)
+        let d = cal.component(.day, from: revision.effectiveAt)
+        return "\(y)/\(m)/\(d)"
+    }
+
+    private var subtitleLine: String {
+        var parts: [String] = []
+        let timeText = snapshot.preferredTrainingTime.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !timeText.isEmpty {
+            parts.append(timeText.hasSuffix("训练") ? timeText : "\(timeText)训练")
+        }
+        let locations = snapshot.preferredLocations.joined(separator: "、")
+        if !locations.isEmpty { parts.append(locations) }
+        if snapshot.totalCardioSessionsPerWeek != nil {
+            parts.append("有氧模式可调整")
+        } else {
+            parts.append("跳绳 \(snapshot.jumpRopeSessionsPerWeek) 次 · Zone 2 \(snapshot.zone2SessionsPerWeek) 次")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(AppTheme.completedGreen)
+                    .frame(width: 6, height: 6)
+                Text("当前生效")
+                    .foregroundStyle(AppTheme.completedGreen)
+                    .fontWeight(.semibold)
+                Text("\(revision.revisionCode) · \(dateLabel)")
+                    .foregroundStyle(AppTheme.secondaryText)
+                    .monospacedDigit()
+            }
+            .font(AppTheme.Typography.caption)
+            .fixedSize(horizontal: false, vertical: true)
+
+            Text(snapshot.splitStyle.title)
+                .font(AppTheme.Typography.heroMetric)
+                .tracking(-0.6)
+                .foregroundStyle(AppTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text(subtitleLine)
+                .font(AppTheme.Typography.subheadline)
+                .foregroundStyle(AppTheme.secondaryText)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct PreferenceKPIRail: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let snapshot: TrainingPreferenceSnapshot
+
+    private var cardioCount: Int {
+        snapshot.totalCardioSessionsPerWeek
+            ?? (snapshot.jumpRopeSessionsPerWeek + snapshot.zone2SessionsPerWeek)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(AppTheme.line).frame(height: 0.5)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 12) {
+                        kpiItem(value: "\(snapshot.strengthDaysPerWeek)", unit: "次", label: "力量 / 周")
+                        kpiItem(value: "\(cardioCount)", unit: "次", label: "有氧 / 周")
+                        kpiItem(value: "\(snapshot.sessionMinutesLower)–\(snapshot.sessionMinutesUpper)", unit: "", label: "分钟 / 次")
+                    }
+                } else {
+                    HStack(spacing: 0) {
+                        kpiItem(value: "\(snapshot.strengthDaysPerWeek)", unit: "次", label: "力量 / 周")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Rectangle().fill(AppTheme.line).frame(width: 0.5, height: 38)
+                        kpiItem(value: "\(cardioCount)", unit: "次", label: "有氧 / 周")
+                            .padding(.leading, 16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Rectangle().fill(AppTheme.line).frame(width: 0.5, height: 38)
+                        kpiItem(value: "\(snapshot.sessionMinutesLower)–\(snapshot.sessionMinutesUpper)", unit: "", label: "分钟 / 次")
+                            .padding(.leading, 16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            .padding(.vertical, 16)
+            Rectangle().fill(AppTheme.line).frame(height: 0.5)
+        }
+    }
+
+    private func kpiItem(value: String, unit: String, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(value)
+                    .font(AppTheme.Typography.metric(.title2, weight: .bold))
+                    .tracking(-0.6)
+                    .foregroundStyle(AppTheme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                if !unit.isEmpty {
+                    Text(unit)
+                        .font(AppTheme.Typography.caption)
+                        .foregroundStyle(AppTheme.secondaryText)
+                }
+            }
+            Text(label)
+                .font(AppTheme.Typography.caption)
+                .foregroundStyle(AppTheme.secondaryText)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct PreferenceTopicFilterStrip: View {
+    let constraints: [String]
+    @Binding var selectedTopic: TrainingPreferenceTopic?
+
+    private var topicCounts: [(topic: TrainingPreferenceTopic, count: Int)] {
+        TrainingPreferenceTopic.orderedTopicCounts(for: constraints)
+    }
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                SprintFilterChip(
+                    title: "全部 \(constraints.count)",
+                    isSelected: selectedTopic == nil,
+                    minHeight: 38
+                ) {
+                    selectedTopic = nil
+                }
+                .accessibilityIdentifier("训练偏好-完整规则")
+
+                ForEach(topicCounts, id: \.topic) { item in
+                    SprintFilterChip(
+                        title: "\(item.topic.shortTitle) \(item.count)",
+                        isSelected: selectedTopic == item.topic,
+                        minHeight: 38
+                    ) {
+                        selectedTopic = item.topic
+                    }
+                    .accessibilityIdentifier("训练偏好-主题-\(item.topic.rawValue)")
+                }
+            }
+            .padding(.horizontal, AppTheme.pageMargin)
+            .padding(.vertical, 2)
+        }
+        .padding(.horizontal, -AppTheme.pageMargin)
+    }
+}
+
+private struct PreferenceRulesList: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let constraints: [String]
+    let selectedTopic: TrainingPreferenceTopic?
+
+    private var visibleIndices: [Int] {
+        guard let selectedTopic else { return Array(constraints.indices) }
+        return constraints.indices.filter { TrainingPreferenceTopic.classify(constraints[$0]) == selectedTopic }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(Array(visibleIndices.enumerated()), id: \.element) { offset, originalIndex in
+                if offset > 0 {
+                    Rectangle()
+                        .fill(AppTheme.breathingDivider)
+                        .frame(height: 0.5)
+                        .padding(.leading, dynamicTypeSize.isAccessibilitySize ? 0 : 38)
+                }
+                PreferenceRuleRow(
+                    number: offset + 1,
+                    text: constraints[originalIndex]
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct PreferenceRuleRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let number: Int
+    let text: String
+
+    private var numberBadge: some View {
+        Text(String(format: "%02d", number))
+            .font(AppTheme.Typography.caption.weight(.bold))
+            .foregroundStyle(AppTheme.secondaryText)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .accessibilityHidden(true)
+    }
+
+    private var ruleBody: some View {
+        Text(text)
+            .font(AppTheme.Typography.bodyRegular)
+            .foregroundStyle(AppTheme.ink)
+            .lineSpacing(5)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                numberBadge
+                ruleBody
+            }
+        } else {
+            HStack(alignment: .top, spacing: 10) {
+                numberBadge
+                    .frame(minWidth: 28, alignment: .leading)
+                    .padding(.top, 2)
+                ruleBody
+            }
+        }
+    }
+}
+
+private struct PreferenceMethodologyCard: View {
+    @State private var isExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    isExpanded.toggle()
+                }
+            } label: {
+                HStack {
+                    Text("编排方法与说明")
+                        .font(AppTheme.Typography.body.weight(.semibold))
+                        .foregroundStyle(AppTheme.ink)
+                    Spacer()
+                    Image(systemName: isExpanded ? "chevron.up" : "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(AppTheme.secondaryText)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .frame(minHeight: 28)
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("结合近期重量、次数、RIR 与恢复状态制定工作组，技术与特殊动作单独校准。")
+                    Text("计划调整需确认后生效，热身组不计入工作量。")
+                }
+                .font(AppTheme.Typography.subheadline)
+                .foregroundStyle(AppTheme.secondaryText)
+                .lineSpacing(4)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: AppTheme.standardCardCornerRadius, style: .continuous))
+    }
+}
+
+enum TrainingPreferenceTopic: String, CaseIterable, Identifiable {
     case schedule = "编排与频率"
     case strength = "容量与负重"
     case cardio = "有氧与体能"
@@ -3505,6 +4641,17 @@ private enum TrainingPreferenceTopic: String, CaseIterable, Identifiable {
     case other = "其他规则"
 
     var id: Self { self }
+
+    var shortTitle: String {
+        switch self {
+        case .schedule: return "编排"
+        case .strength: return "容量"
+        case .cardio: return "有氧"
+        case .recovery: return "恢复"
+        case .other: return "其他"
+        }
+    }
+
     var symbolName: String {
         switch self {
         case .schedule: return "calendar"
@@ -3521,6 +4668,19 @@ private enum TrainingPreferenceTopic: String, CaseIterable, Identifiable {
         if ["有氧", "跳绳", "跑步", "单车", "椭圆机", "体能"].contains(where: original.contains) { return .cardio }
         if ["每周", "周末", "工作日", "编排", "上肢", "下肢", "肌群", "分钟", "续排"].contains(where: original.contains) { return .schedule }
         return .other
+    }
+
+    static func orderedTopicCounts(for constraints: [String]) -> [(topic: Self, count: Int)] {
+        let counts = allCases.enumerated().compactMap { index, topic -> (order: Int, topic: Self, count: Int)? in
+            let count = constraints.filter { classify($0) == topic }.count
+            return count > 0 ? (index, topic, count) : nil
+        }
+        return counts
+            .sorted { lhs, rhs in
+                if lhs.count != rhs.count { return lhs.count > rhs.count }
+                return lhs.order < rhs.order
+            }
+            .map { ($0.topic, $0.count) }
     }
 }
 

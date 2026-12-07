@@ -1,8 +1,8 @@
-# 渐强 UI 规范
+# PeakEra UI 规范
 
-> 2026-12-03 品牌说明：App 对外显示名已更新为 **PeakEra**（2026-12-02 曾暂定为 Upcrest，2026-12-03 定稿更名为 PeakEra），图标沿用 Carbon & Volt **Kinetic Stack**（见 [REQ-20261202-081524](../requirements/2026-12-02/081524_upcrest-kinetic-stack-brand.md)）；本文件与页面清单保留原中文文件名，避免历史需求相对链接失效。
+> 2026-12-03 品牌说明：App 对外显示名已更新为 **PeakEra**（2026-12-02 曾暂定为 Upcrest，2026-12-03 定稿更名为 PeakEra），图标沿用 Carbon & Volt **Kinetic Stack**（见 [REQ-20261202-081524](../requirements/2026-12-02/081524_upcrest-kinetic-stack-brand.md)）；本文件与页面清单已于 2026-12-07 经用户确认正式由原「渐强 UI 规范 / 页面清单」更名为 `PeakEra UI 规范.md` / `PeakEra UI 页面清单.md`，并同步更新全部相对链接（替代原保留旧文件名条款，见 [REQ-20261207-075103](../requirements/2026-12-07/075103_peakera-design-docs-rename.md)）。
 
-2026-11-24 确立初版基线；2026-11-30 结合全量瘦身 4 Tab 新基线，2026-12-03 统一无框轻层与 6 级直体等宽字阶，**2026-12-06 经用户明确确认并正式升级为「PeakEra 全局 2.0 · 静奢碳黑 × 极光亮绿（Quiet Carbon & Volt）」**（见 [REQ-20261206-140321](../requirements/2026-12-06/140321_peakera-2-0-tr-03-s1.md)），正式替代 2026-12-01 旧版「二级页统一加 48pt 亮绿图标盒」与「白底 1pt line 描边卡」条款。全量现役页面范围见 [渐强 UI 页面清单](渐强%20UI%20页面清单.md)（瘦身后共 62 项）。
+2026-11-24 确立初版基线；2026-11-30 结合全量瘦身 4 Tab 新基线，2026-12-03 统一无框轻层与 6 级直体等宽字阶，**2026-12-06 经用户明确确认并正式升级为「PeakEra 全局 2.0 · 静奢碳黑 × 极光亮绿（Quiet Carbon & Volt）」**（见 [REQ-20261206-140321](../requirements/2026-12-06/140321_peakera-2-0-tr-03-s1.md)），正式替代 2026-12-01 旧版「二级页统一加 48pt 亮绿图标盒」与「白底 1pt line 描边卡」条款。全量现役页面范围见 [PeakEra UI 页面清单](PeakEra%20UI%20页面清单.md)（瘦身后共 62 项）。
 
 沿用已确认的**纯白高留白画布、碳墨黑、`<2%` 单焦点极光亮绿、严格零线框、动作页真实插图与原生轻玻璃**。主导航为 **4 项底栏**：训练、饮食、进展、我的。`TR-01`（训练首页）保持 Build 114 已验收视觉；日程/历史/模板等清单页以 `TR-03 S1`（连续打卡丝带＋对称轻玻璃顶栏＋`3.5pt` 极细色条轻卡）为基准；动作计划/执行/动作库继续保留真实动作图示 `ExerciseArtworkView`。[疾速极简](../requirements/2026-10-18/175709_sprint-full-app.md) · [轻玻璃](../requirements/2026-11-02/113601_workout-light-glass.md) · [全局 2.0 沉淀](../requirements/2026-12-06/140321_peakera-2-0-tr-03-s1.md)
 
@@ -33,7 +33,7 @@
 - **统一搜索栏**：全 App 仅允许使用 `SprintSearchBar`（纯 SwiftUI）与 `SprintBufferedSearchBar`（底层 `UISearchBar`，保留中文 IME 防抖与 `searchFields` 语义），统一外观为纯 `#F4F6F8` 无框胶囊（最小高 `44pt` + 放大镜 + 非空清除键），禁止在页面内手写搜索框。
 - **统一筛选胶囊**：统一使用 `SprintFilterChip`（未选 `#F4F6F8` 无框、选中 `#C5F442` 实心无框），覆盖动作库大/小肌群筛选与肌群图选择页。
 - **统一 4 级无框按钮**：`SprintPrimaryButtonStyle`（碳墨黑 `54pt`）、`SprintActionButtonStyle`（碳墨黑 + 左侧亮绿标 `54pt`）、`SprintSecondaryButtonStyle`（冷钛灰 `48pt`）、`SprintDestructiveButtonStyle`（柔红底 + `#DC2626` `48pt`）。全面禁用系统 `.bordered` / `.borderedProminent`。
-- **专门组件登记白名单（`DesignSystemSpecializedRegistry`，共 6 项）**：`TR-01`（训练首页动感英雄区）、`TR-06`（日程感知纯白无框调期月历）、`TR-10`（互换双列结果卡）、`TR-14`（进行中训练高频组表）、`ExerciseArtworkView`（UUID+原名精确动作图示，含动作库全列表）、`TrainingMuscleFigure`（300×600 解剖肌群互动图）。未登记于白名单的页面禁止自建私有 `ButtonStyle` 或异构控件。
+- **专门组件登记白名单（`DesignSystemSpecializedRegistry`，共 7 项）**：`TR-01`（训练首页动感英雄区）、`TR-06`（日程感知纯白无框调期月历）、`TR-10`（互换双列结果卡）、`TR-14`（进行中训练高频组表）、`PR-01`（进展动能数据舞台：单屏至多 1 张哑光碳黑 `#111518` 舞台卡，承载暗房 3 阶极光亮绿肌群热力图与体重趋势曲线，见 [REQ-20261206-202339](../requirements/2026-12-06/202339_pr-01-p1-b.md)）、`ExerciseArtworkView`（UUID+原名精确动作图示，含动作库全列表）、`TrainingMuscleFigure`（300×600 解剖肌群互动图）。（原 `NU-01` 碳黑拍记舞台已于 2026-12-07 回归纯白轻灰规范并移出白名单，见 [REQ-20261207-103947](../requirements/2026-12-07/103947_nu-01-light-capture-deck.md)。）交互轻卡按压阻尼统一复用 `AppTheme.swift` 公共 `PeakTactileCardButtonStyle`。未登记于白名单的页面禁止自建私有 `ButtonStyle` 或异构控件。
 
 ## 页面形态与共用组件
 
@@ -65,7 +65,7 @@
 
 ## 每条页面记录都要有进入方式和证据
 
-1. 新增或改动自有页面时，在 [渐强 UI 页面清单](渐强%20UI%20页面清单.md) 登记 ID、入口、页面形态和验收状态。
+1. 新增或改动自有页面时，在 [PeakEra UI 页面清单](PeakEra%20UI%20页面清单.md) 登记 ID、入口、页面形态和验收状态。
 2. 源码优先复用 `AppTheme.swift` 共用常量与视图组件；任何例外尺寸、圆角或配色须有明确业务原因。
 3. 在隔离模拟器核对适用状态并产出原生截图；逐页核验通过并经本人确认后，方可将该页标记为 `已验收`。
 4. 记录运行版本、设备、入口、状态、截图和验收结果。模拟器结果、主预览模拟器与真机人工体验分开登记。

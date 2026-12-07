@@ -31,7 +31,7 @@
 ## 非目标与边界
 
 - 不修改 Bundle ID（`com.edward.FitnessApp`）、App Group（`group.com.edward.FitnessApp`）、Xcode 工程与 Target 名称、SwiftData 模型原始值、UserDefaults 键、内部错误域（`XFit.*`）及备份文件命名（`X-Fit-Backup-*.json` / `X-Fit-Sets-*.csv`），确保零数据迁移与历史兼容。
-- 保留 `docs/design/渐强 UI 规范.md` 与 `docs/design/渐强 UI 页面清单.md` 原文件名以防历史需求相对链接失效，仅在正文说明现用英文显示名为 `Upcrest`。
+- 保留 `docs/design/渐强 UI 规范.md` 与 `docs/design/渐强 UI 页面清单.md` 原文件名以防历史需求相对链接失效，仅在正文说明现用英文显示名为 `Upcrest`。（**已取代**：2026-12-07 经用户明确确认由 [REQ-20261207-075103](../2026-12-07/075103_peakera-design-docs-rename.md) 更名为 `PeakEra UI 规范.md` 与 `PeakEra UI 页面清单.md` 并同步更新全部相对链接。）
 - 不修改 `TR-01` 训练首页布局、其他功能页 UI、训练计划或偏好数据，不触碰工作区中其他需求尚未提交的业务代码改动。
 - 本轮仅执行本地开发、隔离测试模拟器回归与主预览模拟器保数据覆盖安装预览；不执行真机覆盖安装、Git commit、tag 或发布。
 
@@ -56,13 +56,13 @@
 | ID | 冲突双方 | 影响 | 需要用户决定的问题 | 用户决定 | 状态 |
 |---|---|---|---|---|---|
 | C-01 | 本次 `Upcrest` 英文更名与 Kinetic Stack 图标 vs 未关闭需求 [REQ-20261109-161853](../2026-11-09/161853_jianqiang-jr-brand.md) 锁定的「渐强」显示名与前倾 `JR` 图标 | 显示名、桌面图标、关于页品牌标及品牌 UI 断言 | 是否明确以 `Upcrest` 与 Kinetic Stack 替代/废弃旧需求中的「渐强」与 `JR` 图标条款，完全去掉 `JR` | 2026-12-02 用户选定 `Upcrest` + `3 · Kinetic Stack` 并明确回复「确认」替代旧规则，保留双向文件指针，继续沿用无顶部字标与内部身份不变条款 | 已决定 |
-| C-02 | 现存中文设计文档文件名 `docs/design/渐强 UI 规范.md` / `渐强 UI 页面清单.md` vs 新英文显示名 `Upcrest` | 历史需求文档内大量相对链接稳定性 | 是否保留原文件名仅在正文注明现用名 `Upcrest` | 用户确认保留原文件名防断链，正文标注现用名 | 已决定 |
+| C-02 | 现存中文设计文档文件名 `docs/design/渐强 UI 规范.md` / `渐强 UI 页面清单.md` vs 新英文显示名 `Upcrest` | 历史需求文档内大量相对链接稳定性 | 是否保留原文件名仅在正文注明现用名 `Upcrest` | 2026-12-02 确认暂留原文件名防断链；**2026-12-07 已由 [REQ-20261207-075103](../2026-12-07/075103_peakera-design-docs-rename.md) 正式取代**，改名为 `PeakEra UI 规范.md` / `PeakEra UI 页面清单.md` | 已取代 |
 
 ## 实现映射
 
 | 需求/验收 ID | 代码或文档 | 测试 | 状态 |
 |---|---|---|---|
-| AC-01 | `FitnessApp/Info.plist`、`FitnessApp/Features/Settings/AppSettingsView.swift`、`FitnessApp/Features/Body/BodyMeasurementsView.swift`、`FitnessApp/Core/Integrations/NotificationService.swift`、`FitnessApp/Core/Integrations/AppleWatchCyclingSync.swift`、`FitnessApp/Core/Persistence/DataExportService.swift`、`README.md`、`docs/design/渐强 UI 规范.md`、`docs/requirements/2026-11-09/161853_jianqiang-jr-brand.md` | 静态扫描（`FitnessApp/` 与 `FitnessAppTests/` 0 残留「渐强」）+ 品牌 UI 回归 | 本地已验证 |
+| AC-01 | `FitnessApp/Info.plist`、`FitnessApp/Features/Settings/AppSettingsView.swift`、`FitnessApp/Features/Body/BodyMeasurementsView.swift`、`FitnessApp/Core/Integrations/NotificationService.swift`、`FitnessApp/Core/Integrations/AppleWatchCyclingSync.swift`、`FitnessApp/Core/Persistence/DataExportService.swift`、`README.md`、`docs/design/PeakEra UI 规范.md`、`docs/requirements/2026-11-09/161853_jianqiang-jr-brand.md` | 静态扫描（`FitnessApp/` 与 `FitnessAppTests/` 0 残留「渐强」）+ 品牌 UI 回归 | 本地已验证 |
 | AC-02 | `FitnessApp/Resources/Assets.xcassets/AppIcon.appiconset/`（`app-icon-upcrest-kinetic-stack-v1.png`）、`FitnessApp/Resources/Assets.xcassets/BrandMark.imageset/`（`brand-mark-upcrest-kinetic-stack-v1.heic`）、`AppSettingsView.swift`（`BrandMark` 连续圆角裁切 `13pt`）；旧 JR 资产移出资产集留档 `artifacts/upcrest-kinetic-stack-brand/20261202/previous-assets/` | `sips` / `assetutil` 规格检查 + 0 图标警告编译 + 主屏与关于页原生截图目视核对 | 本地已验证 |
 | AC-03 | `project.yml`、`FitnessApp.entitlements`、`DataExportService.swift` 备份命名与模型身份全部保持 | 全量 643 项单元测试 + 主预览模拟器安装前备份及安装后全库守恒核对 | 本地已验证 |
 | AC-04 | `FitnessAppUITests/TrainingNavigationSettingsUITests.swift`（更新为 `testUpcrestBrand...` 与 `testUpcrestHomeScreenShowsInstalledBrand`，增加「渐强」负向断言） | 专属临时模拟器 6/6 品牌/导航/最大字号/主屏 UI 回归全通 | 本地已验证 |
@@ -88,7 +88,7 @@
 
 - 2026-12-02 08:15：获用户明确回复「确认」后建档 `REQ-20261202-081524`，并在 `REQ-20261109-161853` 补齐双向替代指针。
 - 2026-12-02 08:16：将原 JR 图标与 `BrandMark` 留档至 `artifacts/upcrest-kinetic-stack-brand/20261202/previous-assets/` 并移出资产集；写入按精确 Carbon & Volt 色值重绘的纯矢量 Kinetic Stack `AppIcon`（`1024×1024` sRGB PNG 无透明通道）与 `BrandMark`（`168×168` sRGB HEIC）。
-- 2026-12-02 08:17–08:18：更新 `Info.plist`、5 处 Swift 显示文案、`AppSettingsView.swift` 的 `BrandMark` 连续圆角裁切、`TrainingNavigationSettingsUITests.swift`、`README.md` 及 `docs/design/渐强 UI 规范.md`。
+- 2026-12-02 08:17–08:18：更新 `Info.plist`、5 处 Swift 显示文案、`AppSettingsView.swift` 的 `BrandMark` 连续圆角裁切、`TrainingNavigationSettingsUITests.swift`、`README.md` 及 `docs/design/PeakEra UI 规范.md`。
 - 2026-12-02 08:18–08:38：完成静态与包内审计、全量 643 项单元测试，以及专属临时模拟器 6/6 品牌/主屏/最大字号 UI 回归并导出实拍截图。
 - 2026-12-02 08:38–08:39：完成主预览模拟器 `iPhone 17` 安装前备份、保数据覆盖安装、正常启动实拍与安装前后 28 表 3,738 行 + 9 张原图 100% 守恒校验。
 - 2026-12-03 08:09–08:20：获用户明确授权「可以 没问题，安装到手机去」后，建立阶段计划 [阶段固化测试计划.md](../../releases/0.5.0/2026-12-03-upcrest-phone107/阶段固化测试计划.md)，将构建号由 `106` 升至 `107`，在独立冻结副本中排除未授权装机的 `REQ-20261202-073726`（保留 Build 106 的 `EarlyExecutionStartRequest` 结构体），经统一入口 `scripts/xfit-stage-validation.sh device`（`20261203-upcrest-phone107-r2`）完成真机安装前备份、签名 Release 构建、保数据覆盖安装、直接版本回读（`Upcrest 0.5.0 (107)`）以及安装前后全库 25 表 `3,708 -> 3,708` 行与 9 张原图 100% 守恒校验。
